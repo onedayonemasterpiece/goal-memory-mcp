@@ -2650,7 +2650,28 @@ def incident_window_flow_checks() -> None:
     assert optimistic["task_window_starts"] == 21
     assert optimistic["coordinator_window_starts"] == 32
     assert optimistic["total_window_starts"] == 53
-    checks.append("window forecast counts coordinator starts, child attempts, role-lane limits and the post-incident review")
+    assert optimistic["max_parallel_task_lanes"] == 3
+    assert optimistic["max_child_windows_in_flight"] == 3
+    assert optimistic["max_total_active_windows"] == 5
+
+    same_lane = _run_window_phase(
+        {"task-A": 20.0, "task-B": 20.0},
+        worker_slots=2,
+        death_probability=0.0,
+        controller_failure_probability=0.0,
+        dispatch_mode="event_driven",
+        rng=random.Random(7),
+        start_minute=0.0,
+        window_min=20.0,
+        window_max=20.0,
+        checkpoint_minutes=2.0,
+        cadence_minutes=10.0,
+        task_lanes={"task-A": "same-role", "task-B": "same-role"},
+    )
+    assert same_lane["elapsed_minutes"] == 40.0
+    assert same_lane["attempts"] == 2
+    checks.append("two Tasks in the same role lane run sequentially even when two worker windows are free")
+    checks.append("window forecast counts coordinator starts, child attempts, effective role lanes and the post-incident review")
 
     periodic_only = simulate_incident_window_flow(
         worker_slots=4,
