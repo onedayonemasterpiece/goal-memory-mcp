@@ -1191,7 +1191,7 @@ goal.bootstrap and current owner requirements
 |---|---|
 | Goal | active, 8/22 streams per 10m, не achieved |
 | Import Incident | recovering, не resolved |
-| Problems | 1 resolved / 5 total; 4 open |
+| Problems | 0 verified resolved / 5 total; all 5 open (correction in §29.7) |
 | Task Register | 6 задач; T0 reconciliation первой, затем T1–T4 независимы, T5 зависит от них |
 | Следующий Task unit после смерти окна | RECONCILE:native-read:0d10035e-96fa-4833-b08a-67a98f6e5fbd:592 |
 
