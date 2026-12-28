@@ -245,3 +245,71 @@ Acceptance criteria:
 - финальные двусторонние ссылки Incident↔Goal и Task↔Problem/Hypothesis checks — commit 282d36137675a0ffe7513aa58fbe52383da3e0aa.
 
 Граница доказательства: assertions интегрированного сценария были исполнены в focused Python harness на тех же model types/transition rules. Вызов полного 2 000+ line entrypoint из project checkout не заявляется как выполненный в этой сессии. Это моделирование поведения архитектуры, не smoke test deployed Goal MCP или production RKB.
+
+
+### 61.10. Сколько окон и времени потребует мультиагентное устранение
+
+**Это прогноз процесса Goal Memory MCP, а не работа по восстановлению RKB.** В этом моделировании не меняются production backend, реальные ingestion IDs, Kaggle или Task Launcher. Мы проигрываем, как будущая система должна распределить и возобновлять работу, когда соответствующие runtime mechanisms будут подключены.
+
+#### Устройство процесса
+
+1. Один автоматический coordinator window стартует каждые 10 минут. Оно читает свежую Goal/Incident/Task state, сверяет evidence и dispatch-ит готовую работу.
+2. Для каждой Task существующий Launcher создаёт отдельное child window. Несколько дочерних окон могут работать одновременно в разных role/claim lanes.
+3. Окно живёт 5–20 минут. Task не равна окну: одна задача может пережить несколько executor windows.
+4. Executor сохраняет checkpoint примерно каждые 2 минуты и до/после consequential side effect. Нормальное завершение attempt передаёт Task следующему окну; смерть без отчёта оставляет durable attempt/operation state для reconcile.
+5. Если executor умер неожиданно, следующий coordinator window проверяет native Launcher/provider identity и только затем запускает successor.
+6. После deploy и domain readback проходит 60-минутное monitoring window. Затем отдельная короткая S2 review Task завершает closure; это не заменяет Problem root-cause criteria и Goal acceptance.
+
+Coordinator и child windows считаются отдельно. Периодические окна могут перекрываться: при cadence 10 минут и времени жизни до 20 минут одновременно могут существовать два coordinator windows. Значит, задача не должна запускаться двумя родительскими окнами одновременно: требуются атомарный task/role claim и idempotent Launcher request ID.
+
+#### Плановые трудозатраты
+
+Эти оценки заданы только для вычислительного эксперимента; они не измерены на RKB и не получены из реальной истории Task attempts.
+
+| Task | Плановая работа | Продуктивные минуты |
+|---|---|---:|
+| T0 | Fresh reconciliation existing ingestion/operations | 30 |
+| T1 | Native source/EOF fix + tests | 60 |
+| T2 | Status/payload contract fix + tests | 45 |
+| T3 | SEM-only correction and coverage readback | 60 |
+| T4 | Per-pool productive throughput measurement | 45 |
+| T5 | Integration, regression tests and CI | 60 |
+| T6 | Guarded production deployment + domain readback | 45 |
+| Monitoring | Stable production verification interval | 60 elapsed |
+| T7 | Proportional S2 post-incident review and actions/no-action | 15 |
+
+T1–T4 выполняются независимо после T0; T5 ожидает эти четыре workstreams; T6 следует после CI; T7 — после успешного monitoring. Суммарная оценка продуктивной Task work — 360 минут. Часть работ выполняется параллельно, поэтому wall-clock меньше суммы трудозатрат.
+
+#### Результаты симуляции
+
+Параметры: 2 000 прогонов на сценарий, window lifetime 5–20 минут, checkpoint каждые 2 минуты, cadence 10 минут. Процент внезапной смерти executor/coordinator — what-if input, не наблюдённая статистика.
+
+| Сценарий | P50 до Incident closed | P90 | P50 child Task windows | P50 periodic Goal windows | P50 всех стартов |
+|---|---:|---:|---:|---:|---:|
+| Optimistic: 4 workers, 20-minute windows, no deaths | 4.50 ч | 4.50 ч | 21 | 27 | 48 |
+| Base: 4 workers, 10% unexpected death/missed cycle, event-driven | 4.76 ч | 5.10 ч | 35 | 29 | 64 |
+| Conservative: 2 workers, 20% unexpected death/missed cycle, event-driven | 5.81 ч | 6.38 ч | 37 | 35 | 73 |
+| Base, but every continuation waits for the next 10-minute coordinator | 6.57 ч | 7.11 ч | 35 | 40 | 75 |
+
+P90 total starts: 48, 69, 78 and 81 соответственно. В Base-модели медианно теряются три task windows из-за неожиданной смерти; в conservative — шесть. Сами death probabilities — сценарные параметры. Реальный risk rate необходимо будет вычислять по истории окон.
+
+**Практический ориентир модели:** при четырёх независимых task-worker slots и рабочем event-driven Launcher — около 4.8 часа по P50 и 5.1 часа по P90, порядка 64–69 суммарных запусков окон до closure. При отсутствии callback и ожидании периодического запуска — около 6.6–7.1 часа и 75–81 запуска. С двумя worker slots и большей частотой смертей — около 5.8–6.4 часа и 73–78 запусков.
+
+Это условный forecast при выполнении каждой оцениваемой задачи в пределах указанного effort и успешном прохождении 60-минутного monitoring. Он не включает ожидание owner approval, PR review, CI runner queue, Kaggle capacity/maintenance, реального deployment rollout или дополнительные циклы после опровергнутой hypothesis. P50/P90 не включают статистическую вариацию самой продолжительности исправления — это отдельные planning assumptions.
+
+#### Что моделирование выявило в системе
+
+**Уже предусмотрено проектом:** единая Goal; отдельные Incident/Problem/Hypothesis; Task DAG и приоритеты; Attempt отдельно от Task; durable checkpoints и native receipts; incident monitoring/closure; один существующий Task Launcher.
+
+**Нужно довести до работающего продукта:**
+
+1. Host callback между Task state changes и существующим Launcher: create/unblock/complete/relinquish должны запускать ready Task без ожидания следующего 10-minute Goal window. Прямой вызов в текущем дизайне помечен UNKNOWN.
+2. Атомарный task.start/role claim + idempotent request_id, потому что coordinator windows могут перекрываться и два окна не должны запустить одного исполнителя дважды.
+3. Надёжный successor flow: после смерти окна следующий executor находит тот же Task, branch/worktree, checkpoint и native operation; неизвестный side effect сначала reconciles.
+4. Optional effort estimate на обычной Task и derived forecast в goal.review: P50/P90 wall-clock, task windows, coordinator windows, worker concurrency и явные assumptions.
+5. Реальная оценка worker capacity: четыре независимых workstreams возможны только если четыре подходящие role/claim lanes и Launcher/resources действительно позволяют их исполнять. Само число 4 в симуляции не доказывает эту capacity.
+6. Production gates: deployed SHA, same-ingestion TEXT/SEM/source readback, 22 productive streams, monitoring window и post-incident review. Commit/CI/merge не закрывают Incident.
+
+Ни для этого не нужен второй scheduler, очередь, Worker Registry, Incident Manager или retry service. Периодическое Goal window остаётся уже заданной точкой восстановления; event-driven dispatch использует тот же Task Launcher.
+
+**Статус проверки:** прогноз был рассчитан в focused Python harness и его исполняемый сценарий/Monte Carlo estimator добавлены в tools/model_goal_lifecycle.py. Полный запуск всего 2 500-line project script из project checkout в этой сессии отдельно не подтверждался; production integrations и реальная статистика окон остаются UNKNOWN.
