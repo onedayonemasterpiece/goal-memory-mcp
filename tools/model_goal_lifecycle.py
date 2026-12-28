@@ -2282,6 +2282,7 @@ def _run_window_phase(
     events: list[tuple[float, int, str, float, bool]] = []
     attempts = 0
     unexpected_deaths = 0
+    started_task_ids: list[str] = []
     now = start_minute
     lane_available_at = {lane: start_minute for lane in set(lanes.values())}
 
@@ -2316,6 +2317,7 @@ def _run_window_phase(
             duration = min(life, task_remaining)
             progress = duration
         attempts += 1
+        started_task_ids.append(task_id)
         heapq.heappush(
             events,
             (at_minute + duration, worker_id, task_id, progress, crashed),
@@ -2394,6 +2396,7 @@ def _run_window_phase(
         "elapsed_minutes": now - start_minute,
         "attempts": attempts,
         "unexpected_deaths": unexpected_deaths,
+        "started_task_ids": started_task_ids,
     }
 
 
@@ -2671,6 +2674,23 @@ def incident_window_flow_checks() -> None:
     assert same_lane["elapsed_minutes"] == 40.0
     assert same_lane["attempts"] == 2
     checks.append("two Tasks in the same role lane run sequentially even when two worker windows are free")
+
+    recovered_lane = _run_window_phase(
+        {"T1": 40.0, "T2": 10.0},
+        worker_slots=2,
+        death_probability=0.50,
+        controller_failure_probability=0.0,
+        dispatch_mode="event_driven",
+        rng=random.Random(4),
+        start_minute=0.0,
+        window_min=5.0,
+        window_max=20.0,
+        checkpoint_minutes=2.0,
+        cadence_minutes=10.0,
+        task_lanes={"T1": "backend", "T2": "backend"},
+    )
+    assert recovered_lane["started_task_ids"][:2] == ["T1", "T1"]
+    checks.append("after an unexpected death, the interrupted Task gets the next same-role window before queued peer work")
     checks.append("window forecast counts coordinator starts, child attempts, effective role lanes and the post-incident review")
 
     periodic_only = simulate_incident_window_flow(
