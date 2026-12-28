@@ -1279,8 +1279,8 @@ P50/P90 получены из распределения заданных око
 
 | Проверка | Наблюдение модели | Что обязана обеспечить будущая система |
 |---|---|---|
-| Coordinator ≠ executor | Приблизительно 29 периодических стартов и 35 task starts в Base — разные потоки окон | Отдельный счётчик/receipt для auto Goal window и Task Launcher child window |
-| Нормальное продолжение | Event-driven P50 4.76 ч против 6.57 ч periodic-only | Действующий callback на task completion/unblock/relinquish в существующий Launcher |
+| Coordinator ≠ executor | Приблизительно 33 периодических старта и 35 task starts в Base — разные потоки окон | Отдельный счётчик/receipt для auto Goal window и Task Launcher child window |
+| Нормальное продолжение | Event-driven P50 5.49 ч против 6.98 ч periodic-only после учёта shared backend role lane | Действующий callback на task completion/unblock/relinquish в существующий Launcher |
 | Неожиданная смерть | Task attempt прерывается, но Task остаётся open; следующий controller делает exact reconcile | Durable checkpoints, attempt/job identity, safe takeover и запрет blind replay |
 | Перекрывающиеся coordinator windows | При 10-minute cadence и 5–20 minute lifetime два coordinator windows могут работать одновременно | Атомарный task/role claim и idempotent request_id; иначе возможны duplicate task starts |
 | Параллельность | T1/T2 имеют общий backend role lane; после смерти окна successor T1 должен получить lane раньше другой задачи того же role | Планировать по distinct responsible_role/claim lanes; same-task continuation имеет приоритет после reconcile |
