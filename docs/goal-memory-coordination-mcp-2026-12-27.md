@@ -656,6 +656,7 @@ Slack остаётся удобной человекочитаемой синх�
 - проверяемые acceptance criteria;
 - created_by_role/window (определяются MCP по текущему контексту) и обязательный responsible_role;
 - priority и rationale;
+- optional effort_estimate: оценка продуктивного времени работы в минутах и короткое основание/уверенность; это планировочная оценка, а не критерий завершения и не факт прогресса. При отсутствии основания поле остаётся UNKNOWN;
 - обязательный goal_alignment block: criterion_refs, contribution_kind, contribution_rationale, observable_success_signal;
 - evidence/source refs либо ссылки на problem/hypothesis/goal criterion;
 - depends_on: ноль или несколько task IDs;
@@ -3330,3 +3331,49 @@ Linked Problems разрешаются по собственным root-cause cr
 Это уточняет связи между уже существующими типами и текущие правила валидации. Не вводятся IncidentGoal, новая очередь, Incident Manager, task dispatcher, retry service, registry или отдельный scheduler.
 
 Предел проверки: целевой Python harness для интегрированного RKB-сценария прошёл. Вызов полного python tools/model_goal_lifecycle.py из исходного checkout в этой сессии отдельно не наблюдался; production Goal/Incident/Task store и runtime MCP также не проверялись.
+
+
+### 60.8. Мультиагентное исполнение и forecast окон
+
+Моделирование добавляет к существующему Task Register не новую очередь, а производную оценку исполнения. Нужны два разных счётчика:
+
+- **Coordinator windows:** автоматические окна Goal, которые приходят с cadence проекта (в этом RKB-сценарии — один старт каждые 10 минут). Они делают bootstrap/review, сверяют Incident/Task/attempt receipts, dispatch-ят READY задачи и восстанавливают работу после неожиданной смерти исполнителя.
+- **Task-execution windows:** отдельные окна, запущенные существующим ChatGPT Task Launcher для конкретной Task/attempt. Одно Task может потребовать несколько таких окон; каждое получает bounded execution slice, а не новую копию задачи.
+
+Окно исполнителя живёт ориентировочно 5–20 минут. При штатном завершении/релинквише сохраняет checkpoint и отдаёт Task; следующая попытка может быть запущена event-driven через существующий Launcher. При неожиданной смерти committed progress и native operation identity сохраняются; следующий автоматический Goal window сверяет holder/launcher/operation receipt, выполняет reconcile и продолжает ту же Task. Task не переходит в terminal failed.
+
+**Необходимая семантика dispatch:**
+
+1. task.create, dependency-unblock, task.complete и штатный relinquish должны запускать готовые Task через тот же Launcher, с idempotent request ID, связанным с task_id/revision.
+2. Смерть окна сама по себе не доказывает, что внешний side effect не произошёл. Для неё fallback — следующий периодический Goal window, который сначала проверяет native Launcher/provider identity, затем решает, можно ли сделать takeover.
+3. Автоматические Goal windows могут перекрываться: при старте раз в 10 минут и жизни до 20 минут одновременно могут существовать два coordinator windows. Поэтому их goal.review/dispatch должны использовать существующий атомарный task/role claim и Launcher request idempotency; prompt-only проверка недостаточна.
+4. Ограничение количества дочерних окон берётся из фактической доступности ролей, Task Launcher и provider/resource permits. Значение worker_slots в forecast — входное допущение, не обещание свободной concurrency.
+
+**Optional effort estimate на существующей Task:** автор Task может указать предполагаемые продуктивные минуты работы и basis. Оценка не обязательна для обычного исполнения; она нужна для time/window forecast. Фактические длительности, checkpoint/attempt receipts и число запусков постепенно заменяют исходные предположения. Неизвестная оценка остаётся UNKNOWN и показывает неполноту прогноза.
+
+goal.review может вычислять прогноз как read-only projection из текущего Task DAG и его estimates:
+
+- P50/P90 elapsed time до incident resolution/closure;
+- периодические coordinator starts отдельно от child task-window starts;
+- максимальная заданная параллельность, предполагаемые concurrent windows и узкие места;
+- число дополнительных окон, ожидаемых при выбранном failure/dispatch сценарии;
+- явные assumptions, confidence и исключённые внешние ожидания.
+
+Прогноз не резервирует окна, не создаёт Task и не является SLA. Его не надо хранить в отдельной таблице/реестре или обслуживать scheduler-ом: пересчитывать из текущего DAG и receipts при существенном изменении плана.
+
+**Важный runtime gap:** архитектура описывает dispatch по task events, но фактическая host-связка DevCoveer MCP → существующий chatgpt_start(MAYAK, request_id) пока не подтверждена. Если связь отсутствует и каждое продолжение ждёт следующий 10-minute coordinator window, ожидаемая задержка заметно растёт. Это надо проверить и подключить в существующем Host/Task Launcher, а не строить второй dispatcher.
+
+### 60.9. Что моделирование требует от будущей реализации
+
+| Способность | Уже предусмотрено дизайном | Что необходимо подтвердить/доработать |
+|---|---|---|
+| Incident / Problem / Hypothesis | Разные typed entities, один Incident связан с несколькими Problems, hypotheses проверяемы | Runtime store/tools, immutable timeline и evidence-gated transitions |
+| Task planning | Один Task Register, priorities, dependencies, goal/problem/incident links | Реальная атомарность task.start/role claim и сохранение attempt receipts |
+| Multi-agent dispatch | Native Task Launcher, idempotent request IDs и dispatch-ready tasks | Рабочий host callback на create/unblock/complete/relinquish, фактический MAYAK target и error/reconcile path |
+| Window death | Durable Task/checkpoints, Attempt отдельно от Task, operation reconciliation | Доказать, что successor может продолжить точную Task/worktree и не повторить unknown side effect |
+| Time/window forecast | В старом дизайне не был исполняемым расчётом | Optional Task effort estimates + derived P50/P90 projection в goal.review |
+| Concurrency/resources | Role claims и provider resource permits | Измерить реальные launcher limits, доступные независимые роли и resource contention; не выводить их из числа активных окон |
+| Incident closure | Restore readback, monitoring и S2 review | Реальные production metrics, заданное monitoring window и evidence для Incident + Problem + Goal отдельно |
+| Cross-window knowledge | Memory journal/search/append как target contract | Реальный deployed Project Memory read/write/search path остаётся UNKNOWN |
+
+Таким образом, основной архитектурный каркас уже содержит почти весь incident lifecycle. Главный пробел не в отсутствии IncidentGoal, а в end-to-end исполнении: надёжный dispatch из Task Register, продолжение после смерти окон, concurrency controls и измеримый прогноз объёма окон/времени. Данные функции используют существующие Goal/Task/Incident/Problem/Attempt/Launcher механизмы; отдельные scheduler, queue, worker registry или incident service не требуются.
