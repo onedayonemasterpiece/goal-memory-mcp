@@ -97,6 +97,9 @@ class Task:
     incident_refs: set[str] = field(default_factory=set)
     problem_refs: set[str] = field(default_factory=set)
     hypothesis_refs: set[str] = field(default_factory=set)
+    # Optional planning estimate; it is never evidence that work has been completed.
+    estimated_work_minutes: float | None = None
+    estimate_basis: str = ""
 
 
 def validate_task(goal: Goal, task: Task, tasks: dict[str, Task]) -> None:
@@ -114,6 +117,11 @@ def validate_task(goal: Goal, task: Task, tasks: dict[str, Task]) -> None:
         raise ValueError("task references an Incident not linked to this Goal")
     if not task.problem_refs <= goal.problem_refs:
         raise ValueError("task references a Problem not linked to this Goal")
+    if task.estimated_work_minutes is not None:
+        if task.estimated_work_minutes <= 0 or not task.estimate_basis.strip():
+            raise ValueError("task effort estimate needs positive minutes and an explicit basis")
+    elif task.estimate_basis:
+        raise ValueError("estimate basis cannot be present without an effort estimate")
 
 
 def has_dependency_cycle(tasks: dict[str, Task]) -> bool:
@@ -1833,7 +1841,7 @@ def rkb_import_goal_scenario_checks() -> None:
     goal = Goal(
         state="active",
         revision=2,
-        criteria={"C-source", "C-text", "C-sem", "C-ops", "C-throughput", "C-production"},
+        criteria={"C-source", "C-text", "C-sem", "C-ops", "C-throughput", "C-ci", "C-production"},
     )
     goal.metric = Metric(
         "productive_import_streams", "streams per 10 minutes",
@@ -2013,6 +2021,8 @@ def rkb_import_goal_scenario_checks() -> None:
             incident_refs={import_incident.incident_id},
             problem_refs={"P-orphan", "P-payload", "P-sem"},
             order=0,
+            estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T0_reconcile_existing_ingestions"],
+            estimate_basis="planning assumption: 30 productive minutes for fresh status and native-operation reconciliation",
         )
     }
     tasks["T1"] = Task(
@@ -2020,31 +2030,50 @@ def rkb_import_goal_scenario_checks() -> None:
         "Repair native source/EOF behavior without skipping or reconstructing source pages.",
         {"T0"}, order=1, incident_refs={import_incident.incident_id},
         problem_refs={"P-source"}, hypothesis_refs={"H-source-eof"},
+        estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T1_source_eof"],
+        estimate_basis="planning assumption: 60 productive minutes for reproducer, fix, tests and native readback",
     )
     tasks["T2"] = Task(
         "T2", "RKB backend", "P1", {"C-text"}, "prerequisite",
         "Fix exact status/stage payload admission defects with captured request fixtures.",
         {"T0"}, order=2, incident_refs={import_incident.incident_id},
         problem_refs={"P-payload"}, hypothesis_refs={"H-payload-path"},
+        estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T2_payload_contract"],
+        estimate_basis="planning assumption: 45 productive minutes for endpoint-specific reproducer and contract fix",
     )
     tasks["T3"] = Task(
         "T3", "RKB ingestion", "P1", {"C-sem"}, "prerequisite",
         "Complete SEM gaps against existing accepted TEXT/chunk identities only.",
         {"T0"}, order=3, incident_refs={import_incident.incident_id},
         problem_refs={"P-sem"},
+        estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T3_sem_coverage"],
+        estimate_basis="planning assumption: 60 productive minutes for SEM-only correction and coverage readback",
     )
     tasks["T4"] = Task(
         "T4", "RKB performance", "P1", {"C-throughput"}, "evidence",
         "Measure real page advancement separately in 11 Mayak and 11 Frigate streams.",
         {"T0"}, order=4, incident_refs={import_incident.incident_id},
         problem_refs={"P-throughput"},
+        estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T4_throughput_pools"],
+        estimate_basis="planning assumption: 45 productive minutes for per-pool measurement and bottleneck attribution",
     )
     tasks["T5"] = Task(
-        "T5", "RKB release", "P0", {"C-production"}, "outcome",
-        "Deploy guarded fixes and verify the same ingestions plus the sustained 22-stream outcome.",
+        "T5", "RKB release", "P0", {"C-ci"}, "prerequisite",
+        "Integrate fixes, add cross-path regressions and complete required CI on the exact source revision.",
         {"T1", "T2", "T3", "T4"}, order=5,
         incident_refs={import_incident.incident_id},
         problem_refs={"P-source", "P-payload", "P-sem", "P-throughput"},
+        estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T5_integrated_regression_ci"],
+        estimate_basis="planning assumption: 60 productive minutes for integration, regression suite and CI readback",
+    )
+    tasks["T6"] = Task(
+        "T6", "RKB release", "P0", {"C-production"}, "outcome",
+        "Deploy guarded fixes and verify the same ingestions plus the sustained 22-stream outcome.",
+        {"T5"}, order=6,
+        incident_refs={import_incident.incident_id},
+        problem_refs={"P-source", "P-payload", "P-sem", "P-throughput"},
+        estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T6_guarded_deploy_readback"],
+        estimate_basis="planning assumption: 45 productive minutes for guarded deployment and production domain readback",
     )
     for task in tasks.values():
         validate_task(goal, task, tasks)
@@ -2056,6 +2085,11 @@ def rkb_import_goal_scenario_checks() -> None:
         and problem.problem_id in goal.problem_refs
         for problem in problems.values()
     )
+    assert len(tasks) == 7
+    assert all(task.estimated_work_minutes and task.estimate_basis for task in tasks.values())
+    assert sum(task.estimated_work_minutes for task in tasks.values()) == 345.0
+    assert tasks["T6"].dependencies == {"T5"}
+    checks.append("the same Task records carry optional effort estimates consumed by the window forecast")
     assert all(
         task.task_id in problems[problem_ref].task_refs
         for task in tasks.values()
