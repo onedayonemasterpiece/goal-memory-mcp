@@ -179,7 +179,7 @@ Acceptance criteria:
 | T5 | Guarded production deployment исправлений | Prerequisite | Required CI terminal PASS, exact deployed SHA и runtime receipt |
 | T6 | Domain verification и устойчивый throughput window | Outcome | Те же ingestion продвигаются; C1–C6 проверены отдельными receipts |
 
-Зависимости намеренно просты: T0 разблокирует диагностику T1–T4; необходимые backend fixes и их CI предшествуют T5; T5 предшествует production acceptance T6. T1–T4 не обязаны быть искусственно сериализованы, если они не конкурируют за один и тот же небезопасный write. Новая задача создаётся только при конкретном недостающем действии, а не на каждое сообщение окна.
+Зависимости намеренно просты: T0 разблокирует диагностику T1–T4; T1 и T2 идут последовательно, потому что используют один responsible role RKB backend; T3 (ingestion) и T4 (performance) могут идти с ними параллельно при наличии отдельных свободных claim lanes. Не сериализуются работы без причины, но и не запускаются два окна одной роли. T5 предшествует production acceptance T6. Новая задача создаётся только при конкретном недостающем действии, а не на каждое сообщение окна.
 
 ### 61.6. Что делает существующая модель на каждом переходе
 
@@ -278,7 +278,7 @@ Coordinator и child windows считаются отдельно. Периоди
 | Monitoring | Stable production verification interval | 60 elapsed |
 | T7 | Proportional S2 post-incident review and actions/no-action | 15 |
 
-T1–T4 выполняются независимо после T0; T5 ожидает эти четыре workstreams; T6 следует после CI; T7 — после успешного monitoring. Суммарная оценка продуктивной Task work — 360 минут. Часть работ выполняется параллельно, поэтому wall-clock меньше суммы трудозатрат.
+После T0 T1/T2 последовательно занимают backend role lane, а T3/T4 выполняются параллельно в отдельных ingestion/performance lanes; T5 ожидает все четыре результата; T6 следует после CI; T7 — после успешного monitoring. Суммарная оценка продуктивной Task work — 360 минут. Параллельность ограничена distinct responsible_role/claim lanes, поэтому wall-clock меньше суммы трудозатрат, но больше ошибочной оценки с четырьмя полностью независимыми исполнителями.
 
 #### Результаты симуляции
 
