@@ -41,6 +41,9 @@ class Goal:
     verified_criteria: set[str] = field(default_factory=set)
     metric: Metric | None = None
     directives: list[Directive] = field(default_factory=list)
+    # Links let the same Goal model cover product development and incident remediation.
+    incident_refs: set[str] = field(default_factory=set)
+    problem_refs: set[str] = field(default_factory=set)
 
     def activate(self) -> None:
         if not self.criteria:
@@ -87,6 +90,9 @@ class Task:
     dependencies: set[str] = field(default_factory=set)
     status: str = "open"
     order: int = 0
+    incident_refs: set[str] = field(default_factory=set)
+    problem_refs: set[str] = field(default_factory=set)
+    hypothesis_refs: set[str] = field(default_factory=set)
 
 
 def validate_task(goal: Goal, task: Task, tasks: dict[str, Task]) -> None:
@@ -351,6 +357,8 @@ class Incident:
     monitoring_passed: bool = False
     review_ref: str | None = None
     previous_incident_ids: list[str] = field(default_factory=list)
+    goal_ref: str | None = None
+    problem_refs: list[str] = field(default_factory=list)
 
     def transition(
         self,
@@ -1471,6 +1479,77 @@ class HypothesisRecord:
     evidence_ref: str = ""
 
 
+@dataclass
+class ProblemRecord:
+    """Observed root-cause gap linked to the Goal and the Incident it affects."""
+    problem_id: str
+    goal_ref: str
+    incident_id: str
+    statement: str
+    status: str = "open"
+    hypothesis_refs: set[str] = field(default_factory=set)
+    task_refs: set[str] = field(default_factory=set)
+    resolution_ref: str = ""
+    non_reproduction_ref: str = ""
+
+    def resolve(self, resolution_ref: str, non_reproduction_ref: str) -> None:
+        if self.status != "open":
+            raise ValueError("only an open Problem can be resolved")
+        if not resolution_ref or not non_reproduction_ref:
+            raise ValueError("Problem resolution requires root-cause fix and non-reproduction evidence")
+        self.resolution_ref = resolution_ref
+        self.non_reproduction_ref = non_reproduction_ref
+        self.status = "resolved"
+
+
+@dataclass
+class ImportedPageState:
+    """TEXT and SEM are independent facts for one already identified source page."""
+    page_ref: str
+    text_state: str
+    text_receipt: str
+    chunk_ids: tuple[str, ...]
+    sem_gaps: set[str] = field(default_factory=set)
+    sem_receipt: str = ""
+
+    def apply_sem_result(self, outcome: str, receipt_ref: str,
+                         remaining_gaps: set[str]) -> bool:
+        if outcome != "APPLIED":
+            # A rejected/pending SEM write must not mutate accepted TEXT or chunks.
+            return False
+        if self.text_state != "APPLIED" or not self.text_receipt or not self.chunk_ids:
+            raise ValueError("SEM correction must reference accepted TEXT and its chunks")
+        if not receipt_ref:
+            raise ValueError("SEM APPLIED requires an exact receipt")
+        self.sem_gaps = set(remaining_gaps)
+        self.sem_receipt = receipt_ref
+        return True
+
+
+def classify_native_page_result(cursor: int, page_count: int, result: str,
+                                source_eof: bool = False) -> str:
+    """Do not collapse an unavailable native page into physical EOF."""
+    if cursor < 0 or page_count < 0:
+        raise ValueError("cursor and page_count must be non-negative")
+    if cursor > page_count:
+        if result != "invalid_cursor":
+            raise ValueError("cursor beyond page_count requires explicit invalid_cursor")
+        return "INVALID_CURSOR"
+    if result == "page":
+        if cursor >= page_count:
+            raise ValueError("a physical page cannot exist at the EOF cursor")
+        return "PAGE"
+    if result == "unavailable":
+        if source_eof:
+            raise ValueError("unavailable is not an EOF receipt")
+        return "UNAVAILABLE"
+    if result == "eof":
+        if cursor != page_count or not source_eof:
+            raise ValueError("EOF requires explicit source_eof at the verified page_count boundary")
+        return "PHYSICAL_EOF"
+    raise ValueError("unsupported native source result")
+
+
 def validate_goal_decomposition(milestones: list[DeliveryMilestone],
                                 mandatory_criteria: set[str]) -> None:
     if not milestones:
@@ -1735,6 +1814,278 @@ def milestone_delivery_checks() -> None:
 
 
 
+
+
+def rkb_import_goal_scenario_checks() -> None:
+    """Exercise one real incident through the existing Goal/Task/Incident model."""
+    checks: list[str] = []
+    simulated_now = datetime(2026, 12, 28, 12, 0, tzinfo=timezone.utc)
+
+    # The same Goal type used by the product-development example also owns incident remediation.
+    goal = Goal(
+        state="active",
+        revision=2,
+        criteria={"C-source", "C-text", "C-sem", "C-ops", "C-throughput", "C-production"},
+    )
+    goal.metric = Metric(
+        "productive_import_streams", "streams per 10 minutes",
+        22, "at_least", 2,
+    )
+    goal.record_metric(
+        8,
+        "owner-report://2026-12-28/600-second-window (timestamp not stated)",
+        simulated_now,
+    )
+    goal_ref = "goal-rkb-import-restoration"  # local simulation key, not a persisted production ID
+
+    daily_pages = [1677, 1269, 1078, 76]
+    decline_percent = round((1 - daily_pages[3] / daily_pages[2]) * 100)
+    assert decline_percent == 93
+    assert not goal.outcome_met(simulated_now)
+    assert not goal.achieved(simulated_now)
+    checks.append("one ordinary Goal carries the 22-stream incident-remediation outcome; current 8/22 does not pass")
+
+    import_incident = Incident(
+        "inc_1f6a2a96d6532556259f36a1",
+        "S2",
+        "Mass book import degraded after backend write/read regressions",
+        "owner-report://accepted-pages-2026-12-23-to-27",
+        goal_ref=goal_ref,
+    )
+    import_incident.transition("triaged", "owner-report://daily-throughput-drop-93pct")
+    import_incident.transition(
+        "mitigating",
+        "owner-report://sqlite-busy-and-orphan-NOT_SENT-operation",
+    )
+    import_incident.transition(
+        "recovering",
+        "github://regional-knowledge-base/commit/1c56408a9b492077394f17c280c0bdc6c39a7a59"
+        "+owner-report://production-page-progress",
+    )
+
+    oom_incident = Incident(
+        "inc_5f4e10379e99c863e550f9d6",
+        "S2",
+        "Separate OOM/restart incident",
+        "owner-report://oom-impact",
+    )
+    goal.incident_refs = {import_incident.incident_id, oom_incident.incident_id}
+    assert import_incident.incident_id != oom_incident.incident_id
+    assert import_incident.status == "recovering"
+    checks.append("the import Incident and related OOM Incident remain separate records")
+
+    problems = {
+        "P-orphan": ProblemRecord(
+            "P-orphan", goal_ref, import_incident.incident_id,
+            "SQLite contention left an exact NOT_SENT source-stage command orphaned from the book pending pointer",
+        ),
+        "P-source": ProblemRecord(
+            "P-source", goal_ref, import_incident.incident_id,
+            "Native original-page read does not reliably distinguish unavailable source from physical EOF",
+            hypothesis_refs={"H-source-eof", "H-web-fallback"},
+        ),
+        "P-payload": ProblemRecord(
+            "P-payload", goal_ref, import_incident.incident_id,
+            "book_ingest status/stage paths return invalid_small_source_input or native payload validation errors",
+            hypothesis_refs={"H-payload-path"},
+        ),
+        "P-sem": ProblemRecord(
+            "P-sem", goal_ref, import_incident.incident_id,
+            "Accepted TEXT pages can remain blocked by SEM review/gaps or pending semantic writes",
+        ),
+        "P-throughput": ProblemRecord(
+            "P-throughput", goal_ref, import_incident.incident_id,
+            "Import remains below the required productive throughput across Mayak and Frigate pools",
+        ),
+    }
+    # The specific orphaned write is resolved by the shipped backend correction and production readback.
+    problems["P-orphan"].resolve(
+        "github://regional-knowledge-base/commit/1c56408a9b492077394f17c280c0bdc6c39a7a59",
+        "owner-report://2026-12-28-production-readback-cleared-pending-and-confirmed-page-progress",
+    )
+    goal.problem_refs = set(problems)
+    import_incident.problem_refs = list(problems)
+
+    h_source = HypothesisRecord(
+        "The cursor==page_count boundary is being reported as a generic unavailable page instead of explicit EOF.",
+        "A verified manifest and exact boundary request reproduce unavailable where source_eof should be true.",
+        "The archive manifest/page_count differs or the native reader identifies a real missing page before EOF.",
+        "Read the exact archive manifest and query cursor=page_count and page_count+1 through the native source path.",
+        "ingestion=0d10035e-96fa-4833-b08a-67a98f6e5fbd|archive_sha|cursor=592",
+    )
+    resolve_hypothesis(
+        h_source, "inconclusive",
+        "owner-report://Bd6-cursor-592-native_original_page_unavailable",
+    )
+    h_web = HypothesisRecord(
+        "Some import windows may be using external web search as a fallback after native source access fails.",
+        "The same window/ingestion trace shows a failed native source operation immediately followed by web search for page content.",
+        "Native source reads are succeeding and web search is used only for separate bibliography research.",
+        "Correlate the exact window, ingestion ID, native tool receipts and web-search calls.",
+        "window-id|ingestion-id|native-operation-ids|tool-call-sequence",
+    )
+    assert h_web.result == ""  # observed concern, not yet tested or confirmed
+    h_payload = HypothesisRecord(
+        "A shared payload decoder may be incorrectly applied to book_ingest status and stage commands.",
+        "A minimal status request reaches the same invalid_small_source_input payload validator as stage.",
+        "Status and stage use distinct valid request schemas and only one concrete source payload is malformed.",
+        "Compare exact status/stage schemas and reproduce both with captured, unmodified arguments.",
+        "tool-schema-sha|exact-status-args|exact-stage-args",
+    )
+    assert h_payload.result == ""
+
+    for problem in problems.values():
+        assert problem.goal_ref == goal_ref
+        assert problem.incident_id == import_incident.incident_id
+    assert problems["P-orphan"].status == "resolved"
+    assert all(problems[key].status == "open" for key in ("P-source", "P-payload", "P-sem", "P-throughput"))
+    checks.append("one verified root-cause fix resolves only its Problem; four distinct Problems remain open")
+
+    # Native read boundary: unavailable at cursor 592 is not EOF; explicit EOF is a separate receipt.
+    assert classify_native_page_result(592, 592, "unavailable") == "UNAVAILABLE"
+    assert classify_native_page_result(592, 592, "eof", source_eof=True) == "PHYSICAL_EOF"
+    assert classify_native_page_result(593, 592, "invalid_cursor") == "INVALID_CURSOR"
+    checks.append("source page, unavailable, physical EOF and invalid cursor are distinct outcomes")
+
+    # TEXT acceptance is immutable while a SEM-only correction is pending/retried.
+    page = ImportedPageState(
+        "simulation:accepted-page-with-sem-gaps",
+        "APPLIED",
+        "receipt://text-applied",
+        ("chunk-1", "chunk-2", "chunk-3", "chunk-4", "chunk-5"),
+        sem_gaps={"footnote-a", "footnote-b"},
+    )
+    original_text = (page.text_state, page.text_receipt, page.chunk_ids)
+    assert not page.apply_sem_result("prior_write_pending", "", {"footnote-a", "footnote-b"})
+    assert (page.text_state, page.text_receipt, page.chunk_ids) == original_text
+    assert page.apply_sem_result("APPLIED", "receipt://sem-only-applied", set())
+    assert page.sem_gaps == set()
+    assert (page.text_state, page.text_receipt, page.chunk_ids) == original_text
+    checks.append("SEM-only correction preserves accepted TEXT receipt and all five original chunk IDs")
+
+    # Native operation recovery is keyed by the exact original request and payload fingerprint.
+    orphan_key = "source-stage:7c718f03-75c0-4b44-ac29-4918ded1b349:230:48"
+    orphan_identity = LogicalRequestIdentity(orphan_key, "original-stored-command-fingerprint")
+    assert orphan_identity.accepts_retry(orphan_key, "original-stored-command-fingerprint")
+    assert not orphan_identity.accepts_retry(orphan_key, "changed-payload-fingerprint")
+    orphan_operation = RemoteOperation(
+        orphan_key, orphan_key, True, True,
+    )
+    orphan_operation.reconcile(
+        authoritative=True,
+        state="NOT_SUBMITTED",
+        receipt_ref="owner-report://journal-sequence-74619-accepted-74618-state-NOT_SENT",
+        provider_operation_id=orphan_key,
+    )
+    assert orphan_operation.may_retry()
+    checks.append("NOT_SENT recovery is limited to the exact operation identity and unchanged original payload")
+
+    pending_operation = RemoteOperation(
+        "existing-book-ingest-stage-operation",
+        "same-native-operation-identity",
+        True,
+        True,
+    )
+    pending_operation.reconcile(
+        authoritative=True,
+        state="RUNNING",
+        receipt_ref="owner-report://processing-wait-exact-native-command-pending-apply",
+        provider_operation_id="provider-operation-ref-from-source-system",
+    )
+    assert not pending_operation.may_retry()
+    checks.append("an accepted/running native operation is reconciled, never blindly replayed")
+
+    # Task + disposable attempts share the same Task DAG; a crashed window leaves the task resumable.
+    tasks: dict[str, Task] = {
+        "T0": Task(
+            "T0", "RKB backend", "P0", {"C-ops"}, "evidence",
+            "Reconcile every existing ingestion and native operation before any write.",
+            incident_refs={import_incident.incident_id},
+            problem_refs={"P-orphan", "P-payload", "P-sem"},
+            order=0,
+        )
+    }
+    tasks["T1"] = Task(
+        "T1", "RKB backend", "P1", {"C-source"}, "prerequisite",
+        "Repair native source/EOF behavior without skipping or reconstructing source pages.",
+        {"T0"}, order=1, incident_refs={import_incident.incident_id},
+        problem_refs={"P-source"}, hypothesis_refs={"H-source-eof"},
+    )
+    tasks["T2"] = Task(
+        "T2", "RKB backend", "P1", {"C-text"}, "prerequisite",
+        "Fix exact status/stage payload admission defects with captured request fixtures.",
+        {"T0"}, order=2, incident_refs={import_incident.incident_id},
+        problem_refs={"P-payload"}, hypothesis_refs={"H-payload-path"},
+    )
+    tasks["T3"] = Task(
+        "T3", "RKB ingestion", "P1", {"C-sem"}, "prerequisite",
+        "Complete SEM gaps against existing accepted TEXT/chunk identities only.",
+        {"T0"}, order=3, incident_refs={import_incident.incident_id},
+        problem_refs={"P-sem"},
+    )
+    tasks["T4"] = Task(
+        "T4", "RKB performance", "P1", {"C-throughput"}, "evidence",
+        "Measure real page advancement separately in 11 Mayak and 11 Frigate streams.",
+        {"T0"}, order=4, incident_refs={import_incident.incident_id},
+        problem_refs={"P-throughput"},
+    )
+    tasks["T5"] = Task(
+        "T5", "RKB release", "P0", {"C-production"}, "outcome",
+        "Deploy guarded fixes and verify the same ingestions plus the sustained 22-stream outcome.",
+        {"T1", "T2", "T3", "T4"}, order=5,
+        incident_refs={import_incident.incident_id},
+        problem_refs={"P-source", "P-payload", "P-sem", "P-throughput"},
+    )
+    for task in tasks.values():
+        validate_task(goal, task, tasks)
+    assert not has_dependency_cycle(tasks)
+    assert task_next(goal, tasks).task_id == "T0"
+    task_complete(tasks["T0"], {"C-ops": "evidence://fresh-ingestion-and-operation-reconciliation"})
+    assert task_next(goal, tasks).task_id == "T1"
+    checks.append("the common Task DAG sequences reconciliation first, then independent source/payload/SEM/throughput work")
+
+    # A failed attempt is not a failed Task; a successor resumes by reconciling its exact native operation.
+    task_start(goal, tasks, "T1", set())
+    durable_run = DurableTaskRun(
+        "T1", ["source-page:592"], {"C-source"},
+    )
+    generation = durable_run.start("window-A", expected_generation=0)
+    durable_run.record_operation("native-read:0d10035e-96fa-4833-b08a-67a98f6e5fbd:592", "UNKNOWN")
+    durable_run.close_attempt("window-A", generation, "crashed")
+    tasks["T1"].status = "open"  # task remains resumable; attempt receipt is kept in DurableTaskRun
+    assert durable_run.status == "open"
+    assert durable_run.next_unit() == "RECONCILE:native-read:0d10035e-96fa-4833-b08a-67a98f6e5fbd:592"
+    next_generation = durable_run.start(
+        "window-B", expected_generation=generation,
+    )
+    assert next_generation == generation + 1
+    assert durable_run.next_unit().startswith("RECONCILE:")
+    checks.append("window death leaves the Task open and the next attempt reconciles the same operation before source re-read")
+
+    # The reported sample remains below target; the real Incident cannot be resolved from partial recovery.
+    assert decline_percent == 93
+    assert goal.metric is not None and goal.metric.current == 8 and goal.metric.target == 22
+    assert not goal.achieved(simulated_now)
+    assert import_incident.status == "recovering"
+    try:
+        import_incident.transition("resolved", "receipt://premature-incident-resolution")
+        raise AssertionError("degraded import incident was resolved without monitoring")
+    except ValueError:
+        pass
+    checks.append("partial backend recovery does not resolve the Incident or achieve the Goal")
+
+    for check in checks:
+        print(f"PASS: RKB integrated scenario — {check}")
+    print(
+        "RKB MODEL STATE: "
+        f"goal=active; throughput={goal.metric.current}/{goal.metric.target} streams/10m; "
+        f"incident={import_incident.status}; "
+        f"problems_resolved={sum(p.status == 'resolved' for p in problems.values())}/"
+        f"{len(problems)}; next_task={task_next(goal, tasks).task_id}; "
+        f"next_unit={durable_run.next_unit()}"
+    )
+
+
 if __name__ == "__main__":
     main()
     extended_checks()
@@ -1743,3 +2094,4 @@ if __name__ == "__main__":
     window_turnover_simulation()
     delivery_convergence_checks()
     milestone_delivery_checks()
+    rkb_import_goal_scenario_checks()
