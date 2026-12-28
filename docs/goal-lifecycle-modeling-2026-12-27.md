@@ -5,7 +5,7 @@ document_kind: evolving_architecture_model_and_scenario_catalog
 status: active_model_not_runtime_specification
 created_at: "2026-12-27"
 updated_at: "2026-12-28"
-model_version: 17
+model_version: 18
 architecture_ref: docs/goal-memory-coordination-mcp-2026-12-27.md
 simulation_script: tools/model_goal_lifecycle.py
 ---
@@ -1352,7 +1352,7 @@ P50/P90 получены из распределения заданных око
 
 ## 30. Моделирование v17: встроенная Project Memory, WSS и BGE
 
-v17 исправляет повторявшуюся ошибку классификации: архитектура Project Memory уже задана и является частью Goal Memory & Coordination MCP. Неизвестным остаётся только то, что ещё не подтверждено implementation/runtime receipts. Целевой путь — не новый отдельный сервис:
+v17 фиксировала наличие встроенной Project Memory, но её generic WSS envelope был лишь промежуточной формулировкой. **Нормативная транспортная и PG-организация теперь задаётся v18 через повторное использование действующего RKB runtime**: без нового WSS endpoint, своего socket protocol или отдельного Kaggle PG service. §30 сохраняется как историческая модель первого прохода; при конфликте по WSS/PG приоритет у §31 и canonical architecture §4.2.1.
 
 - DevCoveer: existing identity/auth, bounded admission, request correlation, opaque pending spool и thin transport;
 - persistent authenticated full-duplex WSS: typed requests из DevCoveer и correlated streamed results/status/ACK/flow-control обратно из Kaggle;
@@ -1364,7 +1364,7 @@ v17 исправляет повторявшуюся ошибку классиф�
 
 | ID | Сценарий | Ожидаемое поведение | Статус |
 |---|---|---|---|
-| G414 | DevCoveer отправляет memory/Goal request в Kaggle по WSS | Один authenticated full-duplex stream возвращает correlated receipts/results/status/flow-control; result parts сохраняют request_id и sequence | ARCHITECTURE SPECIFIED; transport integration test pending |
+| G414 | DevCoveer отправляет memory/Goal request в Kaggle по WSS | Использовать существующий RKB /bge-worker/channel, ATTACH/WELCOME/connection_generation и BgeQueue owner; не создавать отдельный memory socket или собственный envelope | SUPERSEDED BY G422–G431; RKB source implementation inspected |
 | G415 | Окно вызывает memory.append | Быстрый pending/remote receipt; после canonical PG commit запись сразу видна в FTS; BGE status независим и может быть pending | ARCHITECTURE SPECIFIED; PG/WSS integration test pending |
 | G416 | Новое окно ищет знание по перефразированному запросу | memory.search объединяет lexical и BGE dense retrieval; hit содержит matched_by, freshness и exact source refs; lexical-only fallback явно обозначен | ARCHITECTURE SPECIFIED; retrieval benchmark pending |
 | G417 | PG commit прошёл, но WSS оборвался до ACK | После reconnect прежний request_id reconciles к тому же entry/operation; повторная доставка не создаёт дубль | ARCHITECTURE SPECIFIED; lost-ACK fault test pending |
@@ -1382,3 +1382,62 @@ v17 исправляет повторявшуюся ошибку классиф�
 5. Не добавлять отдельный Memory server, локальный DevCoveer DB/index, второй broker, retry worker или BGE process. Довести уже заданный контракт на существующих RKB/Kaggle и DevCoveer control paths.
 
 v17 меняет классификацию: design = specified; implementation/deployment = not yet demonstrated. Слово UNKNOWN допустимо только для конкретного отсутствующего runtime факта, но не как замена уже принятому архитектурному решению.
+
+
+## 31. Моделирование v18: повторное использование рабочего RKB Kaggle PG + WSS
+
+v18 — корректировка по прямому чтению RKB main: документов, кода WSS channel, BgeQueue, TargetRuntime, OwnedDatabase, Dataset checkpoint/recovery и соответствующих тестов. Goal Memory не строит PG/WSS заново. Оно добавляет типизированные операции и собственную схему к уже используемому RKB substrate.
+
+### 31.1. Донорская архитектура и реализации
+
+| RKB component | Что уже делает | Что переиспользует Goal Memory |
+|---|---|---|
+| DevCoveer ASGI route /bge-worker/channel + channel_route | Одна authenticated WSS attachment с generation fencing и bounded sender queue | Тот же route/worker/handshake; не второй WebSocket endpoint |
+| BgeQueue + shared admission | Run auth, attachment generations, durable job claims, shared compute/read permits | Тот же queue/admission owner и resource accounting; Goal Memory добавляет typed producer/handler |
+| QUERY / QUERY_RESULT | Ephemeral bounded reads; request/turn/connection generation, deadlines и cancellation | memory.search + Goal/Task/Incident read operations |
+| DISPATCH / RESULT / RESULT_ACK | Durable job delivery/claim/result settlement | memory.append и остальные Goal Memory mutations через собственный allowlisted command kind и тот же durable control/recovery path |
+| RESOURCE_RELEASED / RESOURCE_STATE / probe | Точное освобождение compute resource / доказательство idle | Та же семантика; QUERY_RESULT и RESULT_ACK не подменяют resource release |
+| ControlSpool + RecoveryJournal | Exact durable intent, remote persistence, idempotency/reconciliation | Memory mutations используют те же request/job/operation identities и recovery evidence, а не отдельный spool |
+| OwnedDatabase + TargetRuntime | Owned Kaggle PG lifecycle, private socket, non-root service user, reader/writer pool, generation/schema readiness | Тот же PostgreSQL runtime; новая отдельная schema goal_memory и отдельные grants/migrations |
+| Kaggle Dataset checkpoint/publisher/restore | Versioned PG base/WAL/indexes, exact manifest/cursor, restore/replay and promotion | Та же recovery boundary должна включать goal_memory schema и applied migration/cursor |
+| Resident BGE-M3 + BgeQueue | One Kaggle encoder, pinned model/tokenizer, shared permits/fairness | memory_chunk embeddings в той же BGE projection queue; не второй worker/model |
+
+Кодовые точки: [bge_channel.py](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/32690e52db3ea39f9c077d513325a8ca75b27293/src/regional_knowledge/bge_channel.py), [bge_queue.py](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/cbbc879c562c3629b3d9b88e92236bbdc75cddfd/src/regional_knowledge/bge_queue.py), [kaggle_target_runtime.py](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/115e3d9a1b36a0d6200a2ffeeae01b5ec3b78e8d/src/regional_knowledge/kaggle_target_runtime.py), [kaggle_owned_pg.py](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/ffa4921e3b9ea23574f5eacab1ffb03d0c23bc2c/src/regional_knowledge/kaggle_owned_pg.py), [kaggle_dataset_checkpoint.py](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/80fa327a0b8330ab024943d7892c27c5fd7ce9d1/src/regional_knowledge/kaggle_dataset_checkpoint.py).
+
+### 31.2. Новые сценарии G422–G431
+
+| ID | Сценарий | Ожидаемое поведение | Статус |
+|---|---|---|---|
+| G422 | Kaggle worker подключается к DevCoveer | Используется существующий outbound authenticated WSS /bge-worker/channel, ATTACH → WELCOME с connection_generation → runtime probes → READY/READY_ACK. Новый endpoint/envelope не создаётся | RKB source implementation; Goal Memory wiring pending |
+| G423 | Новое окно вызывает memory.search | Вызов идёт как ephemeral QUERY → QUERY_RESULT через existing typed read handler; никакой durable mutation queue или replay не появляется | RKB QUERY path tested; Memory handler pending |
+| G424 | Окно вызывает memory.append | Вызов идёт как allowlisted durable command по DISPATCH → RESULT → RESULT_ACK с тем же request/job/claim identity и RecoveryJournal/Dataset persistence | RKB durable path implemented for existing command classes; Goal Memory command handler pending |
+| G425 | QUERY_RESULT пришёл, но исполнитель ещё не освободил compute | Capacity остаётся занята до exact RESOURCE_RELEASED либо fresh RESOURCE_STATE/probe; RESULT_ACK не освобождает read slot | PASS — RKB channel logic and query roundtrip test; Goal-level integration pending |
+| G426 | WSS disconnect/reconnect во время операции | New connection_generation fences old socket; ephemeral old reads canceled/no replay; durable job resumes same ID/claim after operation reconciliation | RKB source/tests cover the base pattern; Goal Memory fault tests pending |
+| G427 | Goal Memory хранит свои данные рядом с RKB | Тот же managed PostgreSQL instance/database; отдельная schema goal_memory, migrations and minimal grants; RKB domain schema rkb_v4 не загрязняется, второй PG daemon не создаётся | ARCHITECTURE SPECIFIED; schema migration/readiness test pending |
+| G428 | Kaggle session завершилась или меняется PG owner | Restore exact Dataset version/base/WAL/cursor, verify database_generation/writer_generation/schema readiness, replay/reconcile, then promote fenced current writer | RKB recovery substrate inspected; Goal Memory snapshot/restore coverage pending |
+| G429 | FTS commit completed while BGE indexing lags | memory.search sees canonical row lexically immediately; same BgeQueue later fills memory_chunk with one resident encoder under shared permits | ARCHITECTURE SPECIFIED; BGE producer/fairness test pending |
+| G430 | RKB tests are reused as proof | Existing WSS tests prove local ASGI/worker roundtrip and synthetic peer flows; they do not automatically prove deployed Goal Memory migration, Kaggle provider/TLS or production restore | PASS — evidence boundary explicitly modeled |
+| G431 | Goal Memory acceptance | Same WSS and owned PG runtime + own typed handlers/schema; verify append commit→FTS readback→BGE-ready→blind cross-window semantic query and exact source refs | END-TO-END ACCEPTANCE PENDING |
+
+### 31.3. PG ownership and recovery constraints
+
+1. Baseline is the same Kaggle-managed PostgreSQL instance/database that follows RKB OwnedDatabase/TargetRuntime ownership, not a second PG daemon or an independent Kaggle kernel.
+2. Goal Memory tables live in schema goal_memory; RKB rkb_v4 business data is not reused. The new schema has its own ordered migration pin and read/write grants; normal handlers never run as bootstrap admin/superuser.
+3. Canonical schema, applied memory operations, idempotency receipts and memory vectors are inside the same verified Dataset PG recovery boundary. Exact Dataset version is pinned for restore; a mounted latest or /kaggle/temp directory is not a recovery proof.
+4. Existing checkpoint cadence and remote backup settings are RKB runtime defaults, not immutable Goal Memory limits. Use them only after measuring journal write volume, retention, recovery point and Dataset size; do not make a parallel backup scheduler.
+5. Shared BGE usage goes through existing BgeQueue/admission. Index lag cannot block lexical visibility or create another resident model.
+
+### 31.4. Приёмка и граница доказательств
+
+RKB source refs establish that the donor code and local ASGI/WSS/PG-composition tests exist. In particular, tests/test_bge_wss_worker.py runs the actual existing ASGI app with a local native WebSocket and synthetic peer; test_kaggle_query_roundtrip.py verifies QUERY/WELCOME/READY/QUERY_RESULT and proves that a returned query result does not itself release compute capacity. Those tests are not a fresh external Kaggle provider/TLS/restore acceptance.
+
+Goal Memory's integrated acceptance must additionally prove:
+- migration/readiness for schema goal_memory on exact database_generation/writer_generation;
+- memory.append durable command with stable operation idempotency, exact PG commit and remote recovery receipt;
+- immediate FTS hit after commit, before any BGE embedding;
+- later BGE projection ready in existing BgeQueue and semantic search hit from a separate agent window;
+- reconnect after PG commit but before acknowledgement resolves to the same entry ID, with no second insert or repeated embedding;
+- query cancellation, RESOURCE_RELEASED, stale connection fencing and shared BGE resource fairness under concurrent RKB producers;
+- exact Dataset snapshot/restore/replay contains Goal Memory rows, migrations and applied cursor.
+
+**Итог v18:** архитектурное решение по PG/Kaggle/WSS не UNKNOWN. Переиспользуется конкретный RKB runtime; предметная интеграция Goal Memory — typed handlers, own schema, producer registration, readiness and production acceptance.
