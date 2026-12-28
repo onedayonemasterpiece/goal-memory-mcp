@@ -24,7 +24,7 @@ The initial transfer is a project-file migration, not a merge of idea-hub histor
 ## Project files
 
 - `docs/goal-memory-coordination-mcp-2026-12-27.md` — canonical architecture and design.
-- `docs/goal-lifecycle-modeling-2026-12-27.md` — evolving lifecycle/scenario model and design checks; §32 contains the 2026-12-29 architecture-to-model consistency audit and the recommended next real scenario.
+- `docs/goal-lifecycle-modeling-2026-12-27.md` — evolving lifecycle/scenario model and design checks; §32 contains the architecture-to-model consistency audit, and §33 defines the scheduled coordinator / Task Launcher dispatch contract and its live acceptance gates.
 - `tools/model_goal_lifecycle.py` — offline simulator for shared Goal/Task/Incident/Problem/attempt flows, role-claim-aware multi-agent window scheduling, interrupted-task recovery, incident closure gates and P50/P90 forecasts. It does not yet execute the Project Memory WSS/PG/BGE or worktree scenarios; it is not a production MCP service.
 - `continuations/goal-memory-coordination-mcp/WORKING_MEMORY.md` — append-only research findings, owner corrections, evidence and continuation notes.
 
