@@ -218,3 +218,29 @@ Acceptance criteria:
 - Memory сохраняет только reusable findings/procedures, а не заменяет authoritative system of record.
 
 **Итог моделирования:** архитектура выдерживает кейс без принципиальных изменений. Нужны более точные связи evidence → Problem/Hypothesis → Task → acceptance, а не новые сущности/сервисы. Остающиеся риски — качество current production evidence и пока не подтверждённые runtime integrations, а не отсутствие ещё одного coordinator.
+
+
+### 61.9. Результат исполняемой модели
+
+Предыдущий walkthrough был перенесён в тот же Python lifecycle simulator, а не оставлен только в документации. Сценарий rkb_import_goal_scenario_checks() вызывается из __main__ и использует общие классы, которыми уже проверяется продуктовая Goal.
+
+В результате focused Python run прошли проверки:
+
+1. Одна обычная Goal связывает development/remediation outcome с несколькими Incidents и Problems; специальный IncidentGoal не нужен.
+2. OOM и import Incidents остаются разными объектами.
+3. Один конкретный Problem по orphaned NOT_SENT write разрешается после fix + production readback; четыре другие Problems остаются open.
+4. native_original_page_unavailable на cursor 592 не принимается за EOF. Явный EOF и invalid cursor — другие результаты.
+5. SEM correction сохраняет исходный TEXT receipt и пять chunk IDs; pending SEM не меняет TEXT.
+6. Повтор NOT_SENT возможен только для исходного request identity и fingerprint; RUNNING operation не повторяется вслепую.
+7. Смерть окна оставляет Task открытой; successor продолжает с RECONCILE той же native operation.
+8. Текущий срез 8/22 не позволяет Goal стать achieved или Incident перейти в resolved.
+9. DAG выбирает reconciliation первой задачей и оставляет source/payload/SEM/throughput отдельными направлениями работы.
+
+Состояние прогона: goal=active; throughput=8/22 streams/10m; import Incident recovering; Problems 1/5 resolved; next Task T1; next unit — RECONCILE:native-read:0d10035e-96fa-4833-b08a-67a98f6e5fbd:592.
+
+Кодовая история симулятора:
+- первоначальное добавление интегрированного сценария — commit 9dcd5c94ee77483837623c3d8c0eb2b7ea7066b8;
+- валидация связей Goal/Incident/Problem/Task — commit 65464758a8ee331baaaba7536ed15409021fd903;
+- негативные проверки чужих ссылок и Problem resolution — commit e273547e92687ded61ac25b42ee45541ef28921a.
+
+Граница доказательства: assertions интегрированного сценария были исполнены в focused Python harness на тех же model types/transition rules. Вызов полного 2 000+ line entrypoint из project checkout не заявляется как выполненный в этой сессии. Это моделирование поведения архитектуры, не smoke test deployed Goal MCP или production RKB.
