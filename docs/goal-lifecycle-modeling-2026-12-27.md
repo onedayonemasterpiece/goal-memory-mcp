@@ -5,7 +5,7 @@ document_kind: evolving_architecture_model_and_scenario_catalog
 status: active_model_not_runtime_specification
 created_at: "2026-12-27"
 updated_at: "2026-12-28"
-model_version: 12
+model_version: 13
 architecture_ref: docs/goal-memory-coordination-mcp-2026-12-27.md
 simulation_script: tools/model_goal_lifecycle.py
 ---
@@ -1118,3 +1118,38 @@ goal.bootstrap and current owner requirements
 10. No new queue, dispatcher, lease, retry loop, state, database or Incident service is introduced.
 
 **Evidence boundary:** the generic offline simulator still models generic incident lifecycle only. The RKB cross-system sequence is scenario-reviewed, not executed through deployed Goal MCP, host callback, Task Launcher or production RKB. Runtime acceptance requires their exact receipts.
+
+
+---
+
+## 27. Применение к массовому импорту RKB — v13
+
+Эти сценарии проверяют существующие типы и правила на материалах 28 декабря 2026 года. Они не добавляют новые сущности, состояния или runtime services. Полная практическая инстанциация приведена в [case study §61](case-studies/rkb-mass-book-import-incident-2026-12-28.md).
+
+| ID | Сценарий | Ожидаемое поведение | Результат |
+|---|---|---|---|
+| G379 | Один массовый import Incident содержит SQLITE_BUSY/orphan write, source-page, payload, SEM и throughput проблемы | Один Incident связывает несколько Problems; отдельный OOM Incident не сливается с ним. Каждая Problem имеет собственную Hypothesis и acceptance | PASS — существующая модель |
+| G380 | Историческая orphan-команда NOT_SENT уже обработана release, но другие ingestion сообщают prior_write_pending | Reconcile каждую exact native operation identity; не распространять старый root cause на новый pending outcome по совпадению error string | PASS — monotonic operation evidence |
+| G381 | Archive verified, но cursor=page_count возвращает native_original_page_unavailable | Не трактовать unavailable как EOF. Проверить manifest/native reader; требовать явный source_eof для границы и отдельное invalid поведение для page_count+1 | PASS — контракт уже задан; production adapter WATCH |
+| G382 | book_ingest(status) возвращает invalid_small_source_input / TypeError field_path=payload | Отделить read/status contract от stage payload validation; получить exact endpoint/arguments/stack evidence. Не менять source content и не создавать новый ingestion | WATCH — требуется точный runtime reproducer |
+| G383 | TEXT уже APPLIED, но SEM correction отклонена или остаются SEM gaps | Ссылаться на прежние accepted page/chunk IDs и изменять только SEM. TEXT, cursor и source archive не переотправлять/не переписывать | PASS — существующий invariant |
+| G384 | В одном срезе 8 продуктивных потоков, target 22 (11 Маяк + 11 Фрегат) | Считать реальное продвижение по ingestion и пулу; различить source, write, SEM и resource bottlenecks. Не объявлять 8 доказанным hard limit | WATCH — требует устойчивого production measurement |
+| G385 | Импортное окно использует веб-поиск после ошибки native source read | Проверить operation receipts и выбранный tool route. Внешний поиск не заменяет оригинальную страницу; bibliography research отделён от source ingestion | PASS — source-integrity guardrail |
+| G386 | Launcher job получает failed из-за backend error | Сохранить terminal attempt/job receipt, но оставить Task/Problem/Incident открытыми до domain readback. Launcher dispatch не подменяет backend fix | PASS — task/attempt/operation separation |
+| G387 | Предыдущие окна уже вели backend исправление в конкретном checkout; следующее окно хочет создать новый worktree | Разрешить existing role/project worktree и продолжить с exact status/HEAD/diff. Dirty status сам по себе не причина для нового checkout или cleanup | PASS — existing worktree binding |
+
+### 27.1. Сквозной инвариант
+
+При любом import failure следующая попытка восстанавливает работу в таком порядке:
+
+1. Прочитать актуальные owner requirements, existing Goal/Incident и связанный Task.
+2. Получить свежие receipts существующего ingestion и native operation; отделить stale summary от current state.
+3. Классифицировать конкретный сбой как source read, payload/admission, native write outcome, SEM, throughput/resource или launcher delivery.
+4. Сформулировать/обновить только относящуюся falsifiable Hypothesis.
+5. Продолжить существующую Task в том же зарегистрированном checkout; новый attempt не создаёт новый logical intent.
+6. После точечного fix проверить exact source HEAD, CI, deployed SHA и domain postcondition.
+7. Повторно оценить Goal/Incident/Problem отдельно. Ни один промежуточный успех не закрывает оставшиеся критерии.
+
+**Не добавлять:** per-error Incident, per-window Task, отдельную очередь восстановления, новый retry/lock service, собственный launcher, второй worktree registry или веб-поиск как запасной источник original page.
+
+Статусы PASS означают, что корректное поведение однозначно задано архитектурой; WATCH означает зависимость от отсутствующего production receipt/reproducer. Они не являются доказательством работы Goal MCP runtime.
