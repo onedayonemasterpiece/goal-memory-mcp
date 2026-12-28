@@ -3246,7 +3246,7 @@ codex-devcoveer-mcp/docs/cross-project-reuse.md описывает Phase 1 им�
 
 Это применение существующей модели к реальному RED incident, а не предложение нового Incident Manager. Используются уже описанные Goal, owner requirements, Incident, Problem, Hypothesis, Task Register, role worktree, memory journal, goal.review, native Task Launcher и provider receipts. Никакая новая очередь, планировщик, retry service или role lock для этого кейса не требуется.
 
-**Статус этого раздела:** source-backed architecture/case study на 28 декабря 2026 года. Это не утверждение, что Goal Memory MCP уже исполняет данный workflow в production. В §59 отдельно установлено, что production Memory read/write/search path пока не найден; §11.6 помечает прямой host callback в MAYAK Task Launcher как UNKNOWN.
+**Статус этого раздела:** source-backed architecture/case study на 28 декабря 2026 года. Это не утверждение, что Goal Memory MCP уже исполняет данный workflow в production. Встроенная Project Memory определена canonical architecture §§4, 13, 14 и 17 (Kaggle PostgreSQL/pgvector + FTS, BGE-M3, двусторонний WSS). Исторический аудит §59 не нашёл доказательства deployed runtime, но не оставляет архитектуру памяти неопределённой; узким отдельным runtime gap остаётся host callback в MAYAK Task Launcher.
 
 ### 60.1. Outcome, а не PR или активность
 
@@ -3323,7 +3323,7 @@ Linked Problems разрешаются по собственным root-cause cr
 Материальные runtime gaps остаются явными:
 1. Не подтверждён direct host callback MCP → MAYAK Task Launcher.
 2. Не подтверждены deployed Goal/Incident/Problem/Task store и tool registration на конкретном runtime path.
-3. Реальный Project Memory read/write/search path не найден (§59).
+3. Встроенная Project Memory задана canonical architecture; deployment её schema/tools/WSS endpoint и end-to-end PG/FTS/BGE receipts не подтверждены этим case study и требуют отдельной implementation/deployment проверки.
 4. Последние Worklog/Restore Context snapshots старее PR/CI evidence; текущая информация должна перечитываться из authoritative sources.
 5. PR #991 на момент чтения не был merged/deployed, CI #3553 ещё выполнялся.
 
