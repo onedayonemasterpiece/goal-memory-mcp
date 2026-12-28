@@ -1841,7 +1841,7 @@ def rkb_import_goal_scenario_checks() -> None:
     goal = Goal(
         state="active",
         revision=2,
-        criteria={"C-source", "C-text", "C-sem", "C-ops", "C-throughput", "C-ci", "C-production"},
+        criteria={"C-source", "C-text", "C-sem", "C-ops", "C-throughput", "C-ci", "C-production", "C-review"},
     )
     goal.metric = Metric(
         "productive_import_streams", "streams per 10 minutes",
@@ -2075,6 +2075,15 @@ def rkb_import_goal_scenario_checks() -> None:
         estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T6"],
         estimate_basis="planning assumption: 45 productive minutes for guarded deployment and production domain readback",
     )
+    tasks["T7"] = Task(
+        "T7", "RKB incident review", "P2", {"C-review"}, "evidence",
+        "Perform proportional S2 post-incident review and register corrective/preventive actions or evidence-backed no-action.",
+        {"T6"}, order=7,
+        incident_refs={import_incident.incident_id},
+        problem_refs={"P-orphan", "P-source", "P-payload", "P-sem", "P-throughput"},
+        estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T7"],
+        estimate_basis="planning assumption: 15 productive minutes for proportional S2 review and action disposition after monitoring",
+    )
     for task in tasks.values():
         validate_task(goal, task, tasks)
         for problem_ref in task.problem_refs:
@@ -2101,10 +2110,10 @@ def rkb_import_goal_scenario_checks() -> None:
         and problem.problem_id in goal.problem_refs
         for problem in problems.values()
     )
-    assert len(tasks) == 7
+    assert len(tasks) == 8
     assert all(task.estimated_work_minutes and task.estimate_basis for task in tasks.values())
-    assert sum(task.estimated_work_minutes for task in tasks.values()) == 345.0
-    assert tasks["T6"].dependencies == {"T5"}
+    assert sum(task.estimated_work_minutes for task in tasks.values()) == 360.0
+    assert tasks["T6"].dependencies == {"T5"} and tasks["T7"].dependencies == {"T6"}
     checks.append("the same Task records carry optional effort estimates consumed by the window forecast")
     assert all(
         task.task_id in problems[problem_ref].task_refs
@@ -2209,6 +2218,7 @@ RKB_INCIDENT_WORK_MINUTES = {
     "T4": 45.0,
     "T5": 60.0,
     "T6": 45.0,
+    "T7": 15.0,
 }
 RKB_INCIDENT_MONITORING_MINUTES = 60.0
 
@@ -2356,7 +2366,7 @@ def simulate_incident_window_flow(
 
     rng = random.Random(seed)
     effort = dict(task_estimates or RKB_INCIDENT_WORK_MINUTES)
-    required_task_ids = {"T0", "T1", "T2", "T3", "T4", "T5", "T6"}
+    required_task_ids = {"T0", "T1", "T2", "T3", "T4", "T5", "T6", "T7"}
     if set(effort) != required_task_ids or any(value <= 0 for value in effort.values()):
         raise ValueError("forecast needs positive effort estimates for T0..T6")
     phases = [
@@ -2413,8 +2423,38 @@ def simulate_incident_window_flow(
             "unexpected_deaths": int(phase["unexpected_deaths"]),
         })
 
-    # The monitoring interval is elapsed production observation, not agent labour.
-    total_elapsed = elapsed_minutes + monitoring_minutes
+    # Incident resolution is followed by the proportional review needed for closure.
+    # Monitoring is elapsed production observation, not continuous agent labour.
+    elapsed_minutes += monitoring_minutes
+    if dispatch_mode == "periodic":
+        next_tick = (math.floor(elapsed_minutes / cadence_minutes) + 1) * cadence_minutes
+        while rng.random() < controller_failure_probability:
+            next_tick += cadence_minutes
+        elapsed_minutes = next_tick
+    review = _run_window_phase(
+        {"T7": effort["T7"]},
+        worker_slots,
+        death_probability,
+        controller_failure_probability,
+        dispatch_mode,
+        rng,
+        elapsed_minutes,
+        window_min,
+        window_max,
+        checkpoint_minutes,
+        cadence_minutes,
+    )
+    elapsed_minutes += float(review["elapsed_minutes"])
+    task_window_starts += int(review["attempts"])
+    unexpected_deaths += int(review["unexpected_deaths"])
+    phase_results.append({
+        "phase": "proportional_s2_post_incident_review",
+        "elapsed_minutes": round(float(review["elapsed_minutes"]), 2),
+        "task_window_starts": int(review["attempts"]),
+        "unexpected_deaths": int(review["unexpected_deaths"]),
+    })
+
+    total_elapsed = elapsed_minutes
     coordinator_window_starts = math.ceil(total_elapsed / cadence_minutes)
     return {
         "elapsed_minutes": round(total_elapsed, 2),
