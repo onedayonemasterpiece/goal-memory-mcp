@@ -282,20 +282,22 @@ T1–T4 выполняются независимо после T0; T5 ожида
 
 #### Результаты симуляции
 
-Параметры: 2 000 прогонов на сценарий, window lifetime 5–20 минут, checkpoint каждые 2 минуты, cadence 10 минут. Процент внезапной смерти executor/coordinator — what-if input, не наблюдённая статистика. Среднее число одновременно живых coordinator windows — 1.25 при равномерном lifetime 5–20 минут; максимум два. При четырёх child slots верхняя суммарная нагрузка составляет до шести живых окон, при двух — до четырёх. Это theoretical cap, не измеренная Launcher capacity.
+Параметры: 2 000 прогонов на сценарий, window lifetime 5–20 минут, checkpoint каждые 2 минуты, cadence 10 минут. Процент внезапной смерти executor/coordinator — what-if input, не наблюдённая статистика. T1 и T2 имеют одну ответственную роль RKB backend и потому моделируются последовательно в одном lane; T3 и T4 используют отдельные ingestion/performance lanes. Среднее число одновременно живых coordinator windows — 1.25 при равномерном lifetime 5–20 минут; максимум два. В этой фазе одновременно работают максимум три child windows; верхняя суммарная нагрузка — до пяти окон с четырьмя worker slots и до четырёх с двумя. Это theoretical cap, не измеренная Launcher capacity.
 
 | Сценарий | P50 до Incident closed | P90 | P50 child Task windows | P50 periodic Goal windows | P50 всех стартов | Overlap coordinator | Верхняя одновременная нагрузка |
-|---|---:|---:|---:|---:|---:|
-| Optimistic: 4 workers, 20-minute windows, no deaths | 4.50 ч | 4.50 ч | 21 | 27 | 48 | 2 | до 6 |
-| Base: 4 workers, 10% unexpected death/missed cycle, event-driven | 4.76 ч | 5.10 ч | 35 | 29 | 64 | 1.25 avg; max 2 | до 6 |
-| Conservative: 2 workers, 20% unexpected death/missed cycle, event-driven | 5.81 ч | 6.38 ч | 37 | 35 | 73 | 1.25 avg; max 2 | до 4 |
-| Base, but every continuation waits for the next 10-minute coordinator | 6.57 ч | 7.11 ч | 35 | 40 | 75 | 1.25 avg; max 2 | до 6 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Optimistic: 4 worker slots, 20-minute windows, no deaths | 5.25 ч | 5.25 ч | 21 | 32 | 53 | 2 | до 5 |
+| Base: 4 worker slots, 10% unexpected death/missed cycle, event-driven | 5.49 ч | 5.85 ч | 35 | 33 | 69 | 1.25 avg; max 2 | до 5 |
+| Conservative: 2 worker slots, 20% unexpected death/missed cycle, event-driven | 6.00 ч | 6.63 ч | 37 | 36 | 74 | 1.25 avg; max 2 | до 4 |
+| Base, but every continuation waits for the next 10-minute coordinator | 6.99 ч | 7.54 ч | 35 | 42 | 77 | 1.25 avg; max 2 | до 5 |
 
-P90 total starts: 48, 69, 78 and 81 соответственно. В Base-модели медианно теряются три task windows из-за неожиданной смерти; в conservative — шесть. Сами death probabilities — сценарные параметры. Реальный risk rate необходимо будет вычислять по истории окон.
+P90 total starts: 53, 73, 80 and 83 соответственно. В Base-модели медианно теряются три task windows из-за неожиданной смерти; в conservative — шесть. Сами death probabilities — сценарные параметры. Реальный risk rate необходимо будет вычислять по истории окон.
 
-**Практический ориентир модели:** при четырёх независимых task-worker slots и рабочем event-driven Launcher — около 4.8 часа по P50 и 5.1 часа по P90, порядка 64–69 суммарных запусков окон до closure. При отсутствии callback и ожидании периодического запуска — около 6.6–7.1 часа и 75–81 запуска. С двумя worker slots и большей частотой смертей — около 5.8–6.4 часа и 73–78 запусков.
+**Практический ориентир модели после role-lane ограничения:** при четырёх worker slots и рабочем event-driven Launcher — около 5.5 часа по P50 и 5.85 часа по P90, порядка 69–73 суммарных запусков окон до closure. При отсутствии callback и ожидании периодического запуска — около 7.0–7.54 часа и 77–83 запуска. С двумя worker slots и большей частотой смертей — около 6.0–6.63 часа и 74–80 запусков.
 
 Это условный forecast при выполнении каждой оцениваемой задачи в пределах указанного effort и успешном прохождении 60-минутного monitoring. Он не включает ожидание owner approval, PR review, CI runner queue, Kaggle capacity/maintenance, реального deployment rollout или дополнительные циклы после опровергнутой hypothesis. P50/P90 не включают статистическую вариацию самой продолжительности исправления — это отдельные planning assumptions.
+
+Параллельность ограничена не только числом дочерних окон. Task T1 и T2 имеют одного ответственного — RKB backend — и не должны выполняться двумя окнами одного holder одновременно. Это добавляет примерно 45 минут к оптимистичному критическому пути относительно ошибочного расчёта «четыре задачи = четыре независимых исполнителя». Реальная capacity всё равно зависит от подтверждённых role IDs и Launcher/resource permits.
 
 #### Что моделирование выявило в системе
 
