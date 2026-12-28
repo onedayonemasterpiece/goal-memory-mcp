@@ -1261,14 +1261,14 @@ Failure probabilities здесь — параметры what-if, не измер
 
 <text>Все значения времени — wall-clock до Incident closed при условии, что fixes дают ожидаемый результат, production throughput достигает target и 60-minute monitoring проходит.</text>
 
-| Режим | P50 времени | P90 времени | P50 task windows | P50 coordinator windows | P50 всех стартов |
-|---|---:|---:|---:|---:|---:|
-| Optimistic event-driven | 4.50 ч | 4.50 ч | 21 | 27 | 48 |
-| Base event-driven | 4.76 ч | 5.10 ч | 35 | 29 | 64 |
-| Conservative event-driven | 5.81 ч | 6.38 ч | 37 | 35 | 73 |
-| Base periodic-only | 6.57 ч | 7.11 ч | 35 | 40 | 75 |
+| Режим | P50 времени | P90 времени | P50 task windows | P50 coordinator windows | P50 всех стартов | Среднее coordinator concurrency | Max active windows |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Optimistic event-driven | 4.50 ч | 4.50 ч | 21 | 27 | 48 | 2.00 | 6 |
+| Base event-driven | 4.76 ч | 5.10 ч | 35 | 29 | 64 | 1.25 | 6 |
+| Conservative event-driven | 5.81 ч | 6.38 ч | 37 | 35 | 73 | 1.25 | 4 |
+| Base periodic-only | 6.57 ч | 7.11 ч | 35 | 40 | 75 | 1.25 | 6 |
 
-P90 total starts соответственно: 48, 69, 78 и 81. В Base/periodic-only число worker windows сопоставимо с event-driven, но добавляются coordinator starts и ожидания следующего 10-minute tick. Base event-driven содержит медианно 3 unexpected task-window deaths; conservative — 6.
+P90 total starts соответственно: 48, 69, 78 и 81. В Base/periodic-only число worker windows сопоставимо с event-driven, но добавляются coordinator starts и ожидания следующего 10-minute tick. Base event-driven содержит медианно 3 unexpected task-window deaths; conservative — 6. При 10-minute cadence и coordinator lifetime 5–20 минут потенциальная одновременность управляющих окон в среднем 1.25 для Base/Conservative и до двух. Верхняя concurrent нагрузка — worker_slots + 2: шесть окон при четырёх worker slots и четыре при двух. Это потолок модели, не измеренная capacity.
 
 **Как читать:** при Base assumptions примерно 4.8 часа и 64 старта окон до closure: 35 дочерних task-execution starts и 29 автоматических coordinator starts по медиане. При P90 — около 5.1 часа и 69 стартов. Без нормального event-driven continuation оценка Base вырастает примерно до 6.6 часа и 75 стартов.
 
@@ -1315,3 +1315,17 @@ P50/P90 получены из распределения заданных око
 В v14 / §28.1 был записан результат 1 resolved / 5 total для Problems. Повторная проверка provenance выявила, что это завышение: commit 1c56408 подтверждает candidate backend correction, но placeholder production readback reference не является реальным receipt и не доказывает non-reproduction конкретной native operation.
 
 Исправленный executable scenario не закрывает P-orphan только по commit. Все пять Problems остаются open, пока для каждой нет exact root-cause fix и production non-reproduction/domain evidence. Текущее корректное модельное состояние — **0/5 verified resolved**. Это исправление проектного моделирования, не изменение статуса реального RKB incident.
+
+
+### 29.8. Проверка успешного closure path
+
+Дополнительный success-branch в симуляторе проверяет не только расчёт времени, но и конечные переходы:
+
+- свежий metric 22/22 сам по себе ещё не делает Goal achieved, пока не выполнено обязательное criterion пост-инцидентного review;
+- Incident проходит recovering → monitoring только после production domain readback;
+- resolved невозможно без успешного verification window;
+- в этой S2-модели Incident закрывается после пропорционального review;
+- закрытие Incident не закрывает автоматически связанный Problem;
+- Goal становится achieved после свежего metric readback и покрытия всех обязательных criteria, включая review.
+
+Это моделирует корректный путь до closure, но не заявляет, что реальные RKB receipts уже существуют. Действительная production реализация должна получить эти доказательства из native sources.
