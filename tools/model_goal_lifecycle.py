@@ -1872,9 +1872,11 @@ def rkb_import_goal_scenario_checks() -> None:
         "S2",
         "Separate OOM/restart incident",
         "owner-report://oom-impact",
+        goal_ref=goal_ref,
     )
     goal.incident_refs = {import_incident.incident_id, oom_incident.incident_id}
     assert import_incident.incident_id != oom_incident.incident_id
+    assert import_incident.goal_ref == oom_incident.goal_ref == goal_ref
     assert import_incident.status == "recovering"
     checks.append("the import Incident and related OOM Incident remain separate records")
 
@@ -2055,6 +2057,12 @@ def rkb_import_goal_scenario_checks() -> None:
         for task in tasks.values()
         for problem_ref in task.problem_refs
     )
+    assert all(
+        hypothesis_ref in problems[problem_ref].hypothesis_refs
+        for task in tasks.values()
+        for problem_ref in task.problem_refs
+        for hypothesis_ref in task.hypothesis_refs
+    )
     try:
         validate_task(
             goal,
@@ -2069,11 +2077,24 @@ def rkb_import_goal_scenario_checks() -> None:
     except ValueError:
         pass
     try:
+        validate_task(
+            goal,
+            Task(
+                "T-unlinked-problem", "RKB backend", "P1", {"C-source"}, "prerequisite",
+                "Must not attach work to a Problem outside this Goal.",
+                problem_refs={"P-not-linked-to-this-goal"},
+            ),
+            tasks,
+        )
+        raise AssertionError("task with an unrelated Problem reference was accepted")
+    except ValueError:
+        pass
+    try:
         problems["P-source"].resolve("fix://without-proof-of-non-reproduction", "")
         raise AssertionError("Problem resolved without non-reproduction evidence")
     except ValueError:
         pass
-    checks.append("Goal/Incident/Problem/Task links are validated; Problem resolution needs fix and non-reproduction evidence")
+    checks.append("Goal/Incident/Problem/Task/Hypothesis links are validated; Problem resolution needs fix and non-reproduction evidence")
     assert not has_dependency_cycle(tasks)
     assert task_next(goal, tasks).task_id == "T0"
     task_complete(tasks["T0"], {"C-ops": "evidence://fresh-ingestion-and-operation-reconciliation"})
