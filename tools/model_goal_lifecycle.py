@@ -181,6 +181,9 @@ def task_start(
         "criteria": sorted(goal.criteria),
         "metric": goal.metric.name,
         "target": goal.metric.target,
+        "task_id": task.task_id,
+        "estimated_work_minutes": task.estimated_work_minutes,
+        "estimate_basis": task.estimate_basis,
         "directives": [(directive.level, directive.ref) for directive in goal.directives],
     }
 
@@ -2169,7 +2172,9 @@ def rkb_import_goal_scenario_checks() -> None:
     checks.append("the common Task DAG sequences reconciliation first, then independent source/payload/SEM/throughput work")
 
     # A failed attempt is not a failed Task; a successor resumes by reconciling its exact native operation.
-    task_start(goal, tasks, "T1", set())
+    task_packet = task_start(goal, tasks, "T1", set())
+    assert task_packet["estimated_work_minutes"] == 60.0
+    assert "60 productive minutes" in task_packet["estimate_basis"]
     durable_run = DurableTaskRun(
         "T1", ["source-page:592"], {"C-source"},
     )
@@ -2467,6 +2472,12 @@ def simulate_incident_window_flow(
         "task_window_starts": task_window_starts,
         "total_window_starts": coordinator_window_starts + task_window_starts,
         "unexpected_task_window_deaths": unexpected_deaths,
+        "worker_slots": worker_slots,
+        "avg_coordinator_windows_in_flight": round(
+            ((window_min + window_max) / 2.0) / cadence_minutes, 2
+        ),
+        "max_coordinator_windows_in_flight": math.ceil(window_max / cadence_minutes),
+        "max_total_active_windows": worker_slots + math.ceil(window_max / cadence_minutes),
         "phase_results": phase_results,
     }
 
