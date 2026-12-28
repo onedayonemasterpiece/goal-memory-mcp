@@ -2106,6 +2106,16 @@ def rkb_import_goal_scenario_checks() -> None:
             for task_id, task in tasks.items()
             if task.estimated_work_minutes is not None
         },
+        task_lanes={
+            "T0": "backend",
+            "T1": "backend",
+            "T2": "backend",
+            "T3": "ingestion",
+            "T4": "performance",
+            "T5": "release",
+            "T6": "release",
+            "T7": "incident_review",
+        },
     )
     assert forecast_from_task_register["task_window_starts"] > 0
     assert forecast_from_task_register["elapsed_minutes"] > RKB_INCIDENT_MONITORING_MINUTES
@@ -2231,6 +2241,19 @@ RKB_INCIDENT_WORK_MINUTES = {
 }
 RKB_INCIDENT_MONITORING_MINUTES = 60.0
 
+# These are task responsibility lanes from the scenario, not claims about
+# installed role IDs. Tasks sharing one existing role/claim lane cannot run together.
+RKB_INCIDENT_TASK_LANES = {
+    "T0": "backend",
+    "T1": "backend",
+    "T2": "backend",
+    "T3": "ingestion",
+    "T4": "performance",
+    "T5": "release",
+    "T6": "release",
+    "T7": "incident_review",
+}
+
 
 def _run_window_phase(
     work_by_task: dict[str, float],
@@ -2244,10 +2267,15 @@ def _run_window_phase(
     window_max: float,
     checkpoint_minutes: float,
     cadence_minutes: float,
+    task_lanes: dict[str, str] | None = None,
 ) -> dict[str, float | int]:
-    """Run independent tasks with short-lived execution windows and durable checkpoints."""
+    """Run bounded task windows while respecting one active holder per role lane."""
     remaining = dict(work_by_task)
     task_order = list(work_by_task)
+    lanes = dict(task_lanes or {task_id: task_id for task_id in task_order})
+    if set(lanes) != set(task_order) or any(not lane for lane in lanes.values()):
+        raise ValueError("every task needs exactly one non-empty execution lane")
+
     ready = [(start_minute, i, task_id) for i, task_id in enumerate(task_order)]
     heapq.heapify(ready)
     # (finish time, worker, task, durable progress, unexpected death)
@@ -2255,6 +2283,7 @@ def _run_window_phase(
     attempts = 0
     unexpected_deaths = 0
     now = start_minute
+    lane_available_at = {lane: start_minute for lane in set(lanes.values())}
 
     def next_successful_controller_tick(after_minute: float) -> float:
         tick = (math.floor(after_minute / cadence_minutes) + 1) * cadence_minutes
@@ -2294,40 +2323,67 @@ def _run_window_phase(
 
     free_workers = list(range(worker_slots))
     while events or ready:
-        while free_workers and ready and ready[0][0] <= now + 1e-9:
-            worker_id = free_workers.pop(0)
-            _, _, task_id = heapq.heappop(ready)
+        launched = False
+        for worker_id in list(free_workers):
+            eligible = [
+                (ready_item[0], ready_item[1], index, ready_item[2])
+                for index, ready_item in enumerate(ready)
+                if ready_item[0] <= now + 1e-9
+                and lane_available_at[lanes[ready_item[2]]] <= now + 1e-9
+            ]
+            if not eligible:
+                continue
+            _, _, index, task_id = min(eligible)
+            ready.pop(index)
+            heapq.heapify(ready)
+            free_workers.remove(worker_id)
+            lane_available_at[lanes[task_id]] = math.inf
             start_window(worker_id, now, task_id)
+            launched = True
 
-        # A free worker must start when the next task becomes ready; it must not
-        # wait for an unrelated running worker's later completion event.
-        if (
-            free_workers
-            and ready
-            and (not events or ready[0][0] < events[0][0] - 1e-9)
-        ):
-            now = max(now, ready[0][0])
+        if launched:
             continue
 
+        # A same-role task waits for that lane's current attempt or safe takeover.
+        next_times: list[float] = []
         if events:
+            next_times.append(events[0][0])
+        for ready_at, _, task_id in ready:
+            lane_ready = lane_available_at[lanes[task_id]]
+            candidate = max(ready_at, lane_ready)
+            if math.isfinite(candidate) and candidate > now + 1e-9:
+                next_times.append(candidate)
+        if not next_times:
+            raise RuntimeError("no runnable event; role lane is stuck without an attempt receipt")
+
+        next_time = min(next_times)
+        now = next_time
+        if events and events[0][0] <= now + 1e-9:
             finish, worker_id, task_id, progress, crashed = heapq.heappop(events)
             now = finish
+            lane = lanes[task_id]
             remaining[task_id] = max(0.0, remaining[task_id] - progress)
 
             if remaining[task_id] > 1e-8:
-                if crashed or dispatch_mode == "periodic":
+                if crashed:
+                    # Do not release the role lane until the next coordinator reconciles
+                    # the dead attempt and can safely take over the same Task.
                     ready_at = next_successful_controller_tick(finish)
+                    lane_available_at[lane] = ready_at
+                elif dispatch_mode == "periodic":
+                    ready_at = next_successful_controller_tick(finish)
+                    lane_available_at[lane] = finish
                 else:
-                    # The native task/Launcher event starts the next bounded attempt immediately.
+                    # Normal completion/relinquish frees the lane for event-driven dispatch.
                     ready_at = finish
+                    lane_available_at[lane] = finish
                 heapq.heappush(
                     ready,
                     (ready_at, task_order.index(task_id), task_id),
                 )
-
+            else:
+                lane_available_at[lane] = finish
             free_workers.append(worker_id)
-        elif ready:
-            now = max(now, ready[0][0])
 
     return {
         "elapsed_minutes": now - start_minute,
@@ -2348,6 +2404,7 @@ def simulate_incident_window_flow(
     cadence_minutes: float = 10.0,
     monitoring_minutes: float = RKB_INCIDENT_MONITORING_MINUTES,
     task_estimates: dict[str, float] | None = None,
+    task_lanes: dict[str, str] | None = None,
 ) -> dict[str, object]:
     """Forecast periodic controller windows + separately launched task-execution windows.
 
@@ -2377,7 +2434,10 @@ def simulate_incident_window_flow(
     effort = dict(task_estimates or RKB_INCIDENT_WORK_MINUTES)
     required_task_ids = {"T0", "T1", "T2", "T3", "T4", "T5", "T6", "T7"}
     if set(effort) != required_task_ids or any(value <= 0 for value in effort.values()):
-        raise ValueError("forecast needs positive effort estimates for T0..T6")
+        raise ValueError("forecast needs positive effort estimates for T0..T7")
+    lanes = dict(task_lanes or RKB_INCIDENT_TASK_LANES)
+    if set(lanes) != required_task_ids or any(not lane for lane in lanes.values()):
+        raise ValueError("forecast needs one execution lane for every Task T0..T7")
     phases = [
         ("reconcile_existing_ingestions", {"T0": effort["T0"]}),
         ("parallel_problem_workstreams", {
@@ -2421,6 +2481,7 @@ def simulate_incident_window_flow(
             window_max,
             checkpoint_minutes,
             cadence_minutes,
+            {task_id: lanes[task_id] for task_id in tasks},
         )
         elapsed_minutes += float(phase["elapsed_minutes"])
         task_window_starts += int(phase["attempts"])
@@ -2452,6 +2513,7 @@ def simulate_incident_window_flow(
         window_max,
         checkpoint_minutes,
         cadence_minutes,
+        {"T7": lanes["T7"]},
     )
     elapsed_minutes += float(review["elapsed_minutes"])
     task_window_starts += int(review["attempts"])
