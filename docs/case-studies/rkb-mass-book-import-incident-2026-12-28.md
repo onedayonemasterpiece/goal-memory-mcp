@@ -86,3 +86,135 @@ Linked Problems разрешаются по собственным root-cause cr
 5. PR #991 на момент чтения не был merged/deployed, CI #3553 ещё выполнялся.
 
 Принцип простоты: не добавлять второй Incident Manager, task dispatcher, registry, queue, scheduler, polling loop, retry state machine, lease или database. Проверить и минимально подключить уже предусмотренные механизмы. В рамках этого case study production code не менялся.
+
+
+---
+
+## 61. Практическая инстанциация модели по фактическим сообщениям окон импорта
+
+**Назначение:** показать, как уже существующие Goal, Incident, Problem, Hypothesis, Task, role/worktree, attempt, operation receipt и Memory применяются к реальному инциденту. Это не изменение архитектуры и не создание записей в production control store.
+
+Все короткие обозначения ниже (C1, P1, H1, T0 и т. п.) — локальные метки этого walkthrough, а не реальные UUID/ID. Реальные ingestion, document, operation, job и incident IDs сохраняются только там, где они прямо приведены в evidence. Отсутствующий goal_id/task_id не выдумывается.
+
+### 61.1. Исходная картина и граница доказанного
+
+Из owner-provided incident packet:
+
+- Суточный объём принятых страниц: 1 677 (23 декабря), 1 269 (24 декабря), 1 078 (25 декабря), 76 (26 декабря) и 59 за частичный день 27 декабря. Падение 25→26 декабря составляет около 93%.
+- После backend release 1c56408a9b492077394f17c280c0bdc6c39a7a59 были подтверждены реальные продвижения страниц. В одном из 600-секундных снимков указаны 8 продуктивных потоков, 11 APPLIED TEXT pages и 6 SEM batches. Это восстановление части write-path, но не достижение целевой производительности.
+- Для конкретной orphan-команды source-stage:7c718f03-75c0-4b44-ac29-4918ded1b349:230:48 были зафиксированы journal sequence 74619 при accepted sequence 74618 и состояние NOT_SENT. Эта конкретная причина была включена в backend recovery fix. Она не доказывает, что все более поздние prior_write_pending/processing состояния имеют ту же причину.
+- В разных ingestion наблюдались отдельные семейства ошибок: native_original_page_unavailable; invalid_small_source_input / TypeError на поле payload; native_source_packet_input_invalid; native_pending_payload_changed; prior_write_pending и Exact native command pending apply and durable outcome; SEM review/gaps после принятого TEXT.
+- Например, для Beiträge zur Kunde Preußens. Bd. 6 (1824) архив отмечен verified, но два чтения cursor 592 вернули native_original_page_unavailable. Физический EOF этим ответом не доказан.
+- Часть книг сохраняет состояние processing/wait или staged/needs_review. Такие статусы нельзя приравнивать ни к успешной публикации всех страниц, ни к terminal failure всей книги.
+
+Следствие: это один массовый import Incident, но не одна универсальная ошибка. Выпуск 1c56408 — подтверждённый этап восстановления конкретного write-path, а не доказательство завершения всего incident.
+
+### 61.2. Goal — желаемый продуктовый результат
+
+**Логическая проекция Goal (без выдуманного persistent ID):**
+
+- **Outcome:** массовый импорт книг в production RKB снова корректен, полон и устойчив под целевой нагрузкой.
+- **Primary metric:** число продуктивных import streams за rolling 10-minute window. Поток считается продуктивным по фактическому продвижению своего ingestion, а не по открытому окну, claim, активному слоту или отсутствию ошибки. Target — не менее 22 одновременно продуктивных потоков: 11 Маяк и 11 Фрегат.
+- **Supporting observations:** APPLIED TEXT page deltas; APPLIED SEM batches; число и возраст unresolved native operations; error classes по этапам; OOM/restart receipts; deployed runtime SHA.
+- **Guardrails:** полнота физических страниц, точность исходного текста, отсутствие повторной записи уже принятых TEXT, SEM coverage и сохранность каждого существующего ingestion.
+
+Acceptance criteria:
+
+| Criterion | Проверяемое условие |
+|---|---|
+| C1 — Source completeness | Native source path различает страницу, физический EOF, временную недоступность и invalid cursor. Недоступную страницу нельзя молча пропускать или объявлять EOF. |
+| C2 — TEXT integrity | Каждая непустая область исходной страницы покрыта принятым TEXT/chunk с точными page/chunk IDs и последующим retrieval readback. |
+| C3 — SEM completeness | Обязательная SEM-разметка применена; backlog и gaps проверены отдельно от TEXT. SEM correction не переотправляет уже принятый TEXT. |
+| C4 — Operation reconciliation | Для каждого consequential native write известен terminal APPLIED/REJECTED outcome либо явно сохранён UNKNOWN с единственным безопасным шагом reconciliation. |
+| C5 — Throughput | Не менее 22 фактически продвигающихся потоков с отдельным подтверждением 11/11 по пулам в согласованном стабильном окне. |
+| C6 — Production recovery | Exact deployed SHA подтверждён; реальные существующие ingestion продвигаются, содержимое доступно для retrieval, OOM/restart pattern не маскируется. |
+
+Реальное наличие и состояние Goal в control store здесь не проверялись. Если соответствующая Goal уже существует, Incident и tasks связываются с её exact criteria/revision. Если нет — сначала создаётся/активируется обычная Goal через имеющийся lifecycle. Этот walkthrough сам по себе не создаёт goal_id.
+
+### 61.3. Owner requirements и границы исполнения
+
+Эти ограничения должны попадать в существующий owner requirements register с точным источником и scope. Их не надо превращать в новые роли или отдельные execution services.
+
+**MUST — в пределах текущей задачи восстановления:**
+
+1. Исправлять прежде всего backend RKB и проверять реальный production path; не считать изменение Task Launcher исправлением backend.
+2. Продолжать в существующем рабочем checkout. Не создавать новый worktree только ради чистого дерева; не удалять, не reset/stash чужие или ранее найденные изменения.
+3. Продолжать существующие ingestion IDs. Не создавать повторную загрузку как обход.
+4. Не переотправлять уже принятые страницы/TEXT, не пропускать cursor/page и не менять неизвестный pending payload вслепую.
+5. Не восстанавливать исходный текст физической страницы поиском в интернете. Внешнее библиографическое исследование — отдельная операция и не заменяет native source.
+6. Не вызывать finalize, пока не доказаны source EOF, необходимое TEXT/SEM coverage и остальные domain acceptance conditions.
+
+**Архитектурное ограничение:** использовать существующие Task/Incident/Problem/Hypothesis, native Task Launcher и provider ledgers. Не добавлять второй dispatcher, очередь, scheduler, retry service, lock/lease manager, отдельный Incident Manager или новую базу.
+
+Наблюдаемое использование веб-поиска импортными окнами — диагностический сигнал, а не доказанная первопричина. Нужно проверить tool/operation receipts этих окон: был ли native source capability недоступен, был ли неверно выбран маршрут, или внешний поиск выполнялся только для библиографии. В любом случае поисковый результат не может подменить оригинальную страницу.
+
+### 61.4. Incident и раздельные Problems
+
+**Incident:** продолжает использоваться существующий RED / SEV2 import Incident inc_1f6a2a96d6532556259f36a1. Текущий stage его persisted lifecycle здесь не перечитывался; поэтому точный status transition остаётся UNKNOWN. До новых production receipts его нельзя объявлять resolved/closed.
+
+Связанный OOM Incident inc_5f4e10379e99c863e550f9d6 остаётся отдельным incident со своей причиной, impact и recovery evidence.
+
+| Локальная метка | Problem — наблюдаемое несоответствие | Hypothesis / различающий тест | Модельный статус |
+|---|---|---|---|
+| P1 | Orphaned NOT_SENT write после SQLite contention мог оставить общий журнал впереди accepted prefix и блокировать дальнейшие записи | Для exact operation key сверить command, seal/apply/outcome и pending pointer. Проверять recovery только для той же operation identity | Конкретный случай исправлен release 1c56408; новые pending состояния проверять отдельно |
+| P2 | Verified archive и cursor чтения дают native_original_page_unavailable; для Bd. 6 это произошло на cursor 592 | Сверить manifest/page_count и native reader. Для page_count boundary требуется explicit source_eof=true; следующий cursor должен быть invalid | OPEN — physical EOF не доказан |
+| P3 | book_ingest/status или stage возвращает invalid_small_source_input, TypeError field_path=payload, native_source_packet_input_invalid | Отдельно проверить status decoder и stage payload contract на exact request/payload; не смешивать ошибку status lookup с отказом страницы | OPEN — точная причина для каждого endpoint/payload UNKNOWN |
+| P4 | TEXT может быть принят, но SEM correction отклонён или оставляет gaps/review | Получить точный accepted page/chunk/region identity и exact pending payload; корректировать только SEM и проверить coverage | OPEN — требуются page-level receipts |
+| P5 | Реальный throughput существенно ниже target; в одном снимке — 8 продуктивных потоков при target 22 | Измерить page advancement по каждому ingestion и каждому пулу, а также source-read, TEXT apply, SEM apply и resource contention. Только так различить лимит, starvation и downstream bottleneck | OPEN — фиксированный лимит 8 не доказан |
+| P6 | Окна импортов используют внешний поиск там, где ожидается native RKB source | Сопоставить вызовы и ошибки одного окна: native source read, capability discovery, external search и последующее действие | WATCH — пока только подозрение/наблюдение |
+
+Важно различать P1 и позднейшие сообщения prior_write_pending или processing/wait. Совпадающая строка ошибки не доказывает общую operation identity или одну первопричину. Аналогично, status=failed у отдельного Launcher job — receipt попытки/окна, а не доказательство того, что backend incident устранён.
+
+### 61.5. Минимальный Task DAG
+
+Это пример ближайшего рабочего горизонта, а не полный план проекта и не уже созданные persistent task IDs.
+
+| Локальная метка | Работа | Contribution | Зависимость / acceptance |
+|---|---|---|---|
+| T0 | Read-only reconciliation существующих ingestion и exact pending operations | Evidence | Сначала получить свежие status/operation receipts; ничего не stage/replay при UNKNOWN |
+| T1 | Исправить и покрыть native source/EOF contract | Prerequisite | Отдельные тесты на обычную страницу, cursor=page_count и cursor=page_count+1; production readback на исходном ingestion |
+| T2 | Разобрать status/payload admission failures | Prerequisite | Минимальный endpoint-specific reproducer; точный payload/field path; CI на exact source HEAD |
+| T3 | Восстановить SEM-only correction для принятых TEXT | Outcome/guardrail | Те же принятые page/chunk IDs; SEM gaps устранены; TEXT не переотправлен |
+| T4 | Измерить фактическую пропускную способность по двум пулам и этапам | Evidence | Productive page deltas, а не active windows/slots; объяснение разницы 8→22 |
+| T5 | Guarded production deployment исправлений | Prerequisite | Required CI terminal PASS, exact deployed SHA и runtime receipt |
+| T6 | Domain verification и устойчивый throughput window | Outcome | Те же ingestion продвигаются; C1–C6 проверены отдельными receipts |
+
+Зависимости намеренно просты: T0 разблокирует диагностику T1–T4; необходимые backend fixes и их CI предшествуют T5; T5 предшествует production acceptance T6. T1–T4 не обязаны быть искусственно сериализованы, если они не конкурируют за один и тот же небезопасный write. Новая задача создаётся только при конкретном недостающем действии, а не на каждое сообщение окна.
+
+### 61.6. Что делает существующая модель на каждом переходе
+
+1. **goal.bootstrap:** выдаёт outcome, criteria, последние authoritative metrics, applicable owner requirements, существующие Problems/Hypotheses/Tasks, открытый Incident, свежие receipts и привязанный worktree.
+2. **memory.search:** находит прежнее расследование SQLite NOT_SENT, error taxonomy и подтверждённые recovery recipes. Исторический memory hit не заменяет текущий status/code/runtime readback.
+3. **goal.review:** показывает, что throughput улучшился после backend release, но 22-stream criterion не выполнен; разделяет source, payload, SEM и resource blockers.
+4. **task.next / task.start:** выдаёт один конкретный task packet с точным criterion, Problem/Hypothesis refs, acceptance, dependencies, owner directives и тем же зарегистрированным checkout.
+5. **Execution attempt:** сохраняет отдельный attempt receipt. Native RKB write имеет собственный operation key/status в существующем journal. Потеря ответа приводит к reconciliation этой operation, не к новой записи.
+6. **task.complete:** разрешён только с evidence по acceptance criteria задачи. CI PASS не закрывает production verification; Launcher failed не переводит Problem в resolved.
+7. **goal.review после результата:** пересматривает гипотезы и оставшиеся критерии. Incident переходит в monitoring/resolved только по restore receipts и стабильному verification window; связанные Problems разрешаются независимо; Goal achieved — только после всех обязательных criteria и свежих metric observations.
+
+Существующие role IDs/charters сохраняются. Здесь не назначаются новые роли: исполнитель определяется по действующим project/goal role register и реальной компетенции. Task Launcher остаётся механизмом запуска окна, а не источником истины о принятии страниц.
+
+### 61.7. Что стоит сохранить в Memory после подтверждения
+
+Это примеры содержательных записей, которые пригодятся следующим окнам; они не утверждают, что записи уже созданы в runtime Memory:
+
+- **Project finding:** exact recovery behavior для orphaned NOT_SENT source-stage operation и границы применимости release 1c56408.
+- **Verified procedure:** как отличить native EOF от unavailable page и как проверить page_count boundary.
+- **Known failure:** какие endpoint/payload combinations вызывают invalid_small_source_input или native_source_packet_input_invalid.
+- **Verified procedure:** SEM-only correction с сохранением принятых TEXT/chunk identities.
+- **Guardrail/finding:** внешний поиск не является источником замены для native original page.
+
+Короткие findings и source refs сохраняются в имеющихся global/project/role memory scopes. Owner MUST остаются в отдельном owner requirements register. Пока реальный Memory write/search path не подтверждён, эти записи остаются проектируемым содержимым, а не runtime Memory.
+
+### 61.8. Проверка архитектуры на этом кейсе
+
+Существующих типов достаточно. Реальная проблема не требует нового класса сущностей или нового orchestration layer:
+
+- один Goal описывает долгосрочный production outcome;
+- один import Incident объединяет impact и recovery timeline;
+- несколько Problems отделяют разные технические дефекты;
+- falsifiable Hypotheses не позволяют объявить общую причину по совпадающему error string;
+- существующий Task DAG описывает ограниченную работу и критерии;
+- attempt и native operation receipts остаются отдельными;
+- Memory сохраняет только reusable findings/procedures, а не заменяет authoritative system of record.
+
+**Итог моделирования:** архитектура выдерживает кейс без принципиальных изменений. Нужны более точные связи evidence → Problem/Hypothesis → Task → acceptance, а не новые сущности/сервисы. Остающиеся риски — качество current production evidence и пока не подтверждённые runtime integrations, а не отсутствие ещё одного coordinator.
