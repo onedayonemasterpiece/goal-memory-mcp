@@ -1509,3 +1509,75 @@ Goal Memory's integrated acceptance must additionally prove:
 7. В каждом месте отделить executable simulation, local ASGI integration test и real Kaggle provider/PG/Dataset receipt. `UNKNOWN` остаётся, пока соответствующий источник не дал exact readback.
 
 **Критерий достаточности vision:** после этого прогона новая архитектурная сущность вводится только при воспроизводимом сценарии, который нельзя выразить существующими Goal/Task/Incident/Problem/Hypothesis/Attempt/role claim/Launcher/Memory records. Если проблема решается точным расширением existing handler/schema/contract, новой инфраструктуры не добавлять.
+
+## 33. Проверка гарантии расписания и запуска задач — v20
+
+**Дата:** 2026-12-29. **Цель:** проверить, что периодическое пробуждение Goal, событийная передача READY tasks существующему Task Launcher и восстановление пропущенных dispatch событий образуют один замкнутый execution path.
+
+**Сверенная архитектура:** `docs/goal-memory-coordination-mcp-2026-12-27.md`, latest `main` blob `1a675378307a1963df87e834c11aac107a3606e5`; новый контракт находится в §11.6.1. Предыдущий §32/v19 остаётся историческим снимком аудита, его refs намеренно не переписаны задним числом.
+
+### 33.1. Правильная топология исполнения
+
+Система обязана содержать два независимых, но согласованных пути:
+
+1. **Recurring coordinator lane:** существующий Task Launcher persistent goal (`chatgpt_goal_set`) запускает ограниченное новое coordinator window по owner-approved `interval_minutes`. В нём выполняются bootstrap, reconcile, выбор READY work и dispatch. Расписание читается обратно через `chatgpt_goal_status`; `goal_done=true` запрещён после обычного завершения отдельного окна и разрешён только после полного verified Goal outcome.
+2. **Task child window:** отдельный READY Task запускается через существующий `chatgpt_start` на точный MAYAK target с `request_id`, устойчивым к повторной доставке. Event callback от committed task lifecycle сокращает dispatch latency; следующий recurring coordinator pass обнаруживает потерянный callback и восстанавливает dispatch.
+
+`chatgpt_coordination_set` не является заменой этому механизму: его reminder не запускает исполнителей. Recurring goal lane не является task queue; Task Register остаётся единственным backlog. Не добавлять свой timer, broker, scheduler, task queue, lock manager или альтернативный Launcher.
+
+### 33.2. Что подтверждено и что ещё UNKNOWN
+
+| Проверка | Результат аудита | Статус |
+|---|---|---|
+| Наличие штатного запуска нового child chat и request idempotency | Tool contract `chatgpt_start(prompt, device_id, request_id)` возвращает `job_id`; повтор с тем же `request_id` возвращает тот же job | CONNECTOR CONTRACT VERIFIED; live Goal integration pending |
+| Наличие recurring schedule для coordinator | `chatgpt_goal_set` принимает generic `goal_prompt`, `interval_minutes`, `enabled`, lanes; `chatgpt_goal_status` exposes next scheduled launch/latest job IDs | CONNECTOR CONTRACT VERIFIED; configured Goal lane UNKNOWN |
+| Проверка доставки и неоднозначных исходов | `chatgpt_task_status` различает queued/claimed, sent, read/opened, blocked, expired, needs_review, failed; `chatgpt_reconcile` не создаёт новый chat; штатный retry допускается только для доказанного not-sent | CONNECTOR CONTRACT VERIFIED; live fault test pending |
+| Подтверждение фактического начала исполнения | Matching `chatgpt_report(status=started, job_id=...)` существует отдельно от job delivery status | CONNECTOR CONTRACT VERIFIED; real callback/report roundtrip pending |
+| Event callback из Goal Memory Host в Launcher | Наличие реального server/host wiring на committed task.create/unblock/complete/relinquish не доказано | UNKNOWN — GO-LIVE BLOCKER |
+| Exact MAYAK `device_id`, online state and authorization | Не подтверждены текущим audit evidence | UNKNOWN — GO-LIVE BLOCKER |
+| Атомарность Task claim + dispatch identity при двух coordinator windows | `request_id` дедуплицирует одинаковые launch calls, но не доказывает atomicity двух разных coordinator decisions | UNKNOWN — GO-LIVE BLOCKER до concurrency test/source proof |
+| Реальная скорость и productive concurrency | Forecast uses assumptions; no current host/device/role-lane load receipt | UNKNOWN — измерить на реальном workload |
+
+Следовательно, connector surface уже содержит необходимые примитивы для расписания, запуска и reconciliation; это не доказывает, что Goal Memory их уже использует. Ключевой разрыв — не отсутствие очередного сервиса, а неподтверждённое соединение authoritative Task lifecycle с host callback и периодическим recurring coordinator lane.
+
+### 33.3. Семантика гарантии: safety отдельно от liveness
+
+- **Safety:** один и тот же logical dispatch не должен создавать дублирующие child windows; неоднозначная доставка reconciles по исходному job ID; Task остаётся READY, если окно не запущено; недоступный MAYAK не заменяется другим устройством. Safety зависит от стабильного request identity и доказанной atomic claim/dispatch boundary.
+- **Liveness:** READY task будет обнаружена следующим успешно стартовавшим coordinator pass, даже если исходный event callback потерялся. Это условная eventual-delivery гарантия при активной recurring lane, доступном host/Launcher/MAYAK, валидных permissions и свободных role/resource permits. Она не действует при выключенном расписании или постоянно недоступном executor.
+- **Exactly-once execution** не обещается. Правильная семантика — at-least-once wake-up/dispatch attempts с idempotent native delivery, claim/reconciliation и доказательствами выполнения. `job created`, `message sent`, `agent started`, `durable checkpoint`, `productive work unit accepted` и `task complete` — разные milestones.
+- 10-minute coordinator cadence в §29 — what-if input. Это не production SLA и не гарантия старта задачи за 10 минут. Сначала владелец задаёт interval и максимальную допустимую READY queue age; затем runtime load test доказывает фактические schedule/dispatch latencies.
+
+### 33.4. Минимальный acceptance matrix до заявления «гарантированно запускается»
+
+| ID | Тест | Обязательное доказательство |
+|---|---|---|
+| G432 | Создать одну активную Goal recurring lane | `goal_set` receipt, `goal_status.enabled`, exact interval/next launch, matching coordinator job и `started` report; отдельное `done` окна не выключает Goal |
+| G433 | `task.create` с READY task и свободной responsible role | committed task revision, exact MAYAK device, stable `request_id`, one launcher `job_id`, matching `started` report |
+| G434 | Потерять event callback после committed task event | следующий scheduled coordinator находит ту же READY task и запускает её без новой logical task и без duplicate job |
+| G435 | Два overlapping coordinator windows и duplicate callback | одна atomic claim/dispatch identity и одно child execution; проигравший coordinator видит уже существующий receipt |
+| G436 | Сымитировать `queued/claimed`, `sent` без start, `needs_review`, `blocked/expired/failed` | статусы не смешиваются; `needs_review` сначала reconcile; штатный retry только после доказанного not-sent; доставленное окно не дублируется |
+| G437 | MAYAK offline / Launcher unavailable / permits exhausted | READY state и точная backpressure причина сохраняются; нет fallback device или hidden drop; после восстановления следующий pass продолжает тот же task revision |
+| G438 | Устойчивая нагрузка с несколькими READY tasks и разными role lanes | schedule lag, READY age, delivered→started latency, productive checkpoints/work units, accepted throughput, effective role concurrency и missed ticks сняты с receipts; active-window count не используется как throughput |
+
+Все G432–G438 в этом документе — новые acceptance requirements, а не утверждение, что они уже прошли. Текущий Python harness не получил в этом аудите реализацию Goal Launcher connector, recurring goal lane, host callback или productive-throughput driver; полный harness также не запускался. Нельзя маркировать эти сценарии `PASS — simulator` до появления соответствующего executable test и не следует маркировать production acceptance без live receipts.
+
+### 33.5. Что означает надёжная скорость
+
+На уровне решения нужно отслеживать не только число созданных окон. Минимальные метрики:
+
+- `schedule_lag = coordinator_started_at - scheduled_at`;
+- `ready_age = child_started_at - task_ready_at`, включая p50/p90/p99 и oldest READY task;
+- `delivery_to_start_lag = agent_started_at - launcher_sent_at`;
+- число READY/claimed/active tasks по подтверждённым role claims и shared resource permits;
+- доля стартовавших окон, которые оставили durable productive checkpoint;
+- accepted work units и полезная пропускная способность за интервал;
+- missed ticks, blocked/expired/needs_review jobs и backpressure time.
+
+Требуемые пороги задаются owner requirement на конкретную Goal. Если окна открываются, но нет проверяемого продвижения, система нарушает productivity criterion, даже при хорошем schedule-lag. Если throughput ниже цели, нельзя «лечить» его слепым увеличением числа окон: сначала различить нехватку role lanes, admission/resource pressure, launcher delivery, tool/auth provisioning и качество work decomposition.
+
+### 33.6. Итог v20
+
+**Архитектурный разрыв теперь явно закрыт на уровне спецификации:** recurring coordinator lane отвечает за регулярное пробуждение/reconcile; event callback обеспечивает быстрый task dispatch; periodic coordinator pass страхует потерю callback; child execution выполняется только существующим MAYAK Launcher; устойчивые request IDs и native status/reconcile защищают от дублей и неопределённой доставки.
+
+**Операционный разрыв ещё не закрыт:** пока не доказаны active recurring Goal lane, exact MAYAK target, deployed Host→Launcher callback, atomic claim+dispatch и throughput под реальной нагрузкой. Значит, дизайн не требует нового scheduler и теперь задаёт полную процедуру его проверки, но production guarantee нельзя заявить до G432–G438. Следующий implementation task должен в первую очередь подтвердить live wiring и закрыть этот acceptance matrix, прежде чем добавлять новые архитектурные слои.
+
