@@ -854,7 +854,59 @@ Task считается done только при наличии заявленн
 
 **Граница интеграции UNKNOWN:** доступный Task Launcher connector уже имеет chatgpt_start(prompt, device_id, request_id), но это отдельная host action. Пока не подтверждено, что DevCoveer MCP может вызвать её напрямую. Для фактического auto-launch существующий ChatGPT host/orchestrator должен синхронно связать успешный task.create/разблокировку с chatgpt_start; если текущего callback нет, требуется минимальная wiring в существующей host integration, а не новый launcher service. Пока точный MAYAK device_id и этот call path не проверены, нельзя заявлять, что автоматический запуск уже реализован.
 
-### 11.7. Problems и hypotheses как отдельные реестры
+#
+### 11.6.1. Периодический coordinator, событийный dispatch и проверяемое исполнение
+
+В этой схеме есть два разных типа запуска, и их нельзя смешивать:
+
+1. **Coordinator wake-up** — периодическое новое окно, которое перечитывает authoritative state, reconciles незавершённые попытки, находит READY tasks и восстанавливает пропущенные dispatch events.
+2. **Task execution window** — дочернее окно для конкретной `task_id/revision/responsible_role`, созданное через существующий `chatgpt_start` с точным MAYAK target и task packet.
+
+#### Периодический запуск coordinator
+
+- Для активной Goal используется существующий persistent goal lane Task Launcher (`chatgpt_goal_set`), а не собственный timer/scheduler MCP. `goal_prompt` остаётся обычным конфигурируемым текстом; в него передаётся инструкция coordinator выполнить один bounded bootstrap/reconcile/dispatch pass для указанной Goal.
+- `interval_minutes` задаётся owner-approved operational requirement. 10 минут в lifecycle forecast — сценарное значение, а не уже обещанный production SLA. Lane запускает первое окно сразу, затем повторяет его по заданному интервалу до подтверждённого `goal_done=true`.
+- `chatgpt_goal_status` служит readback расписания: проверяются enabled state, lane, next scheduled launch и latest job IDs. `chatgpt_report(started/progress/done)` подтверждает состояние конкретного окна; обычный `done` завершает только эту попытку coordinator, но не выключает постоянную Goal lane. `goal_done=true` допустим только после проверки всех критериев всей Goal.
+- Для одной Goal поддерживается один canonical coordinator lane. Его prompt не является списком отдельных задач и не должен превращаться в отдельную очередь: Task Register остаётся единственным backlog, а Launcher receipts — доказательством доставки/запуска.
+
+#### Событийный запуск дочерних задач и periodic catch-up
+
+- Основной low-latency путь — host/orchestrator callback на committed `task.create` (если task READY), разблокировку downstream task, `task.complete` и role `relinquish/handoff`. Callback передаёт конкретную Task существующему `chatgpt_start`; он не запускает её, пока dependencies, current task revision, responsible-role claim, permissions и shared resource admission не разрешают запуск.
+- Для каждого логического запуска используется устойчивый `request_id`, детерминированно привязанный к `project_id + goal_id + task_id + task_revision + dispatch_attempt`. При повторной доставке одного callback тот же `request_id` должен вернуть тот же launcher job, а не создать второе окно. Новый request identity создаётся только после доказанного terminal NOT_SENT/failed исхода и явного решения о новой попытке; timeout сам по себе такого доказательства не даёт.
+- Coordinator на каждом плановом проходе выполняет reconcile всех READY/resumable tasks: сравнивает Task Register, active role claims и точные Launcher receipts; находит event, который не дошёл до host callback; отправляет только отсутствующий dispatch с тем же logical identity. Поэтому потеря одного callback не теряет задачу навсегда. Если host callback не внедрён, система остаётся в degraded periodic-only режиме, а задержка может вырасти почти на один полный coordinator interval плюс фактическая задержка запуска окна.
+- Coordinator не должен считать сам факт создания child job подтверждением исполнения. Для доставки читается `chatgpt_task_status(job_id)`; `queued/claimed` означает ожидание, `sent` — доставленное сообщение, но не начало полезной работы. Фактическое начало подтверждается matching `chatgpt_report(status=started)` для того же `job_id`. `read/opened` сами по себе тоже не являются task progress или acceptance evidence.
+- `blocked/expired/failed` трактуются только согласно native Launcher contract как доказанный неотправленный job; повтор выполняется через штатный `chatgpt_retry` с исходным prompt/chat reference. `needs_review` означает неопределённость доставки: сначала `chatgpt_reconcile` исходного `job_id`, никогда не blind retry и не новый chat. Для `sent` без подтверждённого начала сначала reconcile; не плодить окно по таймауту.
+
+#### Claims, перекрытия и предел гарантии
+
+- Один Task Register и существующие role claims определяют готовность/владение. Конкурирующие coordinator windows могут увидеть одну READY task, поэтому Task claim и создание/регистрация dispatch identity должны иметь проверяемую атомарную семантику на существующей host/store boundary. Launcher `request_id` дедуплицирует повтор одного и того же вызова, но сам по себе не доказывает атомарность двух разных coordinator decisions.
+- До подтверждения атомарного claim+dispatch нельзя допускать overlapping writers на одну Task/role target: coordinator dispatch для этого target сериализуется существующим claim/revision path. Остальные независимые роли и задачи продолжают работу. Если существующий backend не предоставляет требуемый CAS/transaction, это остаётся явным go-live blocker; не заменять его новой lease/lock/queue infrastructure.
+- Поддерживается at-least-once доставка wake-up/callback с idempotent dispatch, а не обещание exactly-once execution. После недоступности host/device или пропуска periodic tick следующий coordinator должен восстановить READY backlog и reconciles по native IDs. Однако абсолютную liveness-гарантию нельзя заявить при выключенной Goal lane, offline/unauthorized MAYAK, отсутствии свободных role/resource permits или отказе самого Launcher.
+- Если Task Launcher недоступен либо MAYAK не разрешён, Task остаётся READY с точным delivery blocker/backpressure evidence. Запрещены автоматическое переключение на другой device, локальный execution fallback и скрытая потеря задачи. Повторная проверка происходит на следующем штатном событии/coordinator tick.
+
+#### Скорость измеряется продуктивным результатом, а не количеством окон
+
+Для каждого scheduled coordinator pass и child dispatch сохраняются точные refs: `scheduled_at`, фактическое начало окна, Goal lane/job ID, `task_id/revision`, responsible role/claim, `request_id`, MAYAK `device_id`, Launcher `job_id`, delivery status, `started` receipt, first durable checkpoint и terminal task/evidence outcome. Эти данные записываются в существующий Goal/Task/attempt/receipt path; отдельный scheduler ledger или queue не создаётся.
+
+Операционный dashboard/review различает как минимум: schedule lag; возраст старейшей READY task; READY→delivered latency; delivered→started latency; missed coordinator ticks; число READY/claimed/active tasks по реальным role lanes; долю окон с durable productive checkpoint; accepted work units за интервал; productive throughput и backpressure по shared permits. `active windows`, `configured lanes` и `sent jobs` нельзя называть эффективной параллельностью.
+
+Целевые пороги для этих метрик должны быть заданы owner requirement и подтверждены измерением конкретного host/MAYAK/runtime. До этого 10-minute cadence и любые concurrency numbers остаются forecast assumptions, не SLA. `goal.review` обязан явно показывать и latency/backlog, и фактическое продвижение, а не оптимизировать число запущенных чатов.
+
+#### Production acceptance для гарантии запуска
+
+Связка считается operationally proven только после одного end-to-end приёмочного прогона на реальном host:
+
+1. Persistent Goal lane включена; `chatgpt_goal_status` показывает правильный интервал, следующий плановый запуск и job IDs.
+2. Exact MAYAK `device_id` подтверждён read-only, устройство доступно, а coordinator реально стартовал и отчитался по matching `job_id`.
+3. `task.create`, dependency unblock и role relinquish/handoff каждый запускают подходящую READY task через реальный host callback; проверены точный `request_id`, `chatgpt_task_status` и matching `started` receipt.
+4. Повтор callback, два перекрывающихся coordinator windows и потерянный ответ не создают второе child execution; `needs_review` проходит reconcile, `blocked/expired` — только штатный retry.
+5. Искусственно пропущенный callback восстанавливается следующим periodic coordinator pass; измеренная задержка укладывается в owner-approved schedule/backlog limits.
+6. При offline MAYAK, exhausted permits и отказе Launcher задача остаётся видимой в READY/backpressure, а после восстановления продолжается без дубликата и без потери task revision/checkpoint.
+7. Load test подтверждает именно accepted productive work units и устойчивый throughput по role lanes, а не просто число созданных окон/слотов.
+
+До выполнения этих пунктов архитектура задаёт корректный путь и recovery policy, но не имеет права заявлять гарантированный production dispatch или заданную скорость. Новый scheduler, broker, task queue, role lock service или второй Launcher для закрытия этого пробела не добавлять.
+
+## 11.7. Problems и hypotheses как отдельные реестры
 
 Problem — наблюдаемая проблема/несоответствие, не объяснение причины. В записи есть problem_id, goal/project, краткое описание, impact, exact evidence/source refs, связанные tasks и hypotheses, текущая оценка open/resolved/not_reproducible. Resolve требует доказательства фактического устранения/неповторения; наличие commit или гипотезы само по себе не закрывает проблему.
 
