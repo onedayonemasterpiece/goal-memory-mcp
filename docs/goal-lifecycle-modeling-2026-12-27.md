@@ -1466,6 +1466,8 @@ Goal Memory's integrated acceptance must additionally prove:
 | Typed storage of Goal/Task/Incident/Problem/Hypothesis | §§6, 9–14, 26–42 define operations and lifecycle semantics | Python uses in-memory model objects; §31 assumes typed handlers and schema | DESIGN GAP — §14 DDL describes only memory_entry/chunk/source_ref, not the physical mapping of all domain registers to existing or new PG tables |
 | Milestones, real debug runs, blockers and evidence-backed convergence | §§48–54 | §§21–29 and RKB case study; milestone/blocker/hypothesis functions | EXECUTABLE/PARTIAL — delivery graph and run-first decisions are checked; external Kaggle/CI/provider execution remains a separate evidence layer |
 
+**Граница этой сверки:** Python source был прочитан статически. Полный `python tools/model_goal_lifecycle.py` в рамках именно этого аудита заново не запускался. Метка `EXECUTABLE MODEL` в таблице означает, что соответствующая логика и assertions присутствуют в harness; это не новый PASS receipt текущего прогона. Focused incident/window harness results, записанные в §29 и case study, не распространяются автоматически на Memory/WSS/PG/worktree.
+
 ### 32.2. Что согласовано и не требует нового архитектурного объекта
 
 1. Одна обычная Goal объединяет продуктовую работу и operational remediation; Incident и Problem имеют разные lifecycle; Hypothesis falsifiable; Task не равна execution window; Attempt/native operation/checkpoint — отдельные сущности.
