@@ -5,7 +5,7 @@ document_kind: evolving_architecture_model_and_scenario_catalog
 status: active_model_not_runtime_specification
 created_at: "2026-12-27"
 updated_at: "2026-12-28"
-model_version: 16
+model_version: 17
 architecture_ref: docs/goal-memory-coordination-mcp-2026-12-27.md
 simulation_script: tools/model_goal_lifecycle.py
 ---
@@ -1035,7 +1035,7 @@ v10 остаётся сценарной моделью, grounded в реальн
 
 ## 25. Моделирование v11: реальное использование reuse catalog и граница с проектной Memory
 
-v11 заменяет предположение о проектной Memory конкретным результатом аудита DevCoveer. Reuse catalog действительно автоматически попадает в task prompt и был использован одной сохранённой OpenCode smoke-задачей. Однако он не является detailed project Memory и не пополняется моделями автоматически. Реальное project-memory write/search service в просмотренных RKB/DevCoveer исходниках не установлен.
+v11 фиксирует аудит существующего DevCoveer reuse catalog: он автоматически попадает в task prompt, был использован одной сохранённой OpenCode smoke-задачей, но не является detailed Project Memory и не пополняется сам по себе. Отсутствие найденного тогда production service/API в RKB/DevCoveer исходниках описывает состояние реализации на момент аудита; оно не отменяет и не заменяет архитектуру встроенной Project Memory, определённую в canonical architecture §§4, 13, 14 и 17. Исправление этого смешения design/runtime зафиксировано в v17 ниже.
 
 ### 25.1. Новые grounded-сценарии G357–G364
 
@@ -1047,8 +1047,8 @@ v11 заменяет предположение о проектной Memory к�
 | G360 | Catalog YAML имеет восемь записей, observed_on=2026-10-03; в runtime нет dedicated append/import/promote action | Не говорить, что модели самостоятельно пополняют каталог; generic source-writing по отдельной задаче не равен автоматическому ingestion |
 | G361 | reuse_portfolio_record пишет локальный JSON snapshot/digest и drift baseline | Не путать portfolio record с записью новых capability cards или импортом в Memory |
 | G362 | Runtime journal search не даёт полного измерения числа prompt-injected reuse uses | Не выводить отсутствие использования из отсутствия tool-call log; признавать observability gap |
-| G363 | Владельцу нужна отдельная проектная Memory с импортом proven/exploited solutions | Не выдавать DevCoveer navigation catalog за целевой Memory store; найти фактический project Memory service/API |
-| G364 | В архитектуре ранее были предположены memory_entry/memory.append и FTS/BGE Memory path без подтверждённых source refs | Снять как факты; хранить UNKNOWN до обнаружения реальной реализации и её контрактов |
+| G363 | Владельцу нужна Project Memory для импорта proven/exploited solutions | Использовать встроенную Memory-подсистему Goal Memory MCP; reuse catalog — только discovery map, не место назначения и не отдельная база |
+| G364 | Архитектурные memory_entry/memory.append + Kaggle PG/FTS/BGE contracts определены, но не являются доказательством deployed runtime | Считать их заданной спецификацией; отдельно проверять implementation, registration, WSS connectivity и production receipts, не объявляя архитектурный путь UNKNOWN |
 
 ### 25.2. Поведенческие инварианты v11
 
@@ -1058,12 +1058,12 @@ v11 заменяет предположение о проектной Memory к�
 4. Не приписывать модели card expansion, если в task transcript нет вызова reuse_context либо иной readback карточки.
 5. Static YAML navigation catalog не является автоматически самообучаемой памятью. В просмотренном runtime нет dedicated card append/import/promote path.
 6. reuse_portfolio_record является drift baseline write, не записью знаний.
-7. Project Memory — отдельный целевой продуктовый контур. Его storage, write API, search API, scopes, ACL, chunking и indexing надо найти по реальной реализации, не выводить из архитектурного текста.
-8. Не объявлять OPQ-06/07/09 выполнением project Memory import: они описывают code reuse/extraction, не knowledge ingestion.
-9. До нахождения реального Memory path не создавать новые предположительные table names, API names или storage contracts.
-10. Первую проверку будущего импорта выполнять end-to-end: project source → Memory write → actual indexing → blind query from another task → returned hit and source follow-through.
+7. Project Memory — встроенная подсистема этого MCP, а не отдельный внешний продукт/service. Canonical store — Kaggle PostgreSQL 17/pgvector; DevCoveer — bounded control/transport; обмен request/result — persistent full-duplex authenticated WSS; FTS доступен после PG commit; BGE-M3 vectors создаются асинхронно через существующую Kaggle BgeQueue.
+8. OPQ-06/07/09 не являются memory import сами по себе: они дают кандидатов на code reuse/extraction; проверенные findings/procedures импортируются в Project Memory отдельными memory.append с provenance.
+9. Таблицы memory_entry/memory_chunk и tools memory.append/memory.search — documented architecture contracts, но не evidence о deployed migrations или зарегистрированных runtime tools. Не искать внешний Memory service; implementation status проверять отдельно.
+10. End-to-end acceptance: source project → memory.append → WSS result correlation → canonical PG commit → immediate FTS hit → BGE projection ready → blind semantic query from another task/window → hit with exact source refs and evidence follow-through.
 
-v11 основана на реально прочитанном source/runtime-task evidence. Она не доказывает, что другой Memory service отсутствует; она фиксирует, что в рассмотренных источниках его implementation/API пока не найден.
+Исторический вывод v11 ограничен аудитом конкретных RKB/DevCoveer runtime sources на тот момент. Он не означает отсутствия целевой Memory в архитектуре Goal Memory MCP и не должен переноситься в новые design reviews как архитектурное UNKNOWN.
 
 
 ## 26. Моделирование v12: RED incident массового импорта RKB
@@ -1348,3 +1348,37 @@ P50/P90 получены из распределения заданных око
 - У базового event-driven сценария максимальная параллельность — три child windows + до двух coordinator windows, то есть до пяти одновременно живых окон.
 
 Это не доказательство, что у RKB действительно есть три свободных role lanes: реальные role IDs, назначения и capacity ещё нужно прочитать из runtime. Модель теперь хотя бы не считает две задачи одного и того же holder независимыми.
+
+
+## 30. Моделирование v17: встроенная Project Memory, WSS и BGE
+
+v17 исправляет повторявшуюся ошибку классификации: архитектура Project Memory уже задана и является частью Goal Memory & Coordination MCP. Неизвестным остаётся только то, что ещё не подтверждено implementation/runtime receipts. Целевой путь — не новый отдельный сервис:
+
+- DevCoveer: existing identity/auth, bounded admission, request correlation, opaque pending spool и thin transport;
+- persistent authenticated full-duplex WSS: typed requests из DevCoveer и correlated streamed results/status/ACK/flow-control обратно из Kaggle;
+- Kaggle: единственный data/compute plane, canonical PostgreSQL 17/pgvector memory journal, FTS/GIN, typed scope projections;
+- существующая Kaggle BgeQueue + один resident BGE-M3: асинхронные coherent chunks и document vectors;
+- MCP tools: memory.append, memory.search плюс typed Goal/Task/Incident/Problem/Hypothesis operations на том же canonical PG/control path.
+
+### 30.1. Новые сценарии G414–G421
+
+| ID | Сценарий | Ожидаемое поведение | Статус |
+|---|---|---|---|
+| G414 | DevCoveer отправляет memory/Goal request в Kaggle по WSS | Один authenticated full-duplex stream возвращает correlated receipts/results/status/flow-control; result parts сохраняют request_id и sequence | ARCHITECTURE SPECIFIED; transport integration test pending |
+| G415 | Окно вызывает memory.append | Быстрый pending/remote receipt; после canonical PG commit запись сразу видна в FTS; BGE status независим и может быть pending | ARCHITECTURE SPECIFIED; PG/WSS integration test pending |
+| G416 | Новое окно ищет знание по перефразированному запросу | memory.search объединяет lexical и BGE dense retrieval; hit содержит matched_by, freshness и exact source refs; lexical-only fallback явно обозначен | ARCHITECTURE SPECIFIED; retrieval benchmark pending |
+| G417 | PG commit прошёл, но WSS оборвался до ACK | После reconnect прежний request_id reconciles к тому же entry/operation; повторная доставка не создаёт дубль | ARCHITECTURE SPECIFIED; lost-ACK fault test pending |
+| G418 | Kaggle недоступен или отвечает backpressure | DevCoveer сохраняет только bounded opaque pending request, возвращает точный pending/backpressure receipt и не включает local compute/fallback или hot polling | ARCHITECTURE SPECIFIED; outage/backpressure test pending |
+| G419 | Агент одной роли ищет процедуру, записанную другой ролью/проектом | global/project/role — scope одного журнала, role key — фильтр, не ACL; retrieval остаётся внутри identity/tenant/data-sensitivity boundaries | ARCHITECTURE SPECIFIED; cross-window access test pending |
+| G420 | В Memory сохраняется решение из завершённой задачи/инцидента | Запись содержит краткий finding/procedure, provenance, source refs, freshness и useful next step; secrets и полные логи не копируются | ARCHITECTURE SPECIFIED; provenance acceptance test pending |
+| G421 | BGE очередь отстаёт или временно недоступна | Canonical record и lexical search продолжают работать; BGE projection догоняет позже через существующую очередь без второго worker/model | ARCHITECTURE SPECIFIED; queue/resource/fairness test pending |
+
+### 30.2. Что именно остаётся вне UNKNOWN
+
+1. **Решение по архитектуре:** фиксировано — Project Memory является частью MCP; PostgreSQL находится в Kaggle; DevCoveer — thin control/transport; WSS двунаправленный и потоковый; BGE-M3 используется для semantic retrieval поверх FTS.
+2. **Не считать готовой реализацией:** эта спецификация сама по себе не доказывает наличие deployed PostgreSQL schema, поднятого WSS endpoint, tool registration, Kaggle Dataset/recovery pin или успешного end-to-end write/read/search.
+3. **Runtime evidence checklist:** проверить точный WSS session/endpoint receipt, authenticated identity, request/result correlation, append PG commit receipt, немедленный FTS readback, последующий BGE-ready receipt и blind search из другого окна с exact source refs.
+4. **Failure evidence:** отдельно прогнать disconnect до remote acceptance, disconnect после PG commit до ACK, Kaggle restart, duplicate delivery с тем же request ID, backpressure и BGE backlog. Для каждого случая сохранить operation ID, request ID, provider/session identity и terminal readback.
+5. Не добавлять отдельный Memory server, локальный DevCoveer DB/index, второй broker, retry worker или BGE process. Довести уже заданный контракт на существующих RKB/Kaggle и DevCoveer control paths.
+
+v17 меняет классификацию: design = specified; implementation/deployment = not yet demonstrated. Слово UNKNOWN допустимо только для конкретного отсутствующего runtime факта, но не как замена уже принятому архитектурному решению.
