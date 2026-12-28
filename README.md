@@ -32,6 +32,22 @@ The initial transfer is a project-file migration, not a merge of idea-hub histor
 
 - [RKB mass book-import incident — goal-to-production lifecycle](docs/case-studies/rkb-mass-book-import-incident-2026-12-28.md)
 
+
+## Migration verification — 2026-12-28
+
+The initial project-file transfer from `idea-hub` was verified against source branch commit
+`78e64e41aad601628d56c6386f5c355e6c3ff03e`.
+
+- Transfer commit in this repository: `842dc314b3feb932299ca82253de0f372264d8d7`.
+- The architecture document retains the complete source snapshot and adds the RKB incident walkthrough (§60).
+- The lifecycle model advances the source v11 model with RKB scenarios G365–G378 (v12).
+- The working memory retains the source history and records this repository as canonical.
+- The offline simulator is byte-identical to the source artifact (blob SHA `8d9f1b8d147dac27f374b9ee4f01bbc79f8936fb`).
+- The RKB incident case study is maintained separately at `docs/case-studies/rkb-mass-book-import-incident-2026-12-28.md`.
+- No LADENO documents or unrelated `idea-hub` files were imported.
+
+The source branch is retained as provenance/history only. **All ongoing Goal Memory & Coordination MCP work belongs in this repository, normally on `main` or a task branch created from it.**
+
 ## Evidence boundary
 
 The design documents describe a proposed architecture. They do not prove that the production MCP tools, durable Memory read/write path, runtime stores, or direct Task Launcher callback are deployed. Such claims require source inspection and current runtime receipts.
