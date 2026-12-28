@@ -2050,6 +2050,30 @@ def rkb_import_goal_scenario_checks() -> None:
         and problem.problem_id in goal.problem_refs
         for problem in problems.values()
     )
+    assert all(
+        task.task_id in problems[problem_ref].task_refs
+        for task in tasks.values()
+        for problem_ref in task.problem_refs
+    )
+    try:
+        validate_task(
+            goal,
+            Task(
+                "T-unlinked", "RKB backend", "P1", {"C-source"}, "prerequisite",
+                "Must not attach work to an unrelated Incident.",
+                incident_refs={"inc-not-linked-to-this-goal"},
+            ),
+            tasks,
+        )
+        raise AssertionError("task with an unrelated Incident reference was accepted")
+    except ValueError:
+        pass
+    try:
+        problems["P-source"].resolve("fix://without-proof-of-non-reproduction", "")
+        raise AssertionError("Problem resolved without non-reproduction evidence")
+    except ValueError:
+        pass
+    checks.append("Goal/Incident/Problem/Task links are validated; Problem resolution needs fix and non-reproduction evidence")
     assert not has_dependency_cycle(tasks)
     assert task_next(goal, tasks).task_id == "T0"
     task_complete(tasks["T0"], {"C-ops": "evidence://fresh-ingestion-and-operation-reconciliation"})
