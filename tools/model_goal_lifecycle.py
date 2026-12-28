@@ -2230,28 +2230,35 @@ def _run_window_phase(
             _, _, task_id = heapq.heappop(ready)
             start_window(worker_id, now, task_id)
 
-        if not events:
-            if ready:
-                now = max(now, ready[0][0])
-                continue
-            break
+        # A free worker must start when the next task becomes ready; it must not
+        # wait for an unrelated running worker's later completion event.
+        if (
+            free_workers
+            and ready
+            and (not events or ready[0][0] < events[0][0] - 1e-9)
+        ):
+            now = max(now, ready[0][0])
+            continue
 
-        finish, worker_id, task_id, progress, crashed = heapq.heappop(events)
-        now = finish
-        remaining[task_id] = max(0.0, remaining[task_id] - progress)
+        if events:
+            finish, worker_id, task_id, progress, crashed = heapq.heappop(events)
+            now = finish
+            remaining[task_id] = max(0.0, remaining[task_id] - progress)
 
-        if remaining[task_id] > 1e-8:
-            if crashed or dispatch_mode == "periodic":
-                ready_at = next_successful_controller_tick(finish)
-            else:
-                # The native task/Launcher event starts the next bounded attempt immediately.
-                ready_at = finish
-            heapq.heappush(
-                ready,
-                (ready_at, task_order.index(task_id), task_id),
-            )
+            if remaining[task_id] > 1e-8:
+                if crashed or dispatch_mode == "periodic":
+                    ready_at = next_successful_controller_tick(finish)
+                else:
+                    # The native task/Launcher event starts the next bounded attempt immediately.
+                    ready_at = finish
+                heapq.heappush(
+                    ready,
+                    (ready_at, task_order.index(task_id), task_id),
+                )
 
-        free_workers.append(worker_id)
+            free_workers.append(worker_id)
+        elif ready:
+            now = max(now, ready[0][0])
 
     return {
         "elapsed_minutes": now - start_minute,
