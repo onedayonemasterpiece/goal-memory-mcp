@@ -9,6 +9,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+import heapq
+import math
+import random
+import statistics
 
 PRIORITY = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 CONTRIBUTIONS = {"outcome", "prerequisite", "evidence", "guardrail", "required_policy"}
@@ -2143,6 +2147,339 @@ def rkb_import_goal_scenario_checks() -> None:
     )
 
 
+
+
+# Incident window-count / elapsed-time forecast.
+# Estimates are planning assumptions for the RKB scenario, not measured RKB timings.
+RKB_INCIDENT_WORK_MINUTES = {
+    "T0_reconcile_existing_ingestions": 30.0,
+    "T1_source_eof": 60.0,
+    "T2_payload_contract": 45.0,
+    "T3_sem_coverage": 60.0,
+    "T4_throughput_pools": 45.0,
+    "T5_integrated_regression_ci": 60.0,
+    "T6_guarded_deploy_readback": 45.0,
+}
+RKB_INCIDENT_MONITORING_MINUTES = 60.0
+
+
+def _run_window_phase(
+    work_by_task: dict[str, float],
+    worker_slots: int,
+    death_probability: float,
+    controller_failure_probability: float,
+    dispatch_mode: str,
+    rng: random.Random,
+    start_minute: float,
+    window_min: float,
+    window_max: float,
+    checkpoint_minutes: float,
+    cadence_minutes: float,
+) -> dict[str, float | int]:
+    """Run independent tasks with short-lived execution windows and durable checkpoints."""
+    remaining = dict(work_by_task)
+    task_order = list(work_by_task)
+    ready = [(start_minute, i, task_id) for i, task_id in enumerate(task_order)]
+    heapq.heapify(ready)
+    # (finish time, worker, task, durable progress, unexpected death)
+    events: list[tuple[float, int, str, float, bool]] = []
+    attempts = 0
+    unexpected_deaths = 0
+    now = start_minute
+
+    def next_successful_controller_tick(after_minute: float) -> float:
+        tick = (math.floor(after_minute / cadence_minutes) + 1) * cadence_minutes
+        # Failed periodic Goal windows are counted as starts; the next scheduled one retries.
+        while rng.random() < controller_failure_probability:
+            tick += cadence_minutes
+        return tick
+
+    def start_window(worker_id: int, at_minute: float, task_id: str) -> None:
+        nonlocal attempts, unexpected_deaths
+        task_remaining = remaining[task_id]
+        life = rng.uniform(window_min, window_max)
+        crashed = rng.random() < death_probability
+        if crashed:
+            death_at = rng.uniform(0.0, life)
+            # If the task would finish before death, the work is accepted normally.
+            if death_at >= task_remaining:
+                duration = task_remaining
+                progress = task_remaining
+                crashed = False
+            else:
+                duration = death_at
+                # Only durable checkpoints survive a dead window; the unfinished slice is reworked.
+                progress = min(
+                    task_remaining,
+                    math.floor(death_at / checkpoint_minutes) * checkpoint_minutes,
+                )
+                unexpected_deaths += 1
+        else:
+            duration = min(life, task_remaining)
+            progress = duration
+        attempts += 1
+        heapq.heappush(
+            events,
+            (at_minute + duration, worker_id, task_id, progress, crashed),
+        )
+
+    free_workers = list(range(worker_slots))
+    while events or ready:
+        while free_workers and ready and ready[0][0] <= now + 1e-9:
+            worker_id = free_workers.pop(0)
+            _, _, task_id = heapq.heappop(ready)
+            start_window(worker_id, now, task_id)
+
+        if not events:
+            if ready:
+                now = max(now, ready[0][0])
+                continue
+            break
+
+        finish, worker_id, task_id, progress, crashed = heapq.heappop(events)
+        now = finish
+        remaining[task_id] = max(0.0, remaining[task_id] - progress)
+
+        if remaining[task_id] > 1e-8:
+            if crashed or dispatch_mode == "periodic":
+                ready_at = next_successful_controller_tick(finish)
+            else:
+                # The native task/Launcher event starts the next bounded attempt immediately.
+                ready_at = finish
+            heapq.heappush(
+                ready,
+                (ready_at, task_order.index(task_id), task_id),
+            )
+
+        free_workers.append(worker_id)
+
+    return {
+        "elapsed_minutes": now - start_minute,
+        "attempts": attempts,
+        "unexpected_deaths": unexpected_deaths,
+    }
+
+
+def simulate_incident_window_flow(
+    worker_slots: int = 4,
+    death_probability: float = 0.10,
+    controller_failure_probability: float = 0.10,
+    dispatch_mode: str = "event_driven",
+    seed: int = 0,
+    window_min: float = 5.0,
+    window_max: float = 20.0,
+    checkpoint_minutes: float = 2.0,
+    cadence_minutes: float = 10.0,
+    monitoring_minutes: float = RKB_INCIDENT_MONITORING_MINUTES,
+) -> dict[str, object]:
+    """Forecast periodic controller windows + separately launched task-execution windows.
+
+    event_driven: normal task completion/relinquish dispatches the next task window immediately.
+    periodic: a normal completion waits for the next successful 10-minute Goal window.
+    Unexpected worker death waits for the next successful periodic Goal window in either mode.
+    """
+    if dispatch_mode not in {"event_driven", "periodic"}:
+        raise ValueError("dispatch_mode must be event_driven or periodic")
+    if worker_slots < 1:
+        raise ValueError("worker_slots must be positive")
+    if not (
+        0 <= death_probability < 1
+        and 0 <= controller_failure_probability < 1
+    ):
+        raise ValueError("failure probabilities must be in [0, 1)")
+    if (
+        window_min <= 0
+        or window_max < window_min
+        or checkpoint_minutes <= 0
+        or cadence_minutes <= 0
+        or monitoring_minutes < 0
+    ):
+        raise ValueError("invalid window, checkpoint, cadence or monitoring configuration")
+
+    rng = random.Random(seed)
+    phases = [
+        ("reconcile_existing_ingestions", {
+            "T0_reconcile_existing_ingestions": RKB_INCIDENT_WORK_MINUTES["T0_reconcile_existing_ingestions"],
+        }),
+        ("parallel_problem_workstreams", {
+            "T1_source_eof": RKB_INCIDENT_WORK_MINUTES["T1_source_eof"],
+            "T2_payload_contract": RKB_INCIDENT_WORK_MINUTES["T2_payload_contract"],
+            "T3_sem_coverage": RKB_INCIDENT_WORK_MINUTES["T3_sem_coverage"],
+            "T4_throughput_pools": RKB_INCIDENT_WORK_MINUTES["T4_throughput_pools"],
+        }),
+        ("integrated_regression_and_ci", {
+            "T5_integrated_regression_ci": RKB_INCIDENT_WORK_MINUTES["T5_integrated_regression_ci"],
+        }),
+        ("guarded_deploy_and_domain_readback", {
+            "T6_guarded_deploy_readback": RKB_INCIDENT_WORK_MINUTES["T6_guarded_deploy_readback"],
+        }),
+    ]
+
+    elapsed_minutes = 0.0
+    task_window_starts = 0
+    unexpected_deaths = 0
+    phase_results: list[dict[str, object]] = []
+
+    # The first periodic Goal window must successfully bootstrap and issue the first task launch.
+    while rng.random() < controller_failure_probability:
+        elapsed_minutes += cadence_minutes
+
+    for phase_index, (phase_name, tasks) in enumerate(phases):
+        if phase_index and dispatch_mode == "periodic":
+            # Without an event callback, a newly unblocked phase waits for the next Goal window.
+            next_tick = (
+                math.floor(elapsed_minutes / cadence_minutes) + 1
+            ) * cadence_minutes
+            while rng.random() < controller_failure_probability:
+                next_tick += cadence_minutes
+            elapsed_minutes = next_tick
+
+        phase = _run_window_phase(
+            tasks,
+            worker_slots,
+            death_probability,
+            controller_failure_probability,
+            dispatch_mode,
+            rng,
+            elapsed_minutes,
+            window_min,
+            window_max,
+            checkpoint_minutes,
+            cadence_minutes,
+        )
+        elapsed_minutes += float(phase["elapsed_minutes"])
+        task_window_starts += int(phase["attempts"])
+        unexpected_deaths += int(phase["unexpected_deaths"])
+        phase_results.append({
+            "phase": phase_name,
+            "elapsed_minutes": round(float(phase["elapsed_minutes"]), 2),
+            "task_window_starts": int(phase["attempts"]),
+            "unexpected_deaths": int(phase["unexpected_deaths"]),
+        })
+
+    # The monitoring interval is elapsed production observation, not agent labour.
+    total_elapsed = elapsed_minutes + monitoring_minutes
+    coordinator_window_starts = math.ceil(total_elapsed / cadence_minutes)
+    return {
+        "elapsed_minutes": round(total_elapsed, 2),
+        "elapsed_hours": total_elapsed / 60.0,
+        "coordinator_window_starts": coordinator_window_starts,
+        "task_window_starts": task_window_starts,
+        "total_window_starts": coordinator_window_starts + task_window_starts,
+        "unexpected_task_window_deaths": unexpected_deaths,
+        "phase_results": phase_results,
+    }
+
+
+def _window_percentile(values: list[float], quantile: float) -> float:
+    ordered = sorted(values)
+    index = round((len(ordered) - 1) * quantile)
+    return ordered[index]
+
+
+def summarize_incident_window_flow(trials: int = 2000) -> list[dict[str, object]]:
+    """P50/P90 forecast under explicit optimistic/base/conservative assumptions."""
+    if trials < 100:
+        raise ValueError("use at least 100 trials for a meaningful model summary")
+    scenarios = [
+        ("optimistic_event", {
+            "worker_slots": 4,
+            "death_probability": 0.0,
+            "controller_failure_probability": 0.0,
+            "dispatch_mode": "event_driven",
+            "window_min": 20.0,
+            "window_max": 20.0,
+        }),
+        ("base_event", {
+            "worker_slots": 4,
+            "death_probability": 0.10,
+            "controller_failure_probability": 0.10,
+            "dispatch_mode": "event_driven",
+        }),
+        ("conservative_event", {
+            "worker_slots": 2,
+            "death_probability": 0.20,
+            "controller_failure_probability": 0.20,
+            "dispatch_mode": "event_driven",
+        }),
+        ("base_periodic_only", {
+            "worker_slots": 4,
+            "death_probability": 0.10,
+            "controller_failure_probability": 0.10,
+            "dispatch_mode": "periodic",
+        }),
+    ]
+    summaries: list[dict[str, object]] = []
+    for scenario_index, (name, config) in enumerate(scenarios):
+        runs = [
+            simulate_incident_window_flow(seed=i + scenario_index * 100000, **config)
+            for i in range(trials)
+        ]
+
+        def p50(key: str) -> float:
+            return float(statistics.median(float(run[key]) for run in runs))
+
+        def p90(key: str) -> float:
+            return _window_percentile([float(run[key]) for run in runs], 0.90)
+
+        summaries.append({
+            "scenario": name,
+            "p50_hours": round(p50("elapsed_hours"), 2),
+            "p90_hours": round(p90("elapsed_hours"), 2),
+            "p50_task_windows": round(p50("task_window_starts")),
+            "p90_task_windows": round(p90("task_window_starts")),
+            "p50_coordinator_windows": round(p50("coordinator_window_starts")),
+            "p90_coordinator_windows": round(p90("coordinator_window_starts")),
+            "p50_total_windows": round(p50("total_window_starts")),
+            "p90_total_windows": round(p90("total_window_starts")),
+            "p50_unexpected_deaths": round(p50("unexpected_task_window_deaths")),
+        })
+    return summaries
+
+
+def incident_window_flow_checks() -> None:
+    checks: list[str] = []
+    optimistic = simulate_incident_window_flow(
+        worker_slots=4,
+        death_probability=0.0,
+        controller_failure_probability=0.0,
+        dispatch_mode="event_driven",
+        seed=7,
+        window_min=20.0,
+        window_max=20.0,
+    )
+    assert optimistic["elapsed_minutes"] == 255.0
+    assert optimistic["task_window_starts"] == 20
+    assert optimistic["coordinator_window_starts"] == 26
+    assert optimistic["total_window_starts"] == 46
+    checks.append("window forecast separates 26 periodic Goal windows from 20 task execution windows")
+
+    periodic_only = simulate_incident_window_flow(
+        worker_slots=4,
+        death_probability=0.0,
+        controller_failure_probability=0.0,
+        dispatch_mode="periodic",
+        seed=7,
+        window_min=20.0,
+        window_max=20.0,
+    )
+    assert float(periodic_only["elapsed_minutes"]) > float(optimistic["elapsed_minutes"])
+    assert int(periodic_only["total_window_starts"]) > int(optimistic["total_window_starts"])
+    checks.append("waiting for the next 10-minute Goal tick costs more time/windows than event-driven continuation")
+
+    summaries = summarize_incident_window_flow(trials=500)
+    base = next(row for row in summaries if row["scenario"] == "base_event")
+    periodic = next(row for row in summaries if row["scenario"] == "base_periodic_only")
+    assert float(base["p50_hours"]) < float(periodic["p50_hours"])
+    assert int(base["p50_total_windows"]) < int(periodic["p50_total_windows"])
+    checks.append("Monte Carlo P50/P90 forecasts compare event-driven Launcher dispatch with periodic-only continuation")
+
+    for check in checks:
+        print(f"PASS: incident window forecast — {check}")
+    for summary in summaries:
+        print(f"WINDOW FORECAST: {summary}")
+
+
 if __name__ == "__main__":
     main()
     extended_checks()
@@ -2152,3 +2489,4 @@ if __name__ == "__main__":
     delivery_convergence_checks()
     milestone_delivery_checks()
     rkb_import_goal_scenario_checks()
+    incident_window_flow_checks()
