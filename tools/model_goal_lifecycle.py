@@ -2021,7 +2021,7 @@ def rkb_import_goal_scenario_checks() -> None:
             incident_refs={import_incident.incident_id},
             problem_refs={"P-orphan", "P-payload", "P-sem"},
             order=0,
-            estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T0_reconcile_existing_ingestions"],
+            estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T0"],
             estimate_basis="planning assumption: 30 productive minutes for fresh status and native-operation reconciliation",
         )
     }
@@ -2030,7 +2030,7 @@ def rkb_import_goal_scenario_checks() -> None:
         "Repair native source/EOF behavior without skipping or reconstructing source pages.",
         {"T0"}, order=1, incident_refs={import_incident.incident_id},
         problem_refs={"P-source"}, hypothesis_refs={"H-source-eof"},
-        estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T1_source_eof"],
+        estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T1"],
         estimate_basis="planning assumption: 60 productive minutes for reproducer, fix, tests and native readback",
     )
     tasks["T2"] = Task(
@@ -2038,7 +2038,7 @@ def rkb_import_goal_scenario_checks() -> None:
         "Fix exact status/stage payload admission defects with captured request fixtures.",
         {"T0"}, order=2, incident_refs={import_incident.incident_id},
         problem_refs={"P-payload"}, hypothesis_refs={"H-payload-path"},
-        estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T2_payload_contract"],
+        estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T2"],
         estimate_basis="planning assumption: 45 productive minutes for endpoint-specific reproducer and contract fix",
     )
     tasks["T3"] = Task(
@@ -2046,7 +2046,7 @@ def rkb_import_goal_scenario_checks() -> None:
         "Complete SEM gaps against existing accepted TEXT/chunk identities only.",
         {"T0"}, order=3, incident_refs={import_incident.incident_id},
         problem_refs={"P-sem"},
-        estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T3_sem_coverage"],
+        estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T3"],
         estimate_basis="planning assumption: 60 productive minutes for SEM-only correction and coverage readback",
     )
     tasks["T4"] = Task(
@@ -2054,7 +2054,7 @@ def rkb_import_goal_scenario_checks() -> None:
         "Measure real page advancement separately in 11 Mayak and 11 Frigate streams.",
         {"T0"}, order=4, incident_refs={import_incident.incident_id},
         problem_refs={"P-throughput"},
-        estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T4_throughput_pools"],
+        estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T4"],
         estimate_basis="planning assumption: 45 productive minutes for per-pool measurement and bottleneck attribution",
     )
     tasks["T5"] = Task(
@@ -2063,7 +2063,7 @@ def rkb_import_goal_scenario_checks() -> None:
         {"T1", "T2", "T3", "T4"}, order=5,
         incident_refs={import_incident.incident_id},
         problem_refs={"P-source", "P-payload", "P-sem", "P-throughput"},
-        estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T5_integrated_regression_ci"],
+        estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T5"],
         estimate_basis="planning assumption: 60 productive minutes for integration, regression suite and CI readback",
     )
     tasks["T6"] = Task(
@@ -2072,13 +2072,29 @@ def rkb_import_goal_scenario_checks() -> None:
         {"T5"}, order=6,
         incident_refs={import_incident.incident_id},
         problem_refs={"P-source", "P-payload", "P-sem", "P-throughput"},
-        estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T6_guarded_deploy_readback"],
+        estimated_work_minutes=RKB_INCIDENT_WORK_MINUTES["T6"],
         estimate_basis="planning assumption: 45 productive minutes for guarded deployment and production domain readback",
     )
     for task in tasks.values():
         validate_task(goal, task, tasks)
         for problem_ref in task.problem_refs:
             problems[problem_ref].task_refs.add(task.task_id)
+    forecast_from_task_register = simulate_incident_window_flow(
+        worker_slots=4,
+        death_probability=0.10,
+        controller_failure_probability=0.10,
+        dispatch_mode="event_driven",
+        seed=284,
+        task_estimates={
+            task_id: float(task.estimated_work_minutes)
+            for task_id, task in tasks.items()
+            if task.estimated_work_minutes is not None
+        },
+    )
+    assert forecast_from_task_register["task_window_starts"] > 0
+    assert forecast_from_task_register["elapsed_minutes"] > RKB_INCIDENT_MONITORING_MINUTES
+    checks.append("window forecast consumes optional effort estimates from the existing Task records")
+
     assert all(
         problem.incident_id in goal.incident_refs
         and problem.goal_ref == goal_ref
@@ -2186,13 +2202,13 @@ def rkb_import_goal_scenario_checks() -> None:
 # Incident window-count / elapsed-time forecast.
 # Estimates are planning assumptions for the RKB scenario, not measured RKB timings.
 RKB_INCIDENT_WORK_MINUTES = {
-    "T0_reconcile_existing_ingestions": 30.0,
-    "T1_source_eof": 60.0,
-    "T2_payload_contract": 45.0,
-    "T3_sem_coverage": 60.0,
-    "T4_throughput_pools": 45.0,
-    "T5_integrated_regression_ci": 60.0,
-    "T6_guarded_deploy_readback": 45.0,
+    "T0": 30.0,
+    "T1": 60.0,
+    "T2": 45.0,
+    "T3": 60.0,
+    "T4": 45.0,
+    "T5": 60.0,
+    "T6": 45.0,
 }
 RKB_INCIDENT_MONITORING_MINUTES = 60.0
 
@@ -2312,6 +2328,7 @@ def simulate_incident_window_flow(
     checkpoint_minutes: float = 2.0,
     cadence_minutes: float = 10.0,
     monitoring_minutes: float = RKB_INCIDENT_MONITORING_MINUTES,
+    task_estimates: dict[str, float] | None = None,
 ) -> dict[str, object]:
     """Forecast periodic controller windows + separately launched task-execution windows.
 
@@ -2338,22 +2355,20 @@ def simulate_incident_window_flow(
         raise ValueError("invalid window, checkpoint, cadence or monitoring configuration")
 
     rng = random.Random(seed)
+    effort = dict(task_estimates or RKB_INCIDENT_WORK_MINUTES)
+    required_task_ids = {"T0", "T1", "T2", "T3", "T4", "T5", "T6"}
+    if set(effort) != required_task_ids or any(value <= 0 for value in effort.values()):
+        raise ValueError("forecast needs positive effort estimates for T0..T6")
     phases = [
-        ("reconcile_existing_ingestions", {
-            "T0_reconcile_existing_ingestions": RKB_INCIDENT_WORK_MINUTES["T0_reconcile_existing_ingestions"],
-        }),
+        ("reconcile_existing_ingestions", {"T0": effort["T0"]}),
         ("parallel_problem_workstreams", {
-            "T1_source_eof": RKB_INCIDENT_WORK_MINUTES["T1_source_eof"],
-            "T2_payload_contract": RKB_INCIDENT_WORK_MINUTES["T2_payload_contract"],
-            "T3_sem_coverage": RKB_INCIDENT_WORK_MINUTES["T3_sem_coverage"],
-            "T4_throughput_pools": RKB_INCIDENT_WORK_MINUTES["T4_throughput_pools"],
+            "T1": effort["T1"],
+            "T2": effort["T2"],
+            "T3": effort["T3"],
+            "T4": effort["T4"],
         }),
-        ("integrated_regression_and_ci", {
-            "T5_integrated_regression_ci": RKB_INCIDENT_WORK_MINUTES["T5_integrated_regression_ci"],
-        }),
-        ("guarded_deploy_and_domain_readback", {
-            "T6_guarded_deploy_readback": RKB_INCIDENT_WORK_MINUTES["T6_guarded_deploy_readback"],
-        }),
+        ("integrated_regression_and_ci", {"T5": effort["T5"]}),
+        ("guarded_deploy_and_domain_readback", {"T6": effort["T6"]}),
     ]
 
     elapsed_minutes = 0.0
