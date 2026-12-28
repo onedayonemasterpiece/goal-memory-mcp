@@ -3347,7 +3347,7 @@ Linked Problems разрешаются по собственным root-cause cr
 1. task.create, dependency-unblock, task.complete и штатный relinquish должны запускать готовые Task через тот же Launcher, с idempotent request ID, связанным с task_id/revision.
 2. Смерть окна сама по себе не доказывает, что внешний side effect не произошёл. Для неё fallback — следующий периодический Goal window, который сначала проверяет native Launcher/provider identity, затем решает, можно ли сделать takeover.
 3. Автоматические Goal windows могут перекрываться: при старте раз в 10 минут и жизни до 20 минут одновременно могут существовать два coordinator windows. Поэтому их goal.review/dispatch должны использовать существующий атомарный task/role claim и Launcher request idempotency; prompt-only проверка недостаточна.
-4. Ограничение количества дочерних окон берётся из фактической доступности ролей, Task Launcher и provider/resource permits. Значение worker_slots в forecast — входное допущение, не обещание свободной concurrency.
+4. Ограничение количества дочерних окон берётся из фактической доступности ролей, Task Launcher и provider/resource permits. Две READY tasks с одним responsible_role не считаются независимыми lanes: существующий role claim допускает только одного активного holder. Значение worker_slots в forecast — верхняя входная граница, а эффективная concurrency ограничивается также числом разных свободных role/claim lanes.
 
 **Optional effort estimate на существующей Task:** автор Task может указать предполагаемые продуктивные минуты работы и basis. Оценка не обязательна для обычного исполнения; она нужна для time/window forecast. Фактические длительности, checkpoint/attempt receipts и число запусков постепенно заменяют исходные предположения. Неизвестная оценка остаётся UNKNOWN и показывает неполноту прогноза.
 
@@ -3377,3 +3377,6 @@ goal.review может вычислять прогноз как read-only projec
 | Cross-window knowledge | Memory journal/search/append как target contract | Реальный deployed Project Memory read/write/search path остаётся UNKNOWN |
 
 Таким образом, основной архитектурный каркас уже содержит почти весь incident lifecycle. Главный пробел не в отсутствии IncidentGoal, а в end-to-end исполнении: надёжный dispatch из Task Register, продолжение после смерти окон, concurrency controls и измеримый прогноз объёма окон/времени. Данные функции используют существующие Goal/Task/Incident/Problem/Attempt/Launcher механизмы; отдельные scheduler, queue, worker registry или incident service не требуются.
+
+
+Моделирование RKB показало конкретное следствие: T1 и T2 назначены одному backend responsible_role и поэтому идут последовательно; T3/T4 могут идти параллельно только при фактически доступных отдельных ingestion/performance claim lanes. Нельзя превращать количество READY tasks или доступных child windows в оценку параллельности без проверки role claims.
