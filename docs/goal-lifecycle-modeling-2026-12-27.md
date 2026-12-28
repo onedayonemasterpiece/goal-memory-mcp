@@ -1329,3 +1329,8 @@ P50/P90 получены из распределения заданных око
 - Goal становится achieved после свежего metric readback и покрытия всех обязательных criteria, включая review.
 
 Это моделирует корректный путь до closure, но не заявляет, что реальные RKB receipts уже существуют. Действительная production реализация должна получить эти доказательства из native sources.
+
+
+| G410 | Цель имеет свежую metric 22/22, но review criterion ещё не подтверждён | Goal остаётся active; task completion и Incident restore не подменяют обязательное Goal review evidence | PASS — closure gate harness |
+| G411 | Production readback показывает восстановление, но monitoring window не пройден | Incident остаётся monitoring; resolved/closed запрещены | PASS — existing Incident lifecycle |
+| G412 | Incident закрыт после восстановления и S2 review, но linked Problem ещё без non-reproduction | Incident остаётся closed, Problem остаётся open; его закрывает только отдельное root-cause + non-reproduction evidence | PASS — closure gate harness |
