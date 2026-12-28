@@ -4,7 +4,7 @@
 
 Это применение существующей модели к реальному RED incident, а не предложение нового Incident Manager. Используются уже описанные Goal, owner requirements, Incident, Problem, Hypothesis, Task Register, role worktree, memory journal, goal.review, native Task Launcher и provider receipts. Никакая новая очередь, планировщик, retry service или role lock для этого кейса не требуется.
 
-**Статус этого раздела:** source-backed architecture/case study на 28 декабря 2026 года. Это не утверждение, что Goal Memory MCP уже исполняет данный workflow в production. В §59 отдельно установлено, что production Memory read/write/search path пока не найден; §11.6 помечает прямой host callback в MAYAK Task Launcher как UNKNOWN.
+**Статус этого раздела:** source-backed architecture/case study на 28 декабря 2026 года. Это не утверждение, что Goal Memory MCP уже исполняет данный workflow в production. Встроенная Project Memory уже спроектирована в canonical architecture §§4, 13, 14 и 17: Kaggle PostgreSQL/pgvector + FTS, BGE-M3 и full-duplex WSS transport. Не подтверждено её production deployment/tool registration, но архитектурный read/write/search path не является UNKNOWN. Узким отдельным runtime gap остаётся host callback в MAYAK Task Launcher.
 
 ### 60.1. Outcome, а не PR или активность
 
@@ -81,7 +81,7 @@ Linked Problems разрешаются по собственным root-cause cr
 Материальные runtime gaps остаются явными:
 1. Не подтверждён direct host callback MCP → MAYAK Task Launcher.
 2. Не подтверждены deployed Goal/Incident/Problem/Task store и tool registration на конкретном runtime path.
-3. Реальный Project Memory read/write/search path не найден (§59).
+3. Встроенная Project Memory уже задана архитектурой; в production/runtime ещё требуется доказать её реализацию и подключение: WSS session, registered memory.append/memory.search, PG commit/FTS readback и BGE-ready/search receipts. Это integration/deployment work, не поиск отдельного Memory service.
 4. Последние Worklog/Restore Context snapshots старее PR/CI evidence; текущая информация должна перечитываться из authoritative sources.
 5. PR #991 на момент чтения не был merged/deployed, CI #3553 ещё выполнялся.
 
@@ -203,7 +203,7 @@ Acceptance criteria:
 - **Verified procedure:** SEM-only correction с сохранением принятых TEXT/chunk identities.
 - **Guardrail/finding:** внешний поиск не является источником замены для native original page.
 
-Короткие findings и source refs сохраняются в имеющихся global/project/role memory scopes. Owner MUST остаются в отдельном owner requirements register. Пока реальный Memory write/search path не подтверждён, эти записи остаются проектируемым содержимым, а не runtime Memory.
+В целевом MCP короткие findings и source refs сохраняются через memory.append в существующие global/project/role scopes встроенной Memory; owner MUST остаются в отдельном owner requirements register. Этот case study показывает, какие записи должны быть созданы, но сам не утверждает, что перечисленные записи уже отправлены в production runtime.
 
 ### 61.8. Проверка архитектуры на этом кейсе
 
