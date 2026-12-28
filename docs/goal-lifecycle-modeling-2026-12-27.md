@@ -5,7 +5,7 @@ document_kind: evolving_architecture_model_and_scenario_catalog
 status: active_model_not_runtime_specification
 created_at: "2026-12-27"
 updated_at: "2026-12-28"
-model_version: 14
+model_version: 15
 architecture_ref: docs/goal-memory-coordination-mcp-2026-12-27.md
 simulation_script: tools/model_goal_lifecycle.py
 ---
@@ -1208,3 +1208,103 @@ Focused Python harness выполнил все assertions интегрирова
 ---
 
 Статусы PASS в §28 относятся к focused model harness. Они не означают, что Goal Memory MCP runtime deployed или что production RKB уже восстановлен.
+
+
+---
+
+## 29. Моделирование окон и оценки закрытия Incident — v15
+
+Этот сценарий моделирует работу будущего Goal Memory & Coordination MCP, а не исправляет сам RKB incident. Он проверяет две разные линии запуска:
+
+- Coordinator: автоматическое Goal window стартует каждые 10 минут, делает bootstrap/review, читает authoritative state и запускает READY work.
+- Task executor: отдельное окно создаётся существующим Task Launcher для конкретной Task/attempt. Несколько таких окон могут идти параллельно.
+
+Смерть одного executor не заканчивает Task. Уже committed checkpoints остаются, следующий coordinator window reconciles текущую attempt и exact native operation identity. Нормальное завершение bounded slice может запускать следующую attempt event-driven; periodic-only вариант ждёт следующего Goal window.
+
+### 29.1. Плановая нагрузка, заданная в Task Register
+
+В Task добавлено необязательное поле estimated_work_minutes с обязательным estimate_basis. Оно не является progress/acceptance evidence; при UNKNOWN forecast явно неполон.
+
+| Task | Работа | Оценка продуктивного времени |
+|---|---|---:|
+| T0 | Reconcile existing ingestions and native operations | 30 мин |
+| T1 | Native source / EOF | 60 мин |
+| T2 | Status / payload contract | 45 мин |
+| T3 | SEM coverage | 60 мин |
+| T4 | Throughput по двум пулам | 45 мин |
+| T5 | Integration, regression tests и CI | 60 мин |
+| T6 | Guarded deployment и production domain readback | 45 мин |
+| — | Устойчивое production monitoring | 60 мин elapsed, без постоянного executor |
+| T7 | Proportional S2 post-incident review и action/no-action disposition | 15 мин |
+
+Всего — 360 минут плановой продуктивной работы Task; 60 минут monitoring — отдельный elapsed-time gate. T1–T4 независимы после T0; T5 зависит от T1–T4; T6 зависит от T5; T7 идёт только после production monitoring.
+
+Все work-minute estimates — открытые planning assumptions для расчёта, а не измерения RKB и не promised SLA.
+
+### 29.2. Параметры симуляции
+
+| Вход | Optimistic | Base | Conservative |
+|---|---:|---:|---:|
+| Coordinator cadence | 10 мин | 10 мин | 10 мин |
+| Worker window lifetime | 20 мин fixed | uniform 5–20 мин | uniform 5–20 мин |
+| Параллельные task windows | 4 | 4 | 2 |
+| Unexpected worker-window death probability | 0% | 10% | 20% |
+| Missed coordinator cycle probability | 0% | 10% | 20% |
+| Durable checkpoint interval | 2 мин | 2 мин | 2 мин |
+| Dispatch после обычного completion | Event-driven | Event-driven | Event-driven |
+
+Failure probabilities здесь — параметры what-if, не измеренная статистика смерти окон. Coordinator miss означает, что очередное периодическое окно умерло/не успело оставить durable dispatch или recovery result; следующая scheduled попытка происходит ещё через 10 минут. Task windows запускаются через существующий Launcher. При unexpected executor death progress после последнего 2-minute checkpoint теряется, а новый side effect до reconciliation запрещён.
+
+Отдельно смоделирован Base / periodic-only: все обычные continuation/unblock события ждут следующего успешного 10-minute coordinator window вместо event-driven Launcher callback.
+
+### 29.3. Результат 2 000 прогонов на сценарий
+
+<text>Все значения времени — wall-clock до Incident closed при условии, что fixes дают ожидаемый результат, production throughput достигает target и 60-minute monitoring проходит.</text>
+
+| Режим | P50 времени | P90 времени | P50 task windows | P50 coordinator windows | P50 всех стартов |
+|---|---:|---:|---:|---:|---:|
+| Optimistic event-driven | 4.50 ч | 4.50 ч | 21 | 27 | 48 |
+| Base event-driven | 4.76 ч | 5.10 ч | 35 | 29 | 64 |
+| Conservative event-driven | 5.81 ч | 6.38 ч | 37 | 35 | 73 |
+| Base periodic-only | 6.57 ч | 7.11 ч | 35 | 40 | 75 |
+
+P90 total starts соответственно: 48, 69, 78 и 81. В Base/periodic-only число worker windows сопоставимо с event-driven, но добавляются coordinator starts и ожидания следующего 10-minute tick. Base event-driven содержит медианно 3 unexpected task-window deaths; conservative — 6.
+
+**Как читать:** при Base assumptions примерно 4.8 часа и 64 старта окон до closure: 35 дочерних task-execution starts и 29 автоматических coordinator starts по медиане. При P90 — около 5.1 часа и 69 стартов. Без нормального event-driven continuation оценка Base вырастает примерно до 6.6 часа и 75 стартов.
+
+P50/P90 получены из распределения заданных окон/смертей, но не включают статистическую неопределённость самих work-minute estimates. У разных распределений task effort результат будет другим.
+
+### 29.4. Что этот результат вскрывает в процессе
+
+| Проверка | Наблюдение модели | Что обязана обеспечить будущая система |
+|---|---|---|
+| Coordinator ≠ executor | Приблизительно 29 периодических стартов и 35 task starts в Base — разные потоки окон | Отдельный счётчик/receipt для auto Goal window и Task Launcher child window |
+| Нормальное продолжение | Event-driven P50 4.76 ч против 6.57 ч periodic-only | Действующий callback на task completion/unblock/relinquish в существующий Launcher |
+| Неожиданная смерть | Task attempt прерывается, но Task остаётся open; следующий controller делает exact reconcile | Durable checkpoints, attempt/job identity, safe takeover и запрет blind replay |
+| Перекрывающиеся coordinator windows | При 10-minute cadence и 5–20 minute lifetime два coordinator windows могут работать одновременно | Атомарный task/role claim и idempotent request_id; иначе возможны duplicate task starts |
+| Параллельность | Четыре независимых workstream сокращают критический путь относительно двух | Реально измерить независимые role lanes, Launcher capacity и provider resource permits |
+| Incident closure | Fix/deploy не закрывают Incident: нужны стабильное monitoring и S2 review | Отдельные evidence gates Incident monitoring/resolved/closed и Goal achieved |
+
+### 29.5. Границы и UNKNOWN
+
+Не включены в расчёт: человеческое ожидание owner approval, очередь/maintenance Kaggle, внешние CI runner delays, PR review latency, фактическое время code changes сверх заданных estimates, повторный цикл при falsified hypothesis, runtime rollout failures и продление monitoring при непрохождении throughput guardrail. Поэтому расчёт — условная planning forecast, а не обещание срока.
+
+Проверяемые runtime gaps остаются прежними: Host → Task Launcher callback, atomicity task/role claim, фактический MAYAK target, реальные concurrency/resource limits и deployed Goal/Incident/Task store. Project Memory read/write path также остаётся UNKNOWN.
+
+### 29.6. Инварианты моделирования
+
+| ID | Сценарий | Ожидаемое поведение | Результат |
+|---|---|---|---|
+| G399 | Каждые 10 минут стартует coordinator, а задача создаёт child window | Считать coordinator и task-execution starts раздельно | PASS — simulator |
+| G400 | Одно task window живёт 5–20 минут | Сохранять bounded execution slices и durable checkpoint каждые ~2 минуты | PASS — simulator |
+| G401 | Child window умирает до финального отчёта | Не fail Task; следующий успешный coordinator сверяет exact attempt/operation и продолжает | PASS — simulator |
+| G402 | Четыре независимые Problem workstreams готовы одновременно | Dispatch в пределах заданных worker slots и role claims | PASS — model assumption; реальный limit UNKNOWN |
+| G403 | Нормальная attempt завершилась и задача ещё не закончена | Event-driven callback запускает continuation через тот же Launcher | PASS в модели; runtime callback UNKNOWN |
+| G404 | Event callback отсутствует | Continuation ждёт следующего 10-minute Goal window; прогноз времени/окон растёт | PASS — comparative simulation |
+| G405 | Coordinator windows перекрываются | Два controller не создают одинаковый Task/Launcher request | WATCH — требует доказать atomic task claim/idempotency в runtime |
+| G406 | Goal review строит forecast | Optional Task estimates + DAG дают P50/P90 и отдельные counts окон | PASS — simulator |
+| G407 | Production восстановлен, но monitoring ещё не прошёл | Incident остаётся monitoring; Goal не achieved | PASS — lifecycle invariant |
+| G408 | Monitoring пройден, но S2 review не сделан | Incident не closed; review Task остаётся обязательной частью closure path в этой модели | PASS — scenario model |
+| G409 | Task estimates неизвестны или runtime slots не подтверждены | Forecast показывает UNKNOWN/range и assumptions, не выдаёт точную гарантию | PASS — design requirement |
+
+**Итог v15:** архитектуре не нужна вторая Goal или отдельный Incident orchestrator. Требуется полноценная реализация уже описанных Task/Incident/Attempt/Launcher связей плюс новый read-only execution forecast в goal.review и optional estimates на обычных Tasks. Самый ценный integration test — доказать event-driven continuation и safe takeover; модель показывает, что ожидание только периодического окна существенно удлиняет multi-agent incident closure.
