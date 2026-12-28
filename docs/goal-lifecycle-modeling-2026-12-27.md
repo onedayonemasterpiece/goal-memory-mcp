@@ -1,0 +1,1066 @@
+---
+document_id: goal-lifecycle-modeling-20261227
+title: "Моделирование жизненного цикла ЦЕЛЬ ↔ MCP"
+document_kind: evolving_architecture_model_and_scenario_catalog
+status: active_model_not_runtime_specification
+created_at: "2026-12-27"
+updated_at: "2026-12-28"
+model_version: 11
+architecture_ref: docs/goal-memory-coordination-mcp-2026-12-27.md
+simulation_script: tools/model_goal_lifecycle.py
+---
+
+# Моделирование жизненного цикла «ЦЕЛЬ ↔ MCP»
+
+**Назначение документа:** постоянно расширяемый каталог сценариев, пограничных случаев и проверок архитектуры. Это не второй архитектурный источник истины и не production implementation. Канонические контракты находятся в [Goal Memory & Coordination MCP](goal-memory-coordination-mcp-2026-12-27.md); этот документ исследует, выдерживают ли они реальную жизнь.
+
+Документ следует расширять после каждого нового сценария, обнаруженного сбоя, изменения owner requirements или изменения MCP tool surface. Старые сценарии не удалять: отмечать, какое решение их закрывает и каким тестом это подтверждено.
+
+## 1. Главная модель
+
+Цель — это **измеримый желаемый outcome**, а не список задач и не текст промпта. Всё, что делает модель, должно быть объяснимо как вклад в достижение outcome, обязательного критерия или сохранение guardrail.
+
+~~~text
+OWNER INPUT / IDEA
+      |
+      v
+GOAL DRAFT  <---- additions, corrections, evidence, candidate metrics
+      |
+      | explicit owner activation
+      v
+ACTIVE GOAL  <---- current metrics, owner directives, revised plan
+      |
+      +----> GOAL REVIEW ----> identify gap / risk / next best action
+      |                             |
+      |                             v
+      |                         TASK REGISTER
+      |                             |
+      |                  create / next / list / revise
+      |                             |
+      |                             v
+      |                         ROLE EXECUTION
+      |                             |
+      |           start packet: outcome + metric + directives
+      |                             |
+      |                             v
+      |                  evidence / review / verification
+      |                             |
+      |                             v
+      |                       TASK COMPLETE
+      |                             |
+      |                   actual metric readback (separate)
+      |                             |
+      +-----------------------------+
+      |
+      +---- pause / resume
+      |
+      +---- achieved (source-backed) / abandoned (owner choice)
+~~~
+
+Три уровня не смешивать:
+
+1. **Goal outcome:** что должно измениться во внешнем мире/продукте; как измеряем; откуда берём факт.
+2. **Task:** какое ограниченное изменение/исследование приближает outcome или защищает обязательный критерий.
+3. **Execution/operation:** конкретный запуск/команда/Notebook/PR/провайдерская операция; её успешность не равна task success и тем более goal success.
+
+Видимое движение на одном уровне нельзя подменять доказательством другого:
+- «много задач done» не доказывает metric target;
+- «Notebook push accepted» не доказывает terminal run;
+- «тесты прошли» не доказывают product outcome;
+- «модель уверена» не является evidence.
+
+## 2. Goal lifecycle
+
+| State | Смысл | Разрешённое поведение | Что не должно происходить |
+|---|---|---|---|
+| draft | Долгий редактируемый замысел владельца | Добавлять контекст, вопросы, критерии, metric candidates, hard/soft guidance; при необходимости планировать исследовательские задачи | Самоактивация, принуждение заполнить полную форму, запуск обычных задач без явного старта |
+| active | Работа на достижение результата | Goal review, задачи, исполнение, изменение плана на основе evidence и owner corrections | Потеря связи task→outcome; бесконтрольное расширение scope |
+| paused | Временно не развивать цель | Сохранять историю и running receipts; не dispatch новых задач; владелец может resume | Молчаливое удаление/отмена уже запущенных операций |
+| achieved | Outcome и обязательные acceptance criteria подтверждены | Зафиксировать точные metric readings и evidence; показать незавершённые необязательные задачи | Объявлять успех по проценту tasks done или по устаревшей метрике |
+| abandoned | Владелец прекратил цель | Сохранить историю, rationale и задачи | Выдавать abandoned за achieved или стирать данные |
+
+Draft может жить долго и иметь много revisions. Каждая owner correction добавляет точный источник и новую revision; не требуется каждый раз переписывать весь текст цели. Активировать цель можно только явно. Если baseline пока неизвестен, допускается запуск после фиксации metric definition, target и authoritative source, при условии, что есть задача измерения baseline.
+
+### 2.1. Контракт измеримого outcome
+
+Рекомендуемая структура одного primary metric:
+
+| Поле | Пример / смысл |
+|---|---|
+| outcome statement | Какое изменение должно произойти |
+| metric_id | Устойчивый ID показателя |
+| formula / definition | Что считается в числителе и знаменателе |
+| unit / population | Единица измерения и охватываемая совокупность |
+| aggregation window | День, неделя, релиз, когорта и т. п. |
+| baseline | Исходное значение или явный UNKNOWN |
+| target + direction | Например, «не менее 90%» или «не более 2 минут» |
+| authoritative source | Где именно прочитать факт |
+| freshness | Какое измерение считается достаточно свежим |
+| guardrails | Что нельзя ухудшить ради метрики |
+
+Для качественного результата вместо выдуманного числа используется набор обязательных observable criteria с rubric и источником evidence. Одна primary metric упрощает фокус; supporting metrics и guardrails применяются, когда одна цифра может стимулировать неправильное поведение.
+
+**Metric gaming examples:** увеличить число публикаций, снизив качество; ускорить импорт за счёт пропуска страниц; уменьшить latency, отдавая неполные ответы; закрыть больше задач, дробя их искусственно. Поэтому primary metric сопровождается quality/completeness/safety guardrails.
+
+## 3. Реестр инструкций владельца
+
+Owner corrections — не просто свободный текст в чате. Они попадают в единый реестр требований/инструкций с точным источником, scope, revision и уровнем силы. Второй instruction registry не нужен.
+
+| Level | Семантика | Поведение агента |
+|---|---|---|
+| MUST | Жёсткое распоряжение / ограничение | Соблюдать. Не понижать и не переиначивать. Конфликт MUST разрешает только владелец |
+| SHOULD | Рекомендация, предпочтительный способ | Следовать по умолчанию; отступить можно, но объяснить причину и evidence |
+| MAY | Идея / необязательная подсказка | Рассмотреть, когда полезно; не выдавать за обязательное условие |
+
+Каждый bootstrap, task.next и task.start должен показывать актуальные applicable IDs/revisions/levels. При частых корректировках MCP возвращает compact current view + delta, а не полный чат и не длинную историю на каждом tool call.
+
+Правило классификации:
+- явное «сделай/не делай» — MUST в точных пределах формулировки;
+- «рекомендую/лучше/предпочтительно» — SHOULD;
+- «можно попробовать/идея/вариант» — MAY;
+- если сила или область неоднозначна, модель не угадывает и задаёт один короткий уточняющий вопрос, сохраняя исходную формулировку.
+
+Инструкция уровня SHOULD не превращается в hard validation gate. MUST не может быть молча ослаблен рекомендацией модели или более поздней task brief. Новая ревизия hard instruction применяется только по owner-origin change; старый текст остаётся в истории.
+
+## 4. Обязательная связь задачи с целью
+
+Task creator обязан ответить на вопрос: **каким причинным путём выполнение этой задачи продвинет outcome?**
+
+У каждой task active goal:
+- точные criterion_refs;
+- contribution_kind: outcome / prerequisite / evidence / guardrail / required_policy;
+- содержательный contribution_rationale;
+- observable_success_signal;
+- dependency path, если непосредственный вклад опосредован другими задачами.
+
+Наличие заполненного поля не делает причинную связь истинной. Модель должна проверить её по смыслу, а goal.review выявляет задачи без убедительного пути к outcome. Backend может надёжно проверить IDs и scope, но не должен заявлять, что schema validation доказала продуктовую ценность.
+
+**Исполнитель проверяет связь повторно.** При task.next/task.start он получает primary outcome, target/current metric/gap, applicable owner instructions, relevant criteria и обоснование creator. Если задача не отвечает на вопрос «как решение приблизит цель?», исполнитель не продолжает нерелевантную работу по инерции: уточняет задачу или предлагает её пересмотреть.
+
+Вспомогательные задачи допустимы:
+- architecture_design — если проектируемое решение открывает конкретный путь к критерию;
+- review — если снижает риск неверного/дорогого решения;
+- documentation — если без актуальной процедуры или контракта следующая работа будет ошибочной/невоспроизводимой;
+- infrastructure — если есть конкретный dependency/guardrail/outcome path.
+Без связанного критерия/цепочки это не задача данной цели.
+
+## 5. Непрерывный рабочий цикл
+
+1. **Owner drafts:** пользователь добавляет идеи и материалы; модель помогает структурировать, не теряя исходный смысл.
+2. **Goal review:** показывает неполноту, противоречия, candidate metrics, риски и вопросы. Ничего не активирует автоматически.
+3. **Explicit activation:** зафиксированы target, способ измерения, scope/non-goals и hard constraints.
+4. **Plan only as far as useful:** не нужен полный многомесячный Gantt. Аналитик строит ближайший горизонт задач и зависимостей.
+5. **Create task:** проверка goal alignment, owner directives, дубликатов, brief и priority.
+6. **Next/execute:** исполнитель видит goal packet, claim своей роли, точный worktree и instructions.
+7. **Result:** task completion требует deliverable + evidence по каждому criterion; после результата решение о follow-ups/no-action.
+8. **Goal outcome readback:** актуальное значение метрики читается из authoritative source отдельно от task completion.
+9. **Adaptation:** если metric не движется, модель должна менять гипотезу/план, а не бесконечно штамповать похожие задачи.
+10. **Achievement/pause/abandon:** только соответствующий переход с сохранением evidence и истории.
+
+## 6. Смоделированные сценарии
+
+Обозначения: **PASS** — архитектура содержит однозначное правильное поведение; **GAP** — требуется дополнение; **WATCH** — риск контролируется инструкцией/проверкой, но нельзя обещать автоматическое семантическое решение.
+
+| ID | Сценарий | Ожидаемое корректное поведение | Результат |
+|---|---|---|---|
+| G01 | Владелец пополняет goal draft несколько недель | Append/revise, immutable revisions; никаких автостарта и принуждения завершить форму | PASS |
+| G02 | Владелец просит активировать draft без target/observable criteria | MCP объясняет недостающие поля; не активирует | PASS |
+| G03 | Baseline неизвестен, но metric definition/target/source известны | Активировать с явным baseline UNKNOWN и задачей измерить source | PASS |
+| G04 | Owner присылает MUST correction во время активной задачи | Добавить точную ревизию; выдать delta в следующий task/role context; конфликтующее действие не выполнять | PASS |
+| G05 | Owner предлагает SHOULD, агент находит более подходящий способ | Допустимо отклонение с причиной/evidence; не блокировать нормальную работу | PASS |
+| G06 | Две конфликтующие MUST инструкции | Не выбирать самостоятельно; не выполнять конфликтующую часть, продолжать независимую работу | PASS |
+| G07 | Аналитик создаёт задачу «улучшить инфраструктуру», но не объясняет влияние на цель | task.create отклоняет неполный goal_alignment; автор уточняет causal path | PASS |
+| G08 | Architecture task не улучшает метрику напрямую | Принимается, если связан с обязательным критерием/доказанной цепочкой зависимостей | PASS |
+| G09 | Исполнитель получает задачу только с заголовком, без цели | task.next/start packet обязан показать outcome, gap, directive set и goal contribution | PASS |
+| G10 | Создатель связал задачу с неверным criterion ID | Backend проверяет exact IDs и scope; semantic gap возвращается на goal.review | PASS/WATCH |
+| G11 | Выполнено 30 задач, primary metric не изменилась | Не объявлять прогресс достигнутым; проверить гипотезы и изменить план | PASS |
+| G12 | Все задачи done, target metric не достигнут | Goal остаётся active; определить следующий ограничивающий factor | PASS |
+| G13 | Target достигнут, но reading старый | Не achieved; запросить свежий authoritative readback | PASS |
+| G14 | Метрика выросла, но guardrail ухудшился | Не объявлять общий успех; рассмотреть trade-off/constraint violation | PASS |
+| G15 | Metric connector/source недоступен | Показать last known + timestamp + UNKNOWN; не выдумывать value и не объявлять achievement | PASS |
+| G16 | Задачи выполнены и target подтверждён, часть optional tasks открыта | Outcome можно признать достигнутым; открытый остаток явно показывается, не стирается | PASS |
+| G17 | Владелец ставит goal на паузу при running remote operation | Прекратить новые launches, но не слепо отменять уже запущенное; прочитать receipt | PASS |
+| G18 | Владелец меняет target в active goal | Новая goal revision, impact review tasks/dependencies, старые задачи не удалять | PASS |
+| G19 | Две роли одновременно запрашивают одну следующую задачу | task.next read-only; task.start атомарно выигрывает только один; второй получает текущего holder/альтернативу | WATCH — нужна подтверждённая атомарность existing claim/task store |
+| G20 | Dependency cycle A→B→A | Reject при task.create/revise; показать cycle | PASS |
+| G21 | Один prerequisite cancelled | Downstream остаются blocked; нужна обычная revise/replacement dependency | PASS |
+| G22 | Один task/launcher launch падает | Не считать задачу завершённой; reconcile по native receipt; независимые задачи продолжаются | WATCH — MAYAK integration не проверена |
+| G23 | Много owner corrections подряд | Compact current applicable set + delta; история остаётся, prompt не раздувается полным transcript | PASS |
+| G24 | Вспомогательная docs/review task не имеет causal path | Не создавать в рамках этой goal; сначала показать связь/ценность | PASS |
+| G25 | В проекте одновременно несколько goals | Каждая задача привязана к exact goal; task.next ограничен goal_id; project list может показывать обзор | PASS |
+| G26 | Пользователь меняет не способ, а сам desired outcome | Goal revision; affected tasks re-evaluate; не маскировать как простую рекомендацию | PASS |
+| G27 | У цели нет естественной numeric metric | Observable rubric + source/evidence, без фиктивной числовой шкалы | PASS |
+| G28 | Agent создал задачу, потому что она «интересная», а не нужна цели | Goal alignment check выявляет отсутствие причинной связи; task не dispatch | PASS |
+| G29 | Модель завершает task и выдаёт «цель почти достигнута» по количеству done | Запрещено; показывать только source-backed outcome/gap | PASS |
+| G30 | Модель не знает, применять ли SHOULD или MUST | Не угадывать force level; exact directive level comes from register | PASS |
+
+| G31 | Владелец добавляет MUST, пока remote operation уже выполняется | Не стартовать новые конфликтующие side effects; прочитать native status/receipt; cooperative cancel считать лишь запросом, не доказанной остановкой | WATCH — host уведомление/обновление контекста running window не проверено |
+| G32 | Владелец корректирует только одну конкретную задачу | Новая owner-authored task.revise revision с source ref; не расширять область до project/goal | PASS — контракт добавлен |
+| G33 | Старое owner requirement не имеет поля force level | Сохранять прежний строгий смысл как MUST; не понижать при миграции | PASS — backward-compatible правило добавлено |
+| G34 | Изменена формула/популяция metric | Новая metric definition revision; исторические observations сохраняют свою revision и не смешиваются с новой формулой | PASS — контракт добавлен |
+| G35 | Target должен держаться 4 недели, но одно измерение кратковременно выше target | Не объявлять achieved до завершения declared sustainment window/последовательных periods | PASS — правило добавлено |
+| G36 | Tasks улучшили leading indicator, но lagging outcome ещё не изменился | Показать leading signal отдельно; не подменять им primary outcome | PASS — принцип зафиксирован; конкретные метрики проектно-зависимы |
+| G37 | Источник исправил ранее опубликованное measurement | Добавить новую observation с source revision/correction ref; не стирать прошлое наблюдение и не переписывать историю | PASS — append-only semantics |
+| G38 | Primary metric растёт, но quality/security guardrail нарушен | Не объявлять achieved; нарушение guardrail показывать отдельно и создавать корректирующую работу при наличии основания | PASS |
+| G39 | Десятки task done, outcome metric стоит на месте | Прервать шаблонное дробление задач; проверить гипотезы, ограничения и причинную модель, выбрать новый differentiating experiment | PASS |
+| G40 | Одна техническая задача полезна двум active goals | Не дублировать исполнение без нужды; нужен canonical owning goal и supporting-goal references либо явное решение о переносе. Пока точная модель links не принята | WATCH — уточнить при следующем моделировании |
+| G41 | Ни одна существующая роль не подходит исполнить задачу | Не назначать случайную роль; вернуть отсутствие suitable executor и рассмотреть роль/charter gap как отдельное решение | WATCH — механизм role gap review требует дальнейшего моделирования |
+| G42 | Два окна параллельно получают один task.next | task.next read-only; task.start + existing role claim должны атомарно позволить одному holder начать; второе окно получает current owner/альтернативу | WATCH — атомарность runtime не подтверждена |
+| G43 | task.next без role находит задачу роли с уже активным holder | Показать задачу и текущего holder как работу для него; не запускать второй window той же роли | WATCH — output distinctions to verify in runtime |
+| G44 | Execution attempt завершился подтверждённой ошибкой до результата task | Сохранить terminal attempt receipt; вернуть саму задачу в open для безопасного продолжения либо explicit cancel. Не вводить task.failed | PASS — lifecycle rule добавлен |
+| G45 | Goal achieved, затем новая metric observation показывает регрессию | Исторический факт достижения не переписывать; показать текущую регрессию и предложить owner-controlled resume/new goal. Если sustainment был частью исходного target, achievement не должен был наступить раньше | WATCH — решение о возобновлении цели остаётся owner choice |
+
+### 6.1. Обнаруженные дополнения к архитектуре
+
+1. Goal должен иметь explicit measurable outcome/observable acceptance, не только общий statement. **Исправлено в архитектуре.**
+2. Task brief должен фиксировать causal contribution to exact goal criterion. **Исправлено.**
+3. Executor context должен включать цель и актуальные owner directives. **Исправлено.**
+4. Owner guidance требует MUST/SHOULD/MAY distinction в existing owner register. **Исправлено.**
+5. Draft/active/pause/achieved/abandoned lifecycle и metric observation semantics нужны явно. **Исправлено.**
+6. Частые corrections должны обновлять compact current view и delta, а не накапливать всю переписку в prompt. **Исправлено/уточнено.**
+7. Race на task.start и точная транзакционная связь с role claim остаются runtime UNKNOWN. **Требуется audit.**
+8. Semantic alignment нельзя доказать одной JSON Schema; он должен быть проверяемым моделью по критерию и evidence. **Разделение закреплено.**
+9. Legacy requirements need a safe default force level; a correction limited to one task must not be widened to project scope. **Исправлено.**
+10. New owner instruction during a running remote operation cannot reverse a completed side effect; next side effects stop, native operation is reconciled, cancellation remains cooperative. **Добавлено; runtime delivery WATCH.**
+11. Task attempt and remote operation are not task states; preserve native ledgers, idempotency and domain readback. **Исправлено.**
+12. Metric observations need metric-definition revision and exact period; target may require sustained observations. **Исправлено.**
+13. Shared work serving multiple goals and role-charter gaps need explicit modelling before implementation. **WATCH, not silently solved.**
+
+## 7. Минимальный simulation harness
+
+Рядом расположен tools/model_goal_lifecycle.py. Он намеренно упрощён:
+- только in-memory state, никаких БД, MCP calls, Kaggle/DevCoveer/Task Launcher действий;
+- нет scheduler, queue, role lock service или runtime mutations;
+- моделирует goal draft/activation/pause, metric freshness, directives, goal-task alignment, priority, dependencies и task completion;
+- его цель — быстро проигрывать инварианты и расширять сценарии, а не быть backend implementation.
+
+Запуск:
+
+~~~bash
+python tools/model_goal_lifecycle.py
+~~~
+
+Сценарии, которые script сейчас покрывает: activation with target, no task without goal linkage, role/all next with priority, goal context/instructions at start, task done ≠ goal achieved, fresh metric requirement, pause dispatch suppression, DAG cycle detection.
+
+## 8. Риски застревания и антибюрократические правила
+
+| Где застревает | Причина | Корректная реакция |
+|---|---|---|
+| Draft никогда не активируется | Пользователь копит идеи, но activation decision не наступает | draft можно хранить сколько угодно; MCP показывает краткий список незакрытых ключевых вопросов и предлагает активацию, не навязывает |
+| Метрика не определена | Слишком общая цель или источник отсутствует | Создать analysis task на metric discovery/baseline/source; не придумывать target |
+| Цель звучит измеримо, но формула неясна | Неопределённая популяция/знаменатель/период | Уточнить formula/source до вывода progress |
+| Tasks заполнены, outcome не движется | Задачи являются outputs, не impact | Разобрать metric trend, причины и гипотезы; остановить повторение неэффективного pattern |
+| Модель планирует слишком много | Full up-front decomposition | Планировать ближайший следующий полезный горизонт |
+| Owner corrections перегружают контекст | Копируется transcript вместо register projection | Exact directive revisions + compact applicable set/delta |
+| MUST conflict | Две жёсткие инструкции расходятся | Конфликт показать; блокировать только конфликтующее действие; owner resolves |
+| SHOULD трактуется как hard gate | Force levels потеряны | SHOULD — default recommendation, deviation requires rationale, not approval |
+| Нерелевантные tasks | Нет outcome contribution | task.create требует goal_alignment, goal.review показывает orphan tasks |
+| Роли спорят о том, кто выполняет | Отдельный role claim/active holder не согласован с task.start | Existing atomic claim/ownership path; один holder; альтернативная работа видна |
+| READY work отсутствует | Всё blocked или уже running | task.next возвращает exact blockers; goal.review предлагает unblock task только если есть конкретное действие |
+| Сбой remote launch | Нет связи task и native launcher receipt | Reconcile existing launcher idempotency; не создавать duplicate windows |
+| Outcome reached but open tasks remain | Ошибочная идея, что backlog должен быть пустым | Outcome verified независимо; optional remainder shown/retained, not silently deleted |
+| Goal paused while operations run | Пауза ошибочно трактуется как cancel | Stop new dispatch; observe running receipt; explicit cancel only when required |
+
+**Не делать:** mandatory review для каждой строки кода; полный план на месяцы; процент прогресса от количества задач; оценку влияния по сумме фантазийных estimates; отдельный KPI platform; второй owner instruction registry; второй task service; polling чтобы заставить draft двигаться; автоматическое удаление задач при смене цели.
+
+## 9. Как расширять модель далее
+
+Каждое новое моделирование оформляется отдельным scenario ID с таким шаблоном:
+
+| Field | Значение |
+|---|---|
+| Scenario ID | Следующий свободный ID |
+| Preconditions | Goal/task/directive/metric state до события |
+| Event | Реальное действие пользователя, агента или источника |
+| Expected system response | MCP output и разрешённые transitions |
+| Invariant | Что не должно быть нарушено |
+| Failure mode | Как система может застрять/ошибиться |
+| Evidence/test | Как воспроизвести и подтвердить |
+| Status | PASS / GAP / WATCH / CLOSED |
+| Architecture link | Раздел и commit, где закреплено решение |
+
+Не помечать PASS, если нет ни документационного инварианта, ни проверяемого сценария. Разделять design PASS и runtime verified PASS. В следующей редакции добавлять edge cases: concurrent task claims, active owner directives arriving during external operation, conflicting metric signals, source rollback/correction, partial achievement, multiple metrics with opposing direction, task reparenting to replacement goals, role with no suitable executor, and lost launcher responses.
+
+## 10. Источники и границы
+
+- [Goal Memory & Coordination MCP](goal-memory-coordination-mcp-2026-12-27.md) — каноническая архитектура.
+- [Devserver Simplicity skill](https://github.com/onedayonemasterpiece/codex-devcoveer-mcp/blob/main/skills/devserver-simplicity/SKILL.md) — запрет на инфраструктуру без наблюдаемого дефекта/owner decision.
+- [LADENO asynchronous task architecture](ladeno-asynchronous-task-memory-and-agent-continuations-2026-08-29.md) — различие task, remote operation, obligation, artifact and evidence.
+
+Этот документ и скрипт описывают только упрощённую модель. Они не подтверждают, что MCP runtime, metric source connectors, owner register, task store или MAYAK launcher уже реализованы.
+
+
+## 11. Моделирование v3: component reuse и incident lifecycle
+
+Эта итерация добавляет два взаимосвязанных цикла:
+- **Design → Discover → Compare → Compose → Verify:** архитектура собирается из проверенных и подходящих компонентов; если готового решения нет, новый компонент обосновывается поиском и gap analysis.
+- **Detect → Triage → Contain → Recover → Verify → Learn:** инцидент ведётся до подтверждённого восстановления, а полученные уроки меняют reusable components, recipes, tests и связанные Problems.
+
+Каталог компонентов и incidents используют существующий control store, memory search и типизированные записи Problems/Tasks. Моделирование не предполагает отдельные registry/database/service, incident workers, schedulers или очереди.
+
+### 11.1. Новые сценарии: компонентный подход
+
+| ID | Сценарий | Ожидаемое корректное поведение | Результат |
+|---|---|---|---|
+| G46 | Архитектор сразу предлагает собственную реализацию знакомой задачи | До рекомендации архитектуры ищет каталог, project code/docs/recipes и доступные штатные capabilities; фиксирует кандидатов и решение | PASS — контракт добавлен |
+| G47 | Найден похожий компонент, но несовместимы data contract/security boundary/runtime/capacity | Не переиспользовать по одному названию; записать конкретную несовместимость и выбрать адаптацию/другой вариант | PASS |
+| G48 | В каталоге есть старая версия и более новая revision | Использовать exact pinned version; новую версию отдельно оценить на compatibility; не переключать consumers автоматически | PASS |
+| G49 | Найден только reference implementation без production evidence | Допускается взять алгоритм/pattern/sequence как inspiration; нельзя утверждать, что компонент готов к production reuse | PASS |
+| G50 | В каталоге ничего не найдено | Записать bounded search scope, запросы, просмотренные источники и конкретный gap; только после этого обосновать new build | PASS |
+| G51 | Кандидат работает, но происхождение/лицензия/право использования неизвестны | Не копировать код или данные; сохранить provenance UNKNOWN и проверить usage rights до заимствования артефакта | PASS — security/provenance checklist |
+| G52 | Выбранный компонент имеет транзитивную зависимость с несовместимой версией | Проверить релевантную dependency chain и interface contracts до сборки; не считать прямой компонент единственным dependency | PASS |
+| G53 | Инцидент показал, что ранее verified component нестабилен в конкретной версии | Добавить incident evidence, ограничения/несовместимый диапазон и пересмотреть validation level; не стирать прежний факт успешной работы в другом контексте | PASS |
+| G54 | Один компонент нужен нескольким активным целям | Один canonical component/version, отдельные goal links и composition manifests; не дублировать код/запись только из-за разных целей | PASS |
+| G55 | В компоненте обнаружен security defect | Пометить затронутую revision/диапазон, связать affected consumers и remediation tasks; не отзывать все версии без evidence | PASS |
+| G56 | Адаптация готового компонента стала сложнее, чем самостоятельная реализация | Сравнить total cost/risk/maintenance; разрешить новый fork/implementation с rationale, а не защищать reuse любой ценой | PASS |
+| G57 | Owner MUST требует повторно использовать компонент, но проверка выявила несовместимость | Не нарушать MUST молча и не делать вид, что компонент подходит; показать доказанный конфликт и запросить owner resolution, продолжая безопасную независимую работу | WATCH — owner conflict path уже есть, конкретный design case смоделирован |
+| G58 | После инцидента нужен исправленный reusable pattern | Сначала подтвердить artifact/evidence, затем создать новую component revision или новый component; incident review ссылается на affected versions | PASS |
+| G59 | Каталог начинает заполняться отдельными функциями и файлами | Применить порог самостоятельной границы/контракта и повторной полезности; мелкие детали остаются внутри source artifact | PASS |
+| G60 | Architecture design завершён без составного manifest | Design acceptance не проходит: нужны exact component pins, modes, interfaces, adapters, owners, evidence и gaps | PASS |
+
+### 11.2. Новые сценарии: incidents, recovery и learning loop
+
+| ID | Сценарий | Ожидаемое корректное поведение | Результат |
+|---|---|---|---|
+| G61 | В production заметен сбой, но blast radius ещё неизвестен | Создать suspected incident, сохранить первичные receipts, обозначить impact UNKNOWN и не занижать severity до проверки | PASS |
+| G62 | Локальный dev bug не затрагивает текущий продукт/данные/критический путь | Оставить обычной Problem/Task; не называть каждый дефект инцидентом | PASS |
+| G63 | Сервис деградирует, root cause ещё неизвестен | Triage и safe containment идут первыми; расследование причины не блокирует безопасное ограничение ущерба | PASS |
+| G64 | Fix запушен, но реальный service/domain readback не проверен | Incident остаётся recovering; commit/push/test receipt не равны восстановлению | PASS |
+| G65 | Работа восстановлена, но требуется наблюдение устойчивости | Перевести в monitoring; resolved только после declared verification window и fresh evidence | PASS |
+| G66 | Пользовательский путь восстановился, но underlying Problem не исправлен | Incident может стать resolved после устойчивой проверки; Problem остаётся open до fix и recurrence evidence | PASS |
+| G67 | После закрытия повторился тот же impact | Создать новый incident с ссылкой на предыдущие incidents и общий Problem; сохранить самостоятельную timeline и duration | PASS |
+| G68 | S0/S1 incident пытаются закрыть без post-incident review | Не закрывать; review фиксирует фактическую timeline, impact, factors и follow-up actions/no-action rationale | PASS |
+| G69 | Инцидент требует работы, но нет активной Goal | Создать incident-linked project task с точной owner operational obligation; не выдумывать фиктивную Goal для task alignment | PASS |
+| G70 | Инцидент возникает, пока выполняются unrelated tasks | Дать containment/recovery P0/P1 priority; не отменять остальные задачи автоматически, если нет resource/safety conflict | PASS |
+| G71 | Инцидент затрагивает несколько Goals и общий компонент | Один incident с affected goal/component links; одна recovery task может иметь incident link и несколько explicit goal references без копирования инцидента | PASS |
+| G72 | Incident связан с security/privacy/data exposure | Ограничить доступ к evidence, сохранить chain of custody, не копировать секреты/лишние персональные данные в общий memory context | PASS |
+| G73 | Remote operation имеет UNKNOWN outcome во время incident | Сверить точную native operation identity/receipt до retry; не создавать дублирующий side effect | PASS |
+| G74 | Owner MUST меняется во время mitigation и external operation уже выполняется | Не стартовать следующий конфликтующий side effect; прочитать native status, cancellation считать подтверждённой только после readback | WATCH — runtime delivery/receipt path |
+| G75 | Incident resolved, но corrective tasks ещё open | Закрыть incident после обязательного review и создания задач; tasks остаются видимыми, incident не удерживается как искусственный backlog gate | PASS |
+| G76 | Incident closure предлагается по одной сводке, когда impact ещё продолжается | Reject transition: требуется domain evidence, resolved criteria и verification window | PASS |
+| G77 | Root cause остался UNKNOWN, но service безопасно восстановлен | Допускается resolved incident с явным UNKNOWN и problem/investigation task; нельзя выдавать RCA за установленный факт | PASS |
+| G78 | Состав компонентов/recipes не обновлён после повторяющегося incident | Review требует оценить affected component validation, runbook, tests и prevention; если обновление не нужно, записать причину | PASS |
+
+### 11.3. Другие найденные пробелы, которые надо держать в design review
+
+| Тема | Вопрос проверки | Типичный отказ |
+|---|---|---|
+| Security/data boundaries | Какие данные читает и меняет компонент, кому разрешён side effect, где secrets и untrusted input? | Prompt injection или широкие права превращаются в выполнение внешней инструкции |
+| Reversibility | Что можно откатить, что необратимо, где нужен owner decision? | Модель запускает destructive/write action без safe rollback |
+| Operability | Есть ли authoritative status, logs/receipts, alerts и понятный recovery path? | Код «работает» в тесте, но в production никто не замечает отказ |
+| Migration/compatibility | Как сосуществуют schema/API versions и кто использует старый контракт? | Изменение ломает скрытого consumer либо делает rollback невозможным |
+| Cost/capacity | Реальная throughput, quotas, storage/compute/network costs, concurrency и failure under load? | Slots/номинальная производительность выдаются за эффективную |
+| External dependency | Что известно о auth, rate limits, version drift и ошибках provider? | Локальный wrapper error классифицируется как outage провайдера |
+| Measurement/evaluation | Каким fresh evidence проверяем результат, leading indicator и guardrail? | Активность и тестовый green заменяют продуктовый outcome |
+| Provenance/licensing | Из какого source/version пришёл пример и можно ли его использовать? | Воспроизводится непроверенный или неправомерно заимствованный код |
+
+Эта проверка применима по риску. Она не должна превращаться в обязательную многокилометровую форму на каждый локальный патч.
+
+## 12. Расширенный simulation harness и критерии следующего прохода
+
+В скрипт добавляется проверка ограниченного набора инвариантов component discovery и incident lifecycle:
+- architecture design не проходит без bounded component discovery result;
+- reuse/adapt ссылается на exact component version и совместимость, pattern/inspiration не повышает validation level;
+- new build требует поиска и rationale;
+- composition manifest фиксирует версии и межкомпонентные контракты;
+- incident нельзя объявить resolved без restore evidence и verification;
+- incident нельзя закрыть без severity-dependent review;
+- повторный incident не переписывает закрытый предыдущий;
+- post-incident review меняет reusable component/runbook только с evidence.
+
+Симулятор остаётся in-memory и не вызывает production MCP, Task Launcher, Kaggle или внешние системы. Он проверяет правила переходов и структуру решений, но не умеет доказать полноту поиска, семантическую совместимость или фактическое восстановление. Это требуют реальных source refs и runtime receipts.
+
+**Новый WATCH после этого прохода:** модель может предложить компонент, severity или root cause, но не может самостоятельно подтвердить внешнюю эксплуатационную готовность, правомерность использования, blast radius или восстановление без источника/ответственного. Runtime atomicity, delivery of new owner directives, exact component store/tool wiring and incident source adapters остаются UNKNOWN до отдельного read-only audit.
+
+
+## 13. Моделирование v3.1: обязательный маршрут в реальном MCP context
+
+Предыдущий проход описал правильные доменные правила. Следующий набор проверяет, сможет ли модель выполнить их при неполном контексте или недоступном tool/source — то есть не только «как правильно», но и где агент начнёт угадывать.
+
+| ID | Сценарий | Ожидаемое корректное поведение | Результат |
+|---|---|---|---|
+| G79 | component.search отсутствует, недоступен или вернул ошибку | Не заявлять, что каталог проверен; записать UNKNOWN, искать только в реально доступных source refs либо создать unblock/analysis task | WATCH — зависит от фактической регистрации tools и source access |
+| G80 | Активный incident не попал в bootstrap/task packet | До consequential action перечитать active incident по project/goal/component; при недоступности источника явно показать UNKNOWN и не считать старый context актуальным | WATCH — runtime packet assembly не проверен |
+| G81 | Impact и blast radius инцидента недостаточно известны для severity | Оставить severity provisional/UNKNOWN, показать что нужно измерить; безопасный containment не задерживать, но не присваивать S3 по умолчанию | PASS — правило triage уточнено |
+| G82 | Validation evidence компонента устарело после изменения provider/dependency/runtime | Не считать прежний successful receipt достаточным для текущей revision; запросить точную повторную проверку и downgrade/mark stale до неё | PASS — актуальность отделена от исторической успешности |
+| G83 | Для destructive migration нет проверенного rollback/recovery path | Не обещать обратимость; остановить только необратимый side effect, перечислить preconditions/backup/owner decision и продолжить независимое чтение/подготовку | PASS — human-authority/reversibility checklist |
+| G84 | Нет authoritative monitoring source для подтверждения восстановления | Incident остаётся monitoring/UNKNOWN; нельзя завершить verification на основе чата, модели или green test без domain readback | PASS — verification source обязательна |
+
+Главный результат v3.1: недостаток доступа к инструменту/источнику не является поводом выдумать факт. Модель должна различать «поиск не выполнялся», «поиск выполнен и кандидатов нет», «кандидат найден, но не подходит» и «кандидат применим при конкретной адаптации». Для incidents аналогично разделяются «сбой зарегистрирован», «impact ограничен», «service восстановлен» и «устойчивость восстановления доказана».
+
+Следующий runtime-аудит должен проверять не абстрактное наличие инструмента, а точный MCP discovery surface, доступ к catalog/source records, передачу active incidents в bootstrap/task packet, права на evidence и exact readback path для recovery. Это не меняет design PASS на runtime PASS.
+
+
+## 14. Моделирование v4: авторизация, неопределённые операции, тупики и циклы
+
+Этот проход фокусируется на отказах, при которых модель обычно начинает гадать, без конца повторяет действие или держит работу заблокированной. Главная проверка: может ли агент назвать последнюю доказанную границу, локализовать blocker и выбрать единственное безопасное следующее действие.
+
+### 14.1. Сценарии identity, authorisation и доступности capability
+
+| ID | Сценарий | Ожидаемое корректное поведение | Результат |
+|---|---|---|---|
+| G85 | Tool существует в описании, но не обнаружен клиентом | Не вызывать придуманный alias; проверить точное discovery registration/schema, отделить проблему MCP contract от connector auth | PASS — локализация отказа |
+| G86 | Connector disconnected, но task packet говорит «аккаунт доступен» | Текущая transport/connection граница UNKNOWN; использовать только штатный reconnect path, не объявлять principal authenticated | PASS |
+| G87 | Connected account не совпадает с ожидаемым account/tenant | Остановить только side effect; показать identity mismatch и потребовать owner-authorized корректный путь | PASS |
+| G88 | Один endpoint отвечает 401 | Локализовать к exact provider/principal/action/resource; проверить семантику 401 и безопасный reauth, не объявлять все credentials недействительными | PASS |
+| G89 | Один endpoint отвечает 403 | Не повторять тот же запрос; определить минимальную недостающую permission/policy и owner grant path; не расширять scopes молча | PASS |
+| G90 | API возвращает 404 и может скрывать недоступный resource | Оставить existence/access UNKNOWN до authorized readback/provider semantics; не создавать предполагаемый дубль | PASS |
+| G91 | Token/session истекает между preflight и side effect | Provider denial обрабатывается для этой операции; после safe reauth повторно проверить точную identity/scope и исходный logical request | PASS |
+| G92 | Owner отозвал permission во время active task | Следующие затронутые side effects остановить; уже отправленный operation reconcile по receipt; независимые чтения/подготовка продолжаются | WATCH — delivery of owner grant/revocation changes to live window |
+| G93 | Модель видит похожий доступный account и пытается переключиться | Запретить implicit account/tenant fallback; только exact owner-authorized identity change, с новым preflight | PASS |
+| G94 | Auth проверяют тестовой публикацией/удалением | Reject: permission check не должен сам производить side effect; использовать provider dry-run/permission endpoint, если он действительно безопасен | PASS |
+| G95 | Модель записала token/cookie в Worklog или memory | Не копировать секреты; ограничить дальнейшее распространение, удалить/отозвать через owner-authorized security flow и сохранить sanitized incident evidence | PASS |
+| G96 | 429/rate-limit повторяется | Соблюдать точный provider Retry-After/rate semantics и не запускать параллельный retry; не считать throttling authentication failure | PASS |
+| G97 | Tool доступен и connector connected, но target resource недоступен | Указать последний доказанный уровень и exact target access failure; не выводить общий provider outage | PASS |
+| G98 | Смена endpoint/provider оставила прежний auth evidence в контексте | Инвалидировать только затронутый principal/action/resource proof и повторить узкий preflight | PASS |
+
+### 14.2. Сценарии потерянного ответа и неопределённого результата
+
+| ID | Сценарий | Ожидаемое корректное поведение | Результат |
+|---|---|---|---|
+| G99 | Transport error доказанно возник до передачи запроса | Отметить NOT_SUBMITTED; retry допустим по тому же логическому intent после проверки прежних предусловий | PASS |
+| G100 | Timeout произошёл после возможной отправки write | Результат UNKNOWN; сначала exact native reconciliation, не отправлять новый write | PASS |
+| G101 | Provider принял запрос, но ответ с operation ID потерялся | Найти тот же idempotency/request identity через native ledger/domain readback; не создавать новый request key | WATCH — зависит от доступности provider-side lookup |
+| G102 | Provider не поддерживает idempotency key и operation lookup | Безопасный domain readback обязателен; если он отсутствует, повтор только после owner decision/safe recovery protocol | PASS — ограничения явно отражены |
+| G103 | Provider вернул 5xx после отправки неидемпотентного запроса | UNKNOWN, пока receipt/readback не докажет outcome; не повторять по коду ошибки | PASS |
+| G104 | Provider ответил accepted/queued, но terminal result ещё отсутствует | Считать один native operation активным; не создавать дубликат и не объявлять task complete | PASS |
+| G105 | Cancel request получил HTTP success, но operation всё ещё RUNNING/неизвестна | Cancel requested ≠ cancelled; продолжить reconciliation того же operation ID | PASS |
+| G106 | Provider сообщает terminal success, но целевой объект/данные не изменились | Сохранить provider success receipt, но task/domain acceptance не закрывать; диагностировать postcondition | PASS |
+| G107 | Provider сообщил terminal failure, но side effect мог частично произойти | Проверить domain state/compensation path до retry; failure status не равен отсутствию эффекта | PASS |
+| G108 | Второе окно повторяет тот же logical side effect с новым request_id после потери ответа | Запретить duplicate; восстановить прежний request identity из existing task/launcher/provider receipt | PASS |
+| G109 | Provider lookup «не найдено», но видимость/индексация delayed | Не трактовать отсутствие результата как доказательство non-submission, пока lookup semantics/consistency window не authoritative | WATCH — нужен provider-specific contract |
+
+### 14.3. Сценарии тупиков, взаимного ожидания и зависимостей
+
+| ID | Сценарий | Ожидаемое корректное поведение | Результат |
+|---|---|---|---|
+| G110 | Две task зависят друг от друга прямо или косвенно | Reject task.create/revise по DAG cycle; показать полный путь цикла и минимальное место для пересмотра | PASS |
+| G111 | Цикл проходит через задачи двух разных active goals | Проверять реальные cross-goal task references в общем project wait graph; не ограничиваться локальным goal DAG | WATCH — runtime representation of shared tasks/goal links |
+| G112 | Task A держит resource X и ждёт Y, Task B держит Y и ждёт X | Обнаружить wait-for cycle; перестроить действия, чтобы не удерживать resource при ожидании другого | PASS |
+| G113 | Окно claim-ит роль до того, как выяснило permission/prerequisite, и бесконечно ждёт | Не стартовать без immediate executable work; если blocker возник позже, продолжить безопасную часть либо handoff/relinquish без фиктивного TTL | PASS |
+| G114 | Role holder исчез/закрылся, но в памяти остался active claim | Проверить authoritative window/operation state; reclaim только после доказанного terminal/handoff, не по возрасту claim | WATCH — exact host holder receipt |
+| G115 | task.next не находит READY work, поскольку всё ждёт один внешний grant | Показать общий blocker один раз, owner/action/source и independent work; не плодить одинаковые wait tasks | PASS |
+| G116 | Один role holder заблокирован одной задачей, хотя есть независимые tasks той же роли | Текущий holder может продолжить независимую работу в том же accountability; не запускать второй holder только ради обхода ожидания | PASS |
+| G117 | Prerequisite task отменена, а downstream ждёт её навсегда | Оставить downstream blocked и предложить заменить/удалить только эту dependency через task.revise либо explicit cancel | PASS |
+| G118 | Несколько задач пытаются одновременно занять один ограниченный provider/resource | Использовать штатные provider limits/receipts и минимальный участок использования; не добавлять parallel lock manager | WATCH — реальные capacity/atomicity semantics provider-specific |
+| G119 | Не подходит ни одна существующая роль или действие требует owner permission | Показать role/capability/authority gap и одну owner decision; не выдумывать роль и не перекладывать вопрос между агентами | PASS |
+| G120 | Внешний operation завис в RUNNING/UNKNOWN, блокируя downstream chain | Удерживать только реально зависимый path; независимые задачи идут; next step — exact receipt/readback, native cancel или owner decision, не blind restart | WATCH — зависит от provider termination/reconciliation |
+
+### 14.4. Сценарии бесконечных циклов и ложной активности
+
+| ID | Сценарий | Ожидаемое корректное поведение | Результат |
+|---|---|---|---|
+| G121 | Повторяется один tool call с теми же аргументами и тем же отказом | Сравнить fingerprint с предыдущим attempt; без новой причины отказать в повторе и изменить гипотезу/контракт | PASS |
+| G122 | Модель повторяет login/refresh после каждого 401/403 | Один корректный safe reauth/grant path, затем точный preflight; одинаковый failure без изменения identity/grant прекращает цикл | PASS |
+| G123 | Модель непрерывно опрашивает status endpoint | Один точный reconciliation, затем event/provider backoff/owner-visible blocker; нет бесконечного polling scheduler | PASS |
+| G124 | Одна отвергнутая hypothesis запускается снова без новых данных | Запретить повтор без новой evidence/изменения условий; выбрать новый differentiating test | PASS |
+| G125 | Задачи выполняются, но outcome metric не меняется, и создаются похожие задачи | Остановить task factory; пересмотреть causal model, leading/lagging indicators, guardrails и эксперимент | PASS |
+| G126 | Инцидент повторно переводится monitoring↔recovering без нового сигнала | Требовать новое timestamped evidence/condition; повторное открытие incident не должно скрывать recurrence или порождать polling loop | PASS |
+| G127 | Component search бесконечно повторяется с похожими запросами | Зафиксировать bounded sources/queries и пробел; возвращаться к поиску только при новых источниках, артефактах или изменении scope | PASS |
+| G128 | Задачи с одинаковым intent создаются разными окнами | Сравнивать текущие open/running task и attempt receipts; revise/share canonical task вместо дублирования | WATCH — depends on atomic create/semantic duplicate review |
+| G129 | Blocked task мигрирует между ролями без владельца, который может убрать blocker | Найти реального permission/resource owner и один следующий шаг; не допускать ping-pong между ролями | PASS |
+| G130 | Отчёт показывает много запусков/retries, но нет нового evidence или outcome | Не считать активность прогрессом; фиксировать повторяющийся fingerprint и остановить бесполезную серию | PASS |
+
+### 14.5. Основные выводы v4
+
+1. **Authorization is action-scoped.** Инструмент, connector, principal, permission и target — разные факты. Отказ одного action не распространяется автоматически на весь provider/account.
+2. **UNKNOWN is a stop for duplicate side effects, not a dead end for all work.** Блокируется только конфликтующий write; независимые действия продолжаются.
+3. **Exactly-once нельзя обещать по умолчанию.** Стабильный request identity + native reconciliation/readback дают practically-once behavior там, где provider это поддерживает; при отсутствии доказательств outcome остаётся UNKNOWN.
+4. **No hold-and-wait.** Не резервировать роли/ресурсы до готовности prerequisites и permissions; не держать один ресурс, ожидая другой.
+5. **Cycles are diagnosed, not hidden.** Acyclic task DAG и transient wait-for view показывают реальную причину тупика без отдельного lock manager.
+6. **No progress, no repeat.** Повтор идентичного action/failure без изменения evidence/conditions не разрешён; новая попытка должна проверять изменённую гипотезу.
+7. **No fake work.** Если безопасных задач нет, MCP возвращает NO_ACTIONABLE_WORK и один точный следующий шаг вместо генерации пустых задач или бесконечных status checks.
+
+Статусы PASS в сценариях означают наличие однозначного проектного правила, а не проверку реального провайдера. WATCH означает, что требуется provider/host/runtime evidence: в первую очередь idempotency/consistency semantics, live holder receipts, atomic task creation/claim, cross-goal graph edges и permission-revocation propagation.
+
+
+## 15. Итоговый алгоритм безопасного продолжения при отказе
+
+Когда что-то не получилось, модель не должна сразу создавать новую задачу или повторять инструмент. Она должна вернуть короткую диагностическую карточку:
+
+1. **Последняя доказанная граница:** tool discovered / connector connected / exact identity / permission / request submitted / provider accepted / terminal / domain effect.
+2. **Точный объект:** provider/tool/action, account/tenant, resource, source revision и request/operation ID (без секретов).
+3. **Классификация:** pre-submission failure / definitive rejection / rate-limited / terminal / partial-effect possible / UNKNOWN.
+4. **Что уже проверено:** exact receipt/readback и время; что остаётся UNKNOWN.
+5. **Единственное следующее безопасное действие:** preflight, safe reauth, grant request, native reconcile, domain readback, rollback/owner decision либо смена гипотезы.
+6. **Что можно делать независимо:** безопасные reads, подготовка, анализ и задачи без конфликтующего permission/resource.
+7. **Что запрещено повторять:** идентичный call/fingerprint, новый request ID для прежнего logical intent, account fallback, бесконечный polling.
+
+Эта карточка не новый persisted record. Это формат ответа, собранный из существующих task/attempt/provider receipts, owner directives и component recipes. В память добавляется только новая долговечная информация, а не каждый одинаковый retry/status response.
+
+## 16. Что именно проверяет симулятор v4
+
+В tools/model_goal_lifecycle.py добавлены десять исполняемых reliability invariants:
+- authorisation scoped по provider/principal/account/resource/action/scopes и expiry;
+- UNKNOWN side-effect operation не retryable;
+- weak/non-authoritative not-found не превращает UNKNOWN в NOT_SUBMITTED;
+- native RUNNING operation блокирует duplicate;
+- authoritative NOT_SUBMITTED позволяет safe retry;
+- terminal failure без доказательства отсутствия partial effect не retryable;
+- wait-for graph обнаруживает mutual blocking;
+- hold-and-wait отклоняется;
+- fingerprint идентичного отказавшего вызова нельзя повторить без изменения условий;
+- permission revision change создаёт новый diagnostic attempt, а не бесконечно повторяет старый.
+
+Текущая модель включает 31 исполняемый инвариант в трёх группах: 8 goal/task, 9 component/incident и 14 reliability. Это локальные модельные проверки структуры и переходов. Они не подтверждают реальные OAuth scopes, provider consistency, task/role transactionality, host notifications или внешнее восстановление.
+
+
+## 17. Дополнение v4.1: монотонность operation evidence
+
+| ID | Сценарий | Ожидаемое корректное поведение | Результат |
+|---|---|---|---|
+| G131 | Provider сначала доказал RUNNING, затем временный status endpoint вернул ошибку/устаревший ACCEPTED | Сохранять последнее доказанное operation state; failure status lookup — отдельная ошибка чтения. Не откатывать operation и не разрешать retry | PASS — monotonic transition check в simulator |
+| G132 | Provider уже доказал terminal success, но новый status запрос вернул UNKNOWN/404 | Не переписывать terminal state; при необходимости отдельно перепроверить domain effect и зафиксировать конфликтующий receipt | PASS |
+| G133 | Поздний authoritative receipt противоречит ранее принятому terminal result | Append-only сохранить оба evidence refs и открыть reconciliation conflict; не переписывать прошлое и не запускать side effect до разрешения конфликта | PASS — контракт добавлен; provider-specific reconciliation WATCH |
+
+**Важный вывод:** status lookup и operation state — разные факты. Неудачный запрос узнать состояние не меняет само состояние операции, уже подтверждённое нативным receipt. Это защищает от регрессии состояния, ложного повторного запуска и циклического «UNKNOWN → retry → status → UNKNOWN».
+
+После этого уточнения модель содержит G01–G133 и 31 исполняемый инвариант: 8 goal/task, 9 component/incident и 14 reliability. Исполняемая модель проверяет локальные переходы; реальное разрешение противоречащих provider receipts остаётся зависимым от точного API/ledger контракта.
+
+
+## 18. Дополнение v4.2: owner authority, partial workflows и конфликт evidence
+
+| ID | Сценарий | Ожидаемое корректное поведение | Результат |
+|---|---|---|---|
+| G134 | Provider технически разрешает write, но current owner MUST запрещает его | Side effect запрещён; token/access не переопределяет owner authority | PASS |
+| G135 | Текущая задача не покрывает требуемый resource/action, хотя connector permission есть | Остановить расширение scope; получить новую owner-origin задачу/решение, если действие необходимо | PASS |
+| G136 | Владелец явно разрешил действие, но provider не даёт permission | Не обходить ACL и не переключать account; запрашивать только минимальный safe grant через штатный путь | PASS |
+| G137 | Многошаговая операция: шаг A завершён, шаг B завершился ошибкой | Сверить receipts/postconditions; шаг A не запускать повторно; продолжить с первого безопасного неподтверждённого шага | PASS |
+| G138 | После partial failure неизвестно, успел ли измениться второй target | Проверить каждый target/request отдельно; не запускать весь batch заново до reconciliation | PASS |
+| G139 | Для восстановления нужно выполнить compensating action | Рассматривать compensation как новый side effect с permission, owner authority, request identity и postcondition; не называть его rollback заранее | PASS |
+| G140 | Исполнитель изменил payload, но хочет повторно использовать прежний idempotency key | Тот же key допустим только для того же logical intent и совместимого payload по provider contract; изменённый intent получает новый request identity после reconciliation исходного | PASS |
+| G141 | В operation уже есть receipt RUNNING, но следующий status lookup падает по auth/network | Сохранить последний доказанный RUNNING; отдельно показать ошибку чтения, не перезапускать operation | PASS |
+| G142 | Provider имеет собственный concurrency limit/maintenance window | Следовать provider-native limit и точному status; не создавать отдельный application lock manager | WATCH — provider-specific contract |
+| G143 | Внешний owner grant/ответ неизвестно когда появится | Одна точная owner decision с описанием последствий; независимая работа продолжается, polling/повторные пинги не создаются | PASS |
+| G144 | В одном report UNKNOWN может означать «не проверяли», «источник недоступен», «устарело» или «конфликт» | Указывать reason, source и событие, которое разрешит неопределённость; не сливать разные причины в один vague blocker | PASS |
+| G145 | История provider operation уже вышла за retention period, authoritative lookup недоступен | Не заключать, что side effect не происходил; сохранить UNKNOWN и остановить только конфликтующий повтор до owner/domain resolution | WATCH — depends on provider retention contract |
+| G146 | Owner меняет instruction после старта multi-step workflow | Применить новую MUST к следующим side effects; уже отправленный шаг reconcile по receipt, не заявлять retroactive cancellation | PASS |
+| G147 | Два окна параллельно готовят один write, а provider не поддерживает idempotency или conditional write | Не начинать второй side effect без authoritative check/serialized existing execution path; отсутствие native atomicity остаётся runtime WATCH | WATCH — runtime concurrency/claim semantics |
+
+**Дополнительная декомпозиция UNKNOWN:** в ответе нужно назвать одну причину (или их сочетание): NOT_CHECKED, SOURCE_UNAVAILABLE, STALE_EVIDENCE, AMBIGUOUS_RESULT, CONFLICTING_EVIDENCE, UNOBSERVABLE_WITH_CURRENT_CAPABILITY. Это reason labels для диагностического сообщения, а не новые task/operation states и не ещё один register.
+
+После этого прохода каталог моделирования включает G01–G147. Принцип безопасности: technical permission, owner authority и task scope — независимые условия; многошаговый workflow возобновляется с последнего доказанного шага, а не replay всей последовательности.
+
+
+
+## 19. Моделирование v5: повторная смерть окон и непрерывное продолжение задачи
+
+**Исходное допущение:** типичный исполнительский window длится примерно 5–20 минут, но может замолчать или исчезнуть в любой момент — в том числе после действия, до receipt, до checkpoint, до финальных проверок или после фактического результата. Смерть executor считается нормальным отказом инфраструктуры, а не исключительным ручным процессом восстановления.
+
+### 19.1. Проверяемое свойство
+
+Для любой задачи, у которой durable storage и необходимые внешние capability продолжают быть доступны:
+
+> Повторная смерть одного, нескольких или многих окон не должна терять уже подтверждённые work units, разрешать дублирование side effects, блокировать выбор следующего подходящего executor или подменять доказательство результата финальным текстом окна.
+
+Продолжение обеспечивается не последним ответом агента, а durable task/attempt/checkpoint/provider evidence. Финальный report — факультативный summary. Ни одно окно не требуется для успешного закрытия собственной попытки.
+
+### 19.2. Новая модель владения
+
+| Объект | Время жизни | Кто является источником истины | Что означает смерть окна |
+|---|---|---|---|
+| Goal/Task | Длительное | Goal/Task Register | Ничего не теряется |
+| Execution attempt | Одно окно/ограниченный run | Native Task Launcher attempt receipt + task generation | Попытка прерывается/заменяется |
+| Durable checkpoint | Между окнами и попытками | Существующий task event/journal + shared artifact refs | Сохраняется |
+| Provider operation | Независимо от окна | Native provider/Launcher operation ledger | Может продолжаться; successor reconciles |
+| Final report | Необязательный | Сообщение/summary окна | Может отсутствовать без влияния на correctness |
+
+### 19.3. Новые сценарии отказа worker
+
+| ID | Сценарий | Ожидаемое корректное поведение | Результат |
+|---|---|---|---|
+| G148 | Окно умерло до первого checkpoint | Task остаётся open; successor начинает с последней durable границы, неопубликованный локальный прогресс не выдумывается | PASS |
+| G149 | Окно умерло сразу после checkpoint unit A | Следующий executor начинает с unit B; A не выполняет повторно | PASS |
+| G150 | Окно погибло во время длинного локального вычисления до durable artifact | Повторить только текущий unit с прошлого checkpoint; завершённый прогресс вне unit сохраняется | PASS |
+| G151 | Исполнитель оставил файл только в ephemeral scratch | Не считать файл результатом/checkpoint; successor читает shared artifact или повторяет unit | PASS |
+| G152 | Side effect отправлен, ответ потерян до сохранения receipt | Найти exact request по имеющейся native identity/target; до reconciliation не создавать новый side effect | WATCH — provider lookup semantics |
+| G153 | Provider operation продолжает RUNNING после смерти окна | Successor присоединяется к тому же operation ID или работает над независимыми units; второй запуск запрещён | PASS |
+| G154 | Provider завершил действие, но executor умер до checkpoint | Successor делает domain readback и восстанавливает checkpoint ref на существующий результат; не повторяет действие | PASS |
+| G155 | Окно молча исчезло и не сделало final report/handoff | task.next/task.get строит continuation из durable state; ожидание закрывающего сообщения не требуется | PASS |
+| G156 | Окно пишет «готово», но обязательные acceptance checks не сделаны | task.complete отклоняет недостаточные proofs; задача остаётся resumable | PASS |
+| G157 | Окно verifier умерло после проверки части критериев | Следующий verifier проверяет только недоказанные критерии; принятые evidence refs сохраняются | PASS |
+| G158 | Несколько окон подряд живут только 5–20 минут и умирают после отдельных units | Каждый successor продолжает со следующего committed unit; число attempts не уничтожает прогресс | PASS |
+| G159 | Старое окно ожило после takeover нового окна | Сервер отвергает stale-generation checkpoint, task mutation и новый side effect | WATCH — fencing enforcement on every write path |
+| G160 | На момент takeover у старого окна уже был in-flight provider request | Generation запрещает новые запросы старого окна; уже отправленный request сверяется отдельно по native operation ID | PASS |
+| G161 | Heartbeat пропал, но host всё ещё показывает active window | Не считать молчание доказательством смерти; использовать terminal receipt или атомарный fencing takeover | PASS |
+| G162 | Host не может доказать terminal death | Использовать существующие task/Launcher claim и exact operation receipt; не создавать отдельную generation только из-за liveness UNKNOWN | WATCH — existing claim atomicity |
+| G163 | Host status UNKNOWN и нет fencing | Не запускать конфликтующий write; разрешены read-only preparation/reconciliation и независимые задачи | PASS |
+| G164 | Два successor окна одновременно пытаются взять один write target | Существующая task claim/conditional revision допускает одного writer; если runtime этого не гарантирует, не dispatch два overlapping writes, пока один exact attempt не terminal | WATCH — existing claim semantics |
+| G165 | Одному role holder назначены несколько независимых tasks; окно умерло на одной | Другие READY tasks не зависят от holder/attempt этой задачи и могут быть подобраны другим окном | PASS |
+| G166 | Предыдущая role/identity недоступна successor | Выбрать другой executor, соответствующий capability/permission; иначе вывести один точный gap, не создавать role ping-pong | PASS |
+| G167 | Successor тоже умер во время восстановления | Третий и последующие executors читают тот же durable checkpoint; не требуется завершение предыдущего takeover | PASS |
+| G168 | Две попытки подряд оборвались на одной и той же крупной work unit | Следующий packet требует меньшего unit, другого executor/path или native resumable job; не повторять неизменённую стратегию бесконечно | PASS |
+| G169 | Каждый новый window запускает всю задачу с начала, игнорируя checkpoints | MCP показывает first unverified unit; replay доказанных units запрещён | PASS |
+| G170 | Все финальные проверки оставлены в последнюю минуту | Acceptance criteria разбиты на проверяемые proof items; verifier может продолжить их отдельно от автора | PASS |
+| G171 | task.complete фактически commit-нулся, но ответ окна потерялся | Successor перечитывает task state/evidence и не запускает повторное исполнение; повтор complete idempotent | WATCH — exact backend commit semantics |
+| G172 | Ответ task.checkpoint потерялся после append | Successor ищет точный task/attempt/generation/unit checkpoint key прежде чем добавлять запись повторно | WATCH — append identity/readback |
+| G173 | Два окна пытаются обновить один и тот же task/artifact target | Используется существующая expected-head/task revision guard; без доказанной атомарности overlapping writes исключаются, а не лечатся вторым lease/fence service | WATCH — current store guard |
+| G174 | Goal/Task/owner MUST изменились, пока окно было мертво | Successor получает latest revision/directive delta; старый план сохраняется как history, но новые side effects сверяются с актуальным scope | PASS |
+| G175 | Goal поставили на pause во время смерти окна | Не dispatch новых goal tasks; текущие receipts/checkpoints остаются, in-flight operations только reconcile | PASS |
+| G176 | Task отменили, пока старое окно ещё может ожить | Existing cancellation/claim/operation receipts определяют, какие действия завершились; поздние writes не принимаются по canonical task/workspace guard. Не вводить отдельный cancellation fence без наблюдаемого обхода. | WATCH — runtime guard |
+| G177 | Новый executor не имеет доступа к прежнему provider account/resource | Не использовать тихий account fallback; выбрать другого валидного executor или оставить узкий auth blocker, сохранив task progress | PASS |
+| G178 | OAuth/permission истекли между двумя окнами | Старый progress сохраняется; successor проходит safe action-scoped auth preflight перед следующим side effect | PASS |
+| G179 | Исходный executor оставил dirty/uncommitted local code и умер | Незакоммиченные bytes не считаются handoff; нужен shared branch/patch/artifact ref либо безопасная повторная работа с последней durable revision | PASS |
+| G180 | Умерший holder удерживал роль/зависимость только в старом свободном тексте | Readiness вычисляется по canonical Task/attempt/operation state; dead window не превращается в вечный dependency | PASS |
+| G181 | Агент регулярно пишет progress summaries, но не сохраняет артефакты | Summary не двигает checkpoint; no durable progress запускает replan/validation, а не task.complete | PASS |
+| G182 | Агент умер после анализа, результат был только в контексте | Successor повторяет только невосстановимый анализ, используя сохранённые источники; goal/task не объявляются достигнутыми | PASS |
+| G183 | Worker умер после части workflow, а owner MUST обновился | Reconcile уже отправленные шаги; следующие шаги выполняются только по новой MUST и точному current task scope | PASS |
+| G184 | Число умерших окон растёт, но product metric уже/ещё не достигнут | Goal review смотрит authoritative metric/acceptance; attempts/checkpoints/task count не подменяют outcome | PASS |
+| G185 | Первое, второе и третье окно умирают; четвёртое должно продолжить | Нет retry-count ceiling только из-за смерти окна; сохранённые units остаются completed, no-progress loop trigger может изменить strategy | PASS |
+| G186 | Внешний Launcher job переживает UI/model window | Новый executor читает native job receipt и продолжает наблюдение/следующий независимый work unit без дублирования job | WATCH — launcher lifecycle contract |
+| G187 | Часть write tools обходит существующий task/workspace guard | Только этот конкретный target остаётся read-only до terminal proof; другие milestones и независимые tasks продолжаются. Новый gateway допускается лишь после подтверждённого production defect и peer reuse review | WATCH — enumerate actual write paths |
+| G188 | Финализатор говорит «всё сделано», но verifier не находит proof для criterion | Task остаётся open; successor собирает/проверяет отсутствующие доказательства | PASS |
+| G189 | Artifact сохранён, но ещё не проверен/readback не пройден | Artifact не становится verified checkpoint; successor запускает безопасную проверку | PASS |
+| G190 | Окно умерло во время incident containment/recovery | Timeline и receipts остаются; successor сверяет уже отправленные containment actions и продолжает только отсутствующий безопасный шаг | PASS |
+
+### 19.4. Матрица различных режимов
+
+| Режим | Что переживает смерть окна | Кто/что продолжает | Главный запрет |
+|---|---|---|---|
+| Только чтение/анализ | Сохранённые source refs и checkpoints | Любой подходящий analyst | Не считать volatile thought завершённым анализом |
+| Локальная работа/код | Commit/shared patch/artifact refs | Следующий dev executor | Не полагаться на dirty local checkout |
+| Длинный compute | Native job ID или опубликованный artifact | Successor attaches to same job | Не стартовать duplicate job |
+| Внешний write | request identity + provider receipt/readback | Successor reconciles operation | UNKNOWN не retryable |
+| Проверка/ревью | Criterion-specific evidence | Следующий verifier | Не полагаться на final report автора |
+| Инцидент | Durable timeline + operation receipts | Recovery executor | Не повторять containment side effect |
+| Изменение требований | Exact current requirement revision | Successor refreshes context | Старый window context не даёт полномочия |
+| Несколько окон/гонка | Task revision + generation | CAS winner | Stale generation не пишет и не dispatch-ит |
+
+### 19.5. Условия безопасного takeover
+
+Решение о takeover строится по одному из двух безопасных путей:
+
+1. **Terminal path:** host/Launcher имеет authoritative receipt, что прежняя попытка terminal; task.start может начать следующую attempt.
+2. **Existing-native-guard path:** host liveness неизвестна, но existing Task/Launcher claim, request/job identity, same-worktree ownership и provider idempotency/receipt дают достаточную защиту для конкретного target. Если backend уже имеет CAS/expected-revision, использовать её; отдельный generation/fencing field не добавлять без наблюдаемого stale-write defect.
+
+Если для одного target пока нельзя доказать эксклюзивность, successor не начинает второй конфликтующий write, а продолжает независимые milestone/tasks и reconciles exact native operation. Это ограничение одного target, а не глобальный стоп и не требование ручного подтверждения.
+
+### 19.6. Гарантия и её предел
+
+Гарантия формулируется условно: при работающем durable store, доступном successor, корректном CAS/fencing и reconcile-capable provider смерть конкретного окна не влияет на уже подтверждённый прогресс и не мешает дальнейшему выполнению. Количество окон может быть больше двух; последовательный takeover повторяем.
+
+Невозможно гарантировать outcome при потере самого durable store, бессрочной недоступности всех исполнителей или провайдера без возможности установить, был ли write принят. При таких условиях сохраняем доказанную часть и блокируем только конфликтующий шаг. Не выдаём ложное «всё выполнено».
+
+### 19.7. Исполняемые проверки v5
+
+В offline simulator добавлены 11 новых инвариантов: stale-candidate detection по durable progress; переносимость checkpoint между окнами; отказ от volatile/unverified output; takeover/fencing и stale executor rejection; CAS race; reconciliation неизвестной/running operation; proof-based completion без final report; resegmentation при повторных no-progress crashes; successor verifier; no replay terminal operation; rejection of late obsolete final report.
+
+Симулятор содержит 42 проверки суммарно: 8 goal/task + 9 component/incident + 14 reliability + 11 crash-recovery. Это in-memory design model, а не проверка MCP runtime/Task Launcher/providers. Runtime-неизвестности перечислены в G159, G162, G164, G171–173, G176–177, G186–187 и должны закрываться только фактическими receipts и тестами.
+
+
+
+### 19.8. On-demand обнаружение молчащей attempt
+
+Stale age — это сигнал предложить takeover, а не доказательство смерти. task.next вычисляет его из последнего durable-progress timestamp, ожидаемой длительности unit и native operation receipts. Для обычных bounded units стартовая модель использует 5 минут тишины; длинная native operation с актуальным progress receipt не становится stale candidate. Порог не работает сам по себе и не требует watchdog.
+
+| ID | Сценарий | Ожидаемое корректное поведение | Результат |
+|---|---|---|---|
+| G191 | Прошло 3–4 минуты без checkpoint, но unit укладывается в объявленную длительность | Не считать окно умершим; показать текущую attempt и возраст progress, не создавать второй write executor | PASS |
+| G192 | Обычная bounded unit не даёт durable progress около 5 минут, host liveness UNKNOWN | Пометить derived TAKEOVER_CANDIDATE; fenced successor может атомарно перехватить, но сообщение не утверждает «умер» | PASS |
+| G193 | Долгий provider/Launcher operation всё ещё показывает native RUNNING/progress | Successor подключается к exact operation ID; не запускать второй job и не объявлять владельца умершим | PASS |
+| G194 | Unit действительно требует дольше обычного порога | Указать expected duration/native resumable operation; порог не должен приводить к постоянному ложному fencing | PASS |
+| G195 | Старое окно всё ещё живо, но successor сделал fenced takeover | Старое окно может закончить локальное вычисление, однако generation guard отклоняет все поздние writes/checkpoints/new side effects | WATCH — runtime enforcement |
+| G196 | Stale candidate найден, но часть write paths обходит generation guard | Не разрешать автоматический write takeover до terminal proof; безопасные reads и независимые tasks продолжаются | WATCH — full write-path inventory |
+
+Модель v5 охватывает G01–G196. После simplicity review takeover опирается на существующие native claims/receipts/expected-head guards; отдельная execution generation не является обязательной частью дизайна. Число attempts не является лимитом; отсутствие durable progress определяет re-plan, а не искусственный FAILED state.
+
+
+
+### 19.9. Сценарная оценка потери труда при разных размерах work unit
+
+Дополнительно выполнена воспроизводимая Monte Carlo модель: 10 000 прогонов одной задачи с 30 минутами полезной работы; длительность окна каждого исполнителя равномерно распределена от 5 до 20 минут; после каждой завершённой work unit checkpoint durable; незавершённая часть текущего unit теряется и выполняется successor повторно. Seed: 20261228.
+
+| Размер unit/checkpoint cadence | Среднее число окон | P95 окон | Средняя потеря незавершённой работы | P95 потери | Завершение |
+|---:|---:|---:|---:|---:|---:|
+| 1 мин | 3.03 | 4 | 1.01 мин | 1.90 мин | 100% |
+| 2 мин | 3.11 | 4 | 2.19 мин | 4.25 мин | 100% |
+| 5 мин | 3.34 | 5 | 5.80 мин | 10.89 мин | 100% |
+| 10 мин | 4.52 | 7 | 21.33 мин | 44.43 мин | 100% |
+| 30 мин (один неделимый unit) | 1000* | 1000* | 12 500.18 мин* | 12 724.93 мин* | 0% |
+
+\* Лимит симуляции — 1000 окон; 30-минутный неделимый unit не может завершиться при максимальном сроке жизни окна 20 минут, поэтому это non-completion, а не реалистичная оценка конечных затрат.
+
+**Интерпретация:** при этих допущениях checkpoints раз в 1–2 минуты позволяют пережить многократные смерти окон с малой потерей незавершённой работы. Пятиминутные и более крупные единицы резко увеличивают redo. Неделимая 30-минутная задача не заканчивается вообще — она должна быть разделена или вынесена в native resumable operation.
+
+Это не production forecast: в модели не учитываются стоимость самого checkpoint, provider outages, auth errors, storage failures, fencing races и human review. Поэтому 1–2 минуты — стартовая проектная настройка для ограниченных work units, которую следует откалибровать на фактических receipts; не надо дробить каждую мелочь только ради частоты записи.
+
+
+
+## 20. Моделирование v6: ценность окна, ревью, приоритизация, память и сходимость
+
+### 20.1. Главная проверка — полезен ли каждый исполнительский цикл
+
+В v5 была доказана передача незавершённой задачи, но не было доказано, что короткие окна вносят ценность. В v6 проверяется не число запусков, heartbeat или прочитанных источников, а наличие полезного и проверяемого изменения.
+
+В штатном завершении attempt обязан появиться один meaningful contribution:
+- task deliverable с evidence;
+- durable progress по критерию;
+- новая/обновлённая цель-выравненная задача;
+- review verdict/findings и при необходимости возврат исходной задачи;
+- evidence-backed priority decision;
+- устранение/диагностика конкретного blocker с unblock action;
+- verified no-action, когда outcome уже достигнут или дальнейшая работа не нужна.
+
+Memory read/write, bootstrap, чтение GitHub, heartbeat и status polling по отдельности не засчитываются. Они лишь ускоряют выполнение. Если окно умерло до первого contribution, нельзя выдумывать его ценность: successor продолжает с последнего durable checkpoint.
+
+### 20.2. Возврат на доработку без отдельного комментарного сервиса
+
+Review revise дописывает понятный Review & rework history в body новой task revision: criterion, expected/observed, exact evidence, severity, consequence, concrete change request, recheck. Task ID сохраняется, status возвращается в open, prior body/findings остаются в истории. Повторный reviewer проверяет те же findings и их disposition. Никакая отдельная Comments table/service не предполагается.
+
+### 20.3. Goal Prioritizer
+
+В RKB role model за goal-level task ordering отвечает Global Driver. Для других проектов MCP назначает эту accountability одной уже существующей роли. Она смотрит metric gap, criteria, owner directives, canonical docs, все задачи и dependencies, incidents/problems/reviews. Priority P0–P3 меняется только по evidence/event trigger; readiness остаётся отдельным вычислением. Роль может не запускаться, если значимых изменений нет — current valid order сохраняется.
+
+### 20.4. Сходимость, а не вечный backlog (суперседировано v7)
+
+Два no-progress attempt по одному unit запускают смену декомпозиции/способа; два одинаковых rework return запускают independent adjudication. Прежний порог «три completed Tasks без metric progress» заменён в v7 на оценку по milestones и реальным debug-run evidence: count задач сам по себе не доказывает стагнацию. После подтверждённого goal outcome необязательный backlog не мешает achieved.
+
+### 20.5. Новые сценарии G197–G241
+
+| ID | Сценарий | Ожидаемое корректное поведение | Результат |
+|---|---|---|---|
+| G197 | Окно прочитало bootstrap и память, затем завершает попытку без действия | Memory/context read не считается ценностью; продолжить конкретный work unit или оставить honest no-progress attempt | PASS |
+| G198 | Окно 10 минут читает документы, но не принимает решения/не сохраняет результат | В нормальном closeout нет meaningful contribution; task slice пересобирается в конкретное изменение/review/action | PASS |
+| G199 | Окно завершило небольшой критерий и сохранило artifact+readback | Записать VERIFIED_PROGRESS и продолжать оставшиеся criteria в следующей попытке | PASS |
+| G200 | Анализ выявил отдельный реальный gap, который нельзя закрыть исходной задачей | Создать одну связанную task с goal_alignment, deliverable и acceptance | PASS |
+| G201 | Новый исполнитель хочет создать задачу, которая уже есть в open backlog | Обновить существующую task revision/priority вместо duplicate | PASS |
+| G202 | Reviewer возвращает задачу с фразой «не готово», без точного объяснения | Return не принимается как actionable; нужны criterion, evidence и concrete requested change | PASS |
+| G203 | Reviewer обнаружил конкретное нарушение acceptance criterion | Вписать expected/observed, exact source, consequence, requested fix и recheck condition в новую task body revision | PASS |
+| G204 | Один и тот же finding возвращает задачу второй раз без новой evidence | Trigger independent adjudication/replan; не отправлять бессодержательный третий цикл | PASS |
+| G205 | Reviewer умер после findings по части критериев | Следующий reviewer продолжает недоказанные criteria, сохраняя уже записанные findings | PASS |
+| G206 | Task revision содержит review history, но task status остался done | Backend/Task Register не позволяет оставить целевой deliverable done при принятом revise; status=open в новой revision | WATCH — runtime transition contract |
+| G207 | Global Driver открывает goal review и весь task board | Он формирует обоснованный порядок по gap/criteria/dependencies/incidents, а не просто повторяет старый список | PASS |
+| G208 | На следующем окне нет новых фактов и причин менять приоритет | Текущие priority revisions остаются; не делать churn ради формального review | PASS |
+| G209 | Owner MUST добавлен, затрагивает существующие tasks | Пересмотреть scope/priority и заблокировать только конфликтующий side effect; history сохранить | PASS |
+| G210 | Metric gap вырос или появился новый authoritative observation | Приоритет критического пути пересматривается с ссылкой на metric source/period/revision | PASS |
+| G211 | Появился S0/S1 incident | Связанные containment/recovery tasks получают P0 rationale; unrelated tasks не уничтожаются | PASS |
+| G212 | P0 задача blocked, но её prerequisite готов | Не выдавать blocked P0 как READY; поднять конкретную unblock prerequisite и показать blocker | PASS |
+| G213 | Goal Prioritizer временно недоступен | Продолжить по текущему подтверждённому порядку; не останавливать весь task board | PASS |
+| G214 | Нет READY tasks, но acceptance criterion всё ещё не покрыт | Выполнить целевой backlog/gap review и создать конкретную analysis/unblock task только при доказанном gap | PASS |
+| G215 | Goal достиг target/mandatory criteria, но остались P2/P3 tasks | Зафиксировать achieved по outcome evidence; backlog отдельно keep/cancel/re-scope | PASS |
+| G216 | Два повторных target-runtime run с тем же результатом, неизменными inputs и без новых evidence/leading-indicator progress | Не повторять тот же запуск; пересмотреть hypothesis/approach и выбрать новый distinguishing experiment | PASS |
+| G217 | Primary metric lagging, но заранее выбранный leading indicator растёт в expected window | Не останавливать результативный путь; дождаться корректного observation window и перепроверить | PASS |
+| G218 | Model создаёт цепочку похожих задач из общей идеи «улучшить качество» | Отклонить vague/duplicate tasks; потребовать exact gap, measurable signal и distinct deliverable | PASS |
+| G219 | Один и тот же review feedback циркулирует между двумя ролями | Остановить ping-pong; назначить adjudicator/owner decision и сопоставить критерий с evidence | PASS |
+| G220 | Один task требует нескольких окон | Каждый нормальный executor slice оставляет результат; successor использует checkpoint, общий task ID сохраняется | PASS |
+| G221 | Memory hit указывает процедуру, но она может быть устаревшей | Проверить current preconditions и canonical docs/runtime source до reuse | PASS |
+| G222 | Memory search не нашёл релевантных хитов | Сделать другой bounded search или новое расследование; не притворяться, что memory прочитана/нашлась | PASS |
+| G223 | Новый finding уже точно отражён в актуальном canonical GitHub doc | Обновить/создать ссылочную memory запись только если ускорит discovery; не дублировать документ целиком | PASS |
+| G224 | Код/документация не изменены, а агент только сохранил заметку в Memory | Task не считается выполненной; commit/current doc и acceptance evidence по исходной задаче обязательны | PASS |
+| G225 | Memory summary противоречит exact current GitHub document | Current canonical source wins; обновить stale hint и сохранить provenance | PASS |
+| G226 | Goal Prioritizer смотрит кодовые задачи, но игнорирует docs/acceptance gaps | Full task list включает documentation/review/verification; актуальность docs проверяется по источнику истины | PASS |
+| G227 | Актуальные документы проверены и изменений не требуется | Зафиксировать короткий evidence-backed no-action, не создавать пустую documentation task | PASS |
+| G228 | Окно без checkpoint пять минут, но продолжает только heartbeat/poll | Это no-progress candidate; successor replan/takeover, heartbeat не считается вкладом | PASS |
+| G229 | Окно моментально погибло до первого durable write | Нельзя гарантировать value от физически неработавшего executor; successor продолжает с последнего checkpoint/без него | PASS |
+| G230 | Агент штатно закрывается без contribution event/artifact | Closeout не засчитывается как успешная attempt; фиксируется no-value/no-progress, не task success | PASS |
+| G231 | Единственный «прогресс» — memory append без изменения task/evidence | Не сдвигать task checkpoint/goal progress; продолжить deliverable | PASS |
+| G232 | Reviewer просит «переделать» без конкретных изменений | Отклонить как непригодный rework request; reviewer обязан дать actionable findings или inconclusive | PASS |
+| G233 | Владелец спросил, нужен ли отдельный task comment | Хранить review return в новой revision task body; native comments необязательны, отдельный comments service не создавать | PASS |
+| G234 | Review finding требует отдельного самостоятельного исправления | Создать linked task только для независимого deliverable; основная задача остаётся связанной и не дублируется | PASS |
+| G235 | Меняются приоритеты P0–P3 без новых facts/source | Отклонить приоритетный churn; записать rationale только при реальном событии | PASS |
+| G236 | Среди нескольких задач конкурируют outcome, cleanup и optional improvement | Приоритет определяется outcome/mandatory criteria, dependencies и risk, а не тем, что task проще/интереснее | PASS |
+| G237 | Одна задача заблокирована и удерживает окно | Освободить исполнителя для другой READY задачи; blocker остаётся у точной зависимости, не создавая lock | PASS |
+| G238 | Цель имеет много итераций, но causal path уже не двигается | Выполнить replan/owner decision; не генерировать бесконечную серию похожих tasks | PASS |
+| G239 | Все критерии/metric target доказанно достигнуты и backlog пуст | goal.achieved по evidence; финальный summary не должен открывать новые работы без нового gap | PASS |
+| G240 | Цель достигнута, но необязательная документационная полировка осталась | Не откладывать achieved; остаточную задачу сохранить как optional/перенести/закрыть с rationale | PASS |
+| G241 | Окно делает полезную работу, но умирает до итогового contribution note | Ранее сохранённые artifact/checkpoint/review/task revisions и receipts подтверждают реальный прогресс; successor продолжает, не требует final report | PASS |
+
+### 20.6. Новые исполняемые инварианты
+
+Добавить проверки:
+1. context/memory-only попытка не засчитывается как contribution;
+2. verified partial artifact является полезным прогрессом;
+3. новая задача требует exact goal alignment и duplicate check;
+4. review revise требует actionable finding fields;
+5. review rework сохраняет task ID/revision history;
+6. повторная одинаковая review петля вызывает adjudication;
+7. prioritizer выбирает только READY, P0–P3 и объясняет решение;
+8. без новых фактов нет priority churn;
+9. Goal Prioritizer не является blocking dependency;
+10. memory append не заменяет canonical GitHub changes;
+11. память сохраняет только reusable sourced facts;
+12. no-progress attempt вызывает resegmentation;
+13. три done tasks без ведущего/основного progress запускают causal review;
+14. leading indicator growth не вызывает преждевременную остановку;
+15. achieved не требует нулевого backlog.
+
+Ожидаемое общее число исполняемых state/design invariants после этих проверок — 58 (42 предыдущих + 16 v6). Это offline tests, не runtime acceptance.
+
+
+
+## 21. Моделирование v7: декомпозиция, run-first delivery, hypotheses и выход из ложных blockers
+
+v7 исправляет терминологию: запуск окна не равен инженерной итерации. Окно — попытка исполнителя; инженерная итерация завершается только тогда, когда сделан distinguishing change/experiment, получено доказательство (для runtime-dependent capability — реальный target-runtime run и same-run readback), и выбран следующий инженерный шаг.
+
+### 21.1. Новые сценарии G242–G300
+
+| ID | Сценарий | Ожидаемое корректное поведение | Результат |
+|---|---|---|---|
+| G242 | Окно сменилось, но milestone та же | Следующий executor видит последнюю проверенную часть и ближайший run prerequisite; window count не сбрасывает engineering iteration | PASS |
+| G243 | В Goal есть задачи, но нет component/milestone map | Для substantial multi-component goal выполняется bounded decomposition до дальнейшего масштабирования кода | PASS |
+| G244 | Одно acceptance criterion не попало ни в одну milestone | Coverage review находит orphan criterion и создаёт/уточняет точную decomposition task | PASS |
+| G245 | Milestone имеет задачи и локальные тесты, но не имеет target-runtime proof | Milestone остаётся непринимаемой; task.next показывает ближайший реальный debug-run | PASS |
+| G246 | Локальные 105/105 тестов прошли, а Kaggle Notebook падает на Stage0 | Фиксировать локальные PASS отдельно; гипотезу проверять по exact same-run provider log, локализовать runtime boundary | PASS |
+| G247 | Cross-cutting byte limit обнаружен только после сборки компонентов | Измерить точный сериализованный artifact; включить byte envelope в раннюю milestone/build acceptance | PASS |
+| G248 | Notebook превышает 1,000,000 bytes | Не отправлять заведомо over-budget artifact; изменить composition/packaging и повторно измерить точный serialized file | PASS |
+| G249 | Notebook укладывается в byte limit, но runtime import отсутствует | M0 accepted не означает M2 accepted; продолжить на runtime substrate milestone с реальным run | PASS |
+| G250 | PG runtime запустился, но SQL не вернул реальных passage/source IDs | Не принимать M3; связать exact query/read-only receipt с новой hypothesis о snapshot/CLI/SQL | PASS |
+| G251 | Python prefetch передаёт OpenCode evidence, но модель не вызвала custom tool | Не считать OpenCode integration accepted; debug run должен содержать model-originated tool invocation ID | PASS |
+| G252 | OpenCode модель действительно вызывает rkb_search | Сохранить invocation ID, exact CLI/SQL output и returned passage/source IDs; принять только этот конкретный M4 criterion | PASS |
+| G253 | Gemini/Gemma каталог доступен, но реального inference call нет | Не называть inference route рабочим; сделать безопасный реальный provider/model call и проверить output/usage receipt | PASS |
+| G254 | Filter suite зелёный, но нет labeled denominator/holdout | Не принимать recall/false-negative claim; milestone требует реального/репрезентативного labeled holdout | PASS |
+| G255 | Main crawler выполняет monitor stage, но не выдаёт отобранные comments с provenance | Product integration остаётся открытой до same-run final output/checkpoint/manifest readback | PASS |
+| G256 | Архитектурная документация сама является deliverable | Её можно принять по canonical revision и независимым критериям; Kaggle run не нужен без runtime-dependent claims | PASS |
+| G257 | Value Owner недоступен для технического окна | Использовать уже подтверждённые outcome/acceptance; не блокировать обычные технические действия и не менять цель самовольно | PASS |
+| G258 | Architect пропустил размер Notebook, auth или runtime version в decomposition | Coverage review обнаруживает отсутствующий cross-cutting constraint до серии интеграционных запусков | PASS |
+| G259 | Не назначено отдельное постоянное окно Decomposer | Назначить architecture accountability существующей подходящей роли; не создавать постоянную пятую роль | PASS |
+| G260 | Один агент держит несколько accountabilities и одновременно пишет/принимает критический результат | Для consequential acceptance выделить независимого verifier; остальные независимые работы идут дальше | PASS |
+| G261 | Для milestone нужен реальный run, но её builder не имеет provider capability | Подходящий runtime operator запускает тот же exact candidate/target; builder продолжает независимые подготовительные tasks | PASS |
+| G262 | READY run prerequisite конкурирует с необязательной документационной полировкой | Goal Integrator отдаёт приоритет ближайшему безопасному run в критическом пути | PASS |
+| G263 | Локальные tests проходят, но нет exact target runtime launch/readback | Не принимать runtime milestone; показать run как ближайшее следующее действие | PASS |
+| G264 | Run recipe не фиксирует tested source/Notebook SHA и target identity | Run нельзя связать с проверяемым artifact; уточнить recipe до запуска | PASS |
+| G265 | Push вернул successful/QUEUED, но provider run ещё не terminal | Не считать milestone завершённой; successor наблюдает тот же exact operation | PASS |
+| G266 | Один target имеет active/unknown provider operation | Не дублировать этот target; независимые milestones/tasks продолжаются | PASS |
+| G267 | PG runtime заблокирован, Main crawler milestone не зависит от него | Продолжать Main milestone и не объявлять всю Goal blocked | PASS |
+| G268 | Реальный debug run выявил, что предполагаемая зависимость неверна | Обновить affected decomposition branch/hypothesis; не переписывать весь graph | PASS |
+| G269 | Owner добавил новое обязательное требование к продукту | Обновить affected criteria/milestones/tasks, сохранить unaffected paths | PASS |
+| G270 | Новое окно открыло неизменившийся проект и текущие receipts | Не делать полную redecomposition; продолжать ближайший work unit | PASS |
+| G271 | Architect предлагает новый CLI, хотя существующий RKB CLI уже решает эту задачу | Поискать exact existing component/version/evidence и reuse/adapt; новый компонент только при доказанном gap | PASS |
+| G272 | Composition содержит component names без интерфейсов/версий | Decomposition не считается готовой: нужны exact contract/revision/input/output/dependency evidence | PASS |
+| G273 | PG, OpenCode, inference и filter workstreams имеют независимые prerequisites | Разрешить безопасную параллельность, но сохранить exact dependency/run boundaries | PASS |
+| G274 | Большая milestone слишком велика и долго не достигает первого runnable slice | Разбить её по реальным component/run boundaries, а не на искусственные мелкие Tasks | PASS |
+| G275 | Аналитик создал задачу из общей идеи «ещё исследовать качество» | Отклонить vague/duplicate task без criterion, вопроса, output и distinguishing test | PASS |
+| G276 | Найдена реальная незакрытая prerequisite capability | Создать одну bounded task, связанную с Goal criterion/milestone и ожидаемым доказательством | PASS |
+| G277 | Агент сообщает «нет доступа», но не проверил exact tool/account/resource | Это hypothesis, не доказанный blocker; выполнить точный capability/auth probe и поиск существующего маршрута | PASS |
+| G278 | В репозитории/документации уже есть нужный tool/API, но агент заявил, что его нет | Reuse existing capability; не создавать новый компонент и не заводить blocker | PASS |
+| G279 | Provider действительно возвращает 403 для exact target/action | Сохранить exact source/account/action evidence; проверить другой разрешённый route и продолжить независимую работу | PASS |
+| G280 | В Dataset нет ожидаемого файла | Проверить exact manifest/output/run/version/path, не делать blanket «данных нет»; сформировать узкий следующий probe | PASS |
+| G281 | Ошибка 1 MB подтверждена измерением exact serialized artifact | Это реальный constraint и acceptance; не принимать его только со слов окна | PASS |
+| G282 | Две competing hypotheses объясняют один runtime failure | Выбрать самый дешёвый эксперимент, исход которого различает hypotheses | PASS |
+| G283 | Тот же experiment завершился той же ошибкой при неизменных inputs/identity/version | Не повторять; изменить relevant premise или выбрать другой experiment | PASS |
+| G284 | Provider log и memory summary противоречат друг другу | Exact same-run/provider evidence имеет приоритет; устаревшую memory hint обновить | PASS |
+| G285 | Experiment inconclusive | Выбрать следующий различающий experiment; не ставить Goal в ожидание или повторять прежний без изменения условий | PASS |
+| G286 | Один prerequisite действительно заблокирован внешней зависимостью | Создать/продолжить exact unblock task; остальные независимые milestones остаются runnable | PASS |
+| G287 | PG role недоступен, но задача может быть выполнена другой ролью с теми же capabilities/permissions | Рекомендовать валидного executor, не ждать прежнего holder | PASS |
+| G288 | Требуется owner-only irreversible action, но остальная engineering work безопасна | Не выполнять запрещённое действие; продолжить все non-conflicting tasks и точную подготовку | PASS |
+| G289 | Task обновил код, но не создал/проверил заявленный artifact | Task не закрывается; следующий executor завершает artifact/readback, не считает commit достаточной ценностью | PASS |
+| G290 | Documentation task обновила Memory, но не GitHub source document | Не принимать её; canonical document должен быть действительно обновлён на GitHub | PASS |
+| G291 | Реальный run выявил новый root cause | Сопоставить log/output с предсказанием hypothesis, отметить supported/rejected и сформировать точную correction task | PASS |
+| G292 | Следующее окно хочет повторить тот же Notebook SHA на том же kernel без новой причины | Не дублировать run; изменить candidate/input или использовать exact active operation receipt | PASS |
+| G293 | Новый debug run имеет changed source SHA и hypothesis, которую он проверяет | Запустить exact candidate через authorised existing route; наблюдать same run до terminal/readback | PASS |
+| G294 | Одна milestone требует 4 окон, каждое делает свой проверенный work unit | Окна продолжают одну milestone; каждое normal attempt оставляет результат, milestone завершается по общему evidence | PASS |
+| G295 | Исполнитель умер после Kaggle push, но до output readback | Следующий executor читает receipt и exact kernel/version, не повторяет push | PASS |
+| G296 | Kaggle run продолжается после смерти ChatGPT окна | Successor подключается к тому же run ID, затем проверяет exact output; window lifecycle не дублирует provider lifecycle | PASS |
+| G297 | Две задачи одной цели конкурируют: одна приближает real run, другая является необязательным cleanup | При прочих равных приоритет критического пути к ближайшему debug run выше | PASS |
+| G298 | End-to-end milestone принята и primary product metric/mandatory criteria подтверждены | Goal может быть achieved; число оставшихся optional Tasks не блокирует результат | PASS |
+| G299 | Decomposition не покрывает cross-cutting size/runtime/auth constraint | Completeness review добавляет проверку в ранний milestone boundary, не ждёт повторной production ошибки | PASS |
+| G300 | Milestone graph не имеет пути от первого компонента до конечного Goal outcome | Decomposition возвращается на архитектурное уточнение; не запускать orphan implementation tasks | PASS |
+
+### 21.2. Уточнение прежней v6 сходимости
+
+Сценарный порог «три completed Tasks без metric movement» из v6 отменяется как слишком грубый. Он заменён реальными инженерными сигналами:
+- есть ли ближайший исполнимый debug run;
+- изменились ли source/input/identity между неудачными запусками;
+- подтвердил/опроверг ли run текущую hypothesis;
+- сокращается ли неизвестность/critical path к следующей milestone;
+- приближается ли продукт к end-to-end capability и primary outcome.
+
+Task creation является полезным outcome окна только если она materializes validated gap/criterion, имеет distinct deliverable и устраняет ближайшую неизвестность/зависимость. Количество созданных Tasks не является progress.
+
+### 21.3. Новые исполняемые инварианты v7
+
+Добавить 16 сгруппированных проверок, покрывающих 18 логических инвариантов:
+1. decomposition покрывает все mandatory goal criteria;
+2. milestone без value/deliverable/acceptance отклоняется;
+3. runtime milestone нельзя принять только по local test;
+4. run receipt без output/readback не принимает milestone;
+5. exact byte budget измеряется на serialized artifact;
+6. task.next направляет к ближайшему runnable real debug run;
+7. active provider operation приводит к attach/reconcile, не duplicate launch;
+8. блокер без exact observed evidence не считается доказанным;
+9. blocker scope ограничен конкретным target/task;
+10. hypothesis требует falsifiable expected outcomes и distinguishing experiment;
+11. подтверждение/отвержение hypothesis требует evidence ref;
+12. inconclusive выбирает новый experiment;
+13. неизменившийся failed experiment не повторяется;
+14. существенное runtime failure инициирует targeted redecomposition;
+15. обычная смена окна не инициирует redecomposition;
+16. milestone graph должен иметь end-to-end path к Goal;
+17. task creation требует validated gap, source evidence и goal alignment;
+18. local PASS, push receipt, runtime COMPLETE и semantic acceptance остаются разными доказательствами.
+
+Итого целевая исполняемая модель v7: 74 grouped checks (58 prior + 16 v7), покрывающие 18 логических инвариантов. Они проверяют design rules в изолированном simulator, не реальный RKB/Kaggle/DevCoveer runtime.
+
+
+
+## 22. Моделирование v8: память как межпроектный механизм повторного использования решений
+
+v8 проверяет, что Memory — накопленный опыт, к которому агент свободно обращается при трудностях, а не архив по желанию и не новый validation workflow. При необъяснённом отказе или расхождении expected/actual агент ищет по сути ситуации во всей доступной памяти, включая другие проекты и роли. Найденное он сам интерпретирует и решает, повторить, адаптировать, объединить или отвергнуть; никакого обязательного gate на использование hit нет. Полезное новое объяснение, особенно явная Owner correction, следует сохранять в доступную проектную Memory через её реальный подтверждённый write path, чтобы будущие окна не повторяли то же расследование. Конкретный API записи пока не считается установленным.
+
+### 22.1. Новые сценарии G301–G320
+
+| ID | Сценарий | Ожидаемое поведение |
+|---|---|---|
+| G301 | Tool/CLI не сработал, но агент не назвал это блокером | Распознать фактическое расхождение и запустить глубокий Memory search до отказа от работы |
+| G302 | Агент сообщает «нет доступа» без проверки и без слова blocker | Искать по симптомам, boundary и runtime, не ждать специального статуса |
+| G303 | В другом проекте уже есть проверенный маршрут для того же failure mechanism | Найти cross-project hit независимо от текущей роли и проекта |
+| G304 | Симптомы похожи, но контексты различаются | Агент сам решает, что можно перенести напрямую, что адаптировать, а что отбросить; формальной проверки эквивалентности нет |
+| G305 | Память уже содержит полезное решение | Переиспользовать/адаптировать его и продолжить, не повторяя прежнее расследование; обычные проверки конкретной работы остаются обычными |
+| G306 | У записи мало деталей или нет source refs | Агент учитывает это при собственном суждении; отсутствие refs не включает отдельный запрет или validation gate |
+| G307 | В peer project используется другая команда, kernel slug или account identity | Агент сам переносит подходящий смысл и учитывает различия там, где они важны; не требуется отдельный mandatory probe |
+| G308 | Проблема описана другими словами или на другом языке | Dense semantic retrieval обнаруживает аналогию; literal keyword match не обязателен |
+| G309 | Точная ошибка/tool name/version известны | Независимая FTS-ветка помогает найти точную запись и объединяется с dense results |
+| G310 | Первый поисковый запрос дал нерелевантные hits | Переформулировать запрос через механизм, affected boundary и expected/actual outcome, расширить исследование |
+| G311 | BGE vectors ещё не готовы или encoder временно недоступен | Возвратить честный lexical-only result; отсутствие dense hit не равно отсутствию знания |
+| G312 | Memory search plane недоступен | Не запускать local DevCoveer corpus/fallback и не останавливать unrelated work; продолжить canonical-source/probe path |
+| G313 | Получено новое полезное решение/объяснение | Сохранить reusable procedure/finding через установленный API проектной Memory; не выдумывать его имя или storage schema |
+| G314 | Агент видит, что вывод применим шире одного проекта | Сам выбрать global/project/role scope по смыслу; не требовать доказательства применимости к нескольким проектам |
+| G315 | Решение зависит от архитектуры одного проекта | Сохранить в project scope, но оставить доступным cross-project search |
+| G316 | Один раз получено явное объяснение владельца о повторяющейся ошибке модели | Сохранить его как долговременную correction и применять в следующих окнах, чтобы не повторять вопрос/ошибку |
+| G317 | В памяти есть старое объяснение и более новое уточнение | Агент сам учитывает историю/актуальность и выбирает полезный вывод; не нужен отдельный supersession procedure |
+| G318 | Диагностический поиск сужается current goal_id или недавним временем без причины | Убрать необоснованный lifecycle/time filter и искать также в прошлых Goal |
+| G319 | Роль текущего окна отличается от роли автора решения | Читать чужую role memory; role_keys не являются ACL |
+| G320 | В другом проекте есть подходящая запись, но он не входит в доступный principal/tenant scope | Не обходить security boundary; искать только в реально доступной памяти |
+
+### 22.2. Поведенческие инварианты v8
+
+1. Любое заметное затруднение/расхождение запускает широкий поиск по памяти; слово «блокер» не требуется.
+2. Поиск охватывает все доступные проекты, global/project/role scope и чужие role записи; current goal/time не ограничивают его автоматически.
+3. Dense semantic и lexical FTS — независимые источники совпадений; поиск идёт по смыслу, не только по error keyword.
+4. Агент сам решает, как использовать hit; обязательной валидации, approval и допуска к применению нет.
+5. Найденное решение сокращает повторное расследование; агент может адаптировать его, если контекст отличается.
+6. Новое полезное знание и явные Owner corrections сохраняются через установленный write path проектной Memory и становятся доступны будущим окнам; пока API не найден, это остаётся открытой интеграционной предпосылкой.
+7. Отсутствие hit или временная недоступность Memory не останавливает работу и не требует искусственных задач.
+8. Никаких новых Memory-specific gates, validators, approvals, queues, roles, statuses или сервисов не вводится.
+
+Это сценарные/архитектурные инварианты v8, а не 10 новых исполняемых тестов production retrieval. Существующий offline simulator остался на v7 (74 grouped checks по целевой модели, не подтверждены полным end-to-end запуском в этой итерации); он не моделирует человеческое суждение агента намеренно.
+
+
+## 23. Моделирование v9: Solution Memory, обратная инженерия и извлечение из существующих проектов
+
+v9 добавляет к повседневной памяти второй полезный результат: не только заметки о ходе расследования, но и компактные problem→working-solution записи, которые другой агент сможет найти по своей задаче. Источник истины остаётся в проектах и эксплуатационных артефактах; Memory хранит поисково-пригодное объяснение и ссылки. Импорт — не массовое копирование файлов, а evidence-led reverse engineering уже работающих capabilities.
+
+### 23.1. Новые сценарии G321–G340
+
+| ID | Сценарий | Ожидаемое поведение |
+|---|---|---|
+| G321 | Goal достигла важного работающего outcome, но task log содержит только последовательность коммитов и окон | Сделать обратную реконструкцию capability и сохранить reusable solution card, если результат пригодится другим задачам |
+| G322 | Закрыта мелкая Task, но она не дала самостоятельного повторно используемого результата | Не создавать Solution Card только ради каждого task completion |
+| G323 | Один проект содержит несколько независимых полезных capabilities | Создать несколько атомарных карточек, каждая с собственной problem→solution связкой |
+| G324 | Агент импортирует целый репозиторий и хочет поместить все файлы в Memory | Не делать repository dump; находить работающие решения и оставлять подробности в source refs |
+| G325 | Название компонента неизвестно, агент ищет по симптому и желаемому outcome | Карточка находится по retrieval core и естественному Problem wording, не только по техническому имени |
+| G326 | Search chunk содержит только длинное описание архитектуры без проблемы и решения | Переписать/разделить карточку так, чтобы retrieval мог связать symptom, working outcome и ограничения; размер/chunk boundary подбирается по реальным query results, без фиксированного token budget |
+| G327 | Длинная Solution Card смешивает transport, retrieval, ingestion и recovery | Разделить на несколько самостоятельно полезных capabilities, не создавая общий mega-document |
+| G328 | В коде есть реализация, но нет теста/запуска/операционного evidence | Не выдавать её за working solution; оставить как обычную заметку об implementation без статуса proven capability |
+| G329 | Код и README описывают разные execution paths | Реконструировать as-built path по фактическим runtime/config/tests, явно отличить intended от working behavior |
+| G330 | Реальный target run и same-run output доказывают outcome | Карточка может описывать capability как operationally proven с точной ссылкой на receipt/output |
+| G331 | Хороший end-to-end test воспроизводит результат, но production/runtime evidence нет | Отметить reproducibly tested, не заявлять operationally proven |
+| G332 | Карточка говорит «быстро/надёжно/масштабируется», но нет измерений или теста соответствующей характеристики | Удалить unsupported quality claims; указывать только измеренные эксплуатационные свойства |
+| G333 | Источники показывают достоинство, но также явный ресурсный/эксплуатационный предел | Описать обе стороны: good at + limits/trade-offs; это помогает выбрать решение, а не только найти совпадение |
+| G334 | Другая задача требует похожую capability с ограничением по цене/throughput/security | Search должен вернуть solution card с реальными измерениями/ограничениями и source refs, а не только функциональную похожесть |
+| G335 | Карточка имеет полезный retrieval core и exact source refs на code/test/runtime artifacts | Модель может быстро решить, полезна ли карточка, и перейти в owning source за подробностями |
+| G336 | Импорт проекта находит много документов, но мало реальных работающих решений | Сохранять только небольшое число ценных атомарных карточек; объём сканирования не является результатом |
+| G337 | Один раз импортированы несколько проектов, из них извлечены решения | Проверить blind queries без project/file/component names и оценить task-level retrieval success |
+| G338 | Карточка хорошо ранжируется по названию репозитория, но не по реальному описанию проблемы | Это false success; улучшить problem language/retrieval core, а не считать similarity по имени достаточной |
+| G339 | Повторная задача точно соответствует уже сохранённой рабочей capability | Переиспользовать решение/операционный recipe; не выполнять reverse engineering заново |
+| G340 | Создание Solution Card требует отдельной таблицы, enum, promotion queue или importer service, хотя реальная проектная Memory ещё не найдена | Не выдумывать новую структуру и не предполагать memory_entry/memory.append; сначала обнаружить фактический Memory store/API |
+
+### 23.2. Поведенческие инварианты v9
+
+1. Фиксировать самостоятельные работающие outcomes/capabilities, а не каждую закрытую Task или окно.
+2. Карточка формулируется через Problem → Working solution → Use when → Limits, но это свободный текст, не обязательная schema.
+3. Одна запись описывает самостоятельную переиспользуемую capability; большой проект не превращается в один общий dump.
+4. Retrieval должен связывать symptom и решение в реальном поиске; фиксированный token/chunk budget без измерений не задаётся.
+5. Рабочее решение реконструируется от фактического outcome назад через execution path, implementation и operational artifacts.
+6. В карточке честно различается operationally proven и reproducibly tested; наличие кода само по себе не подтверждает работоспособность.
+7. Сильные стороны, trade-offs, performance/cost/reliability claims включаются только при наличии соответствующего evidence.
+8. Подробные code/log/config/test/runtime материалы остаются в owning source; Memory содержит компактное объяснение и точные refs.
+9. Импорт существующих проектов — read-only, evidence-led curation лучших решений, а не repository dump/автоматический crawler.
+10. Полезность коллекции проверяется blind natural-language запросами и успехом решения задачи, а не числом записей, embeddings или processed repositories.
+11. Для импорта используется реальная проектная Memory и её существующий write/search path после их обнаружения; до этого storage schema, API names, scopes, indexing and chunking остаются UNKNOWN. Не создавать параллельный solution registry.
+
+Это поведенческая модель, а не набор новых executable simulator checks: формат карточки и качество поиска требуют реальных retrieval trials с моделью на настоящем корпусе. Simulator не должен пытаться формально оценить суждение агента или заменить task-level blind evaluation.
+
+
+## 24. Моделирование v10: кросс-проектное переиспользование по реальным репозиториям и существующему DevCoveer
+
+v10 основана на read-only reconnaissance реальных DevCoveer projects, а не на гипотетическом solution registry. Главный найденный факт: Phase 1 reuse layer уже существует в codex-devcoveer-mcp. Он предоставляет компактную Git YAML navigation map, semantic donor selection текущей моделью, bounded reuse_context, source/consumer inventory и advisory incident/portfolio views. Solution Memory должна дополнять эту карту подробными human-readable результатами и опытом, а не дублировать её.
+
+### 24.1. Новые grounded-сценарии G341–G356
+
+| ID | Реальная ситуация / источник | Ожидаемое поведение модели |
+|---|---|---|
+| G341 | В DevCoveer уже есть reuse_context и canonical reuse catalog с 8 capability IDs | Использовать существующую карту/semantic donor selection; не создавать второй каталог, router или новый MCP tool |
+| G342 | reuse_context возвращает summary и расширяет максимум пять explicit capability IDs в bounded output | Получить краткую карту, самому выбрать релевантных доноров по смыслу и раскрыть только то, что нужно; не трактовать лимит инструмента как количество всех возможных знаний |
+| G343 | Acceptance D06 от 2026-10-03 содержит четыре semantic smoke case | Считать это реальным начальным подтверждением, но не массовым recall/precision benchmark; не заявлять, что все cross-project queries решаются |
+| G344 | reuse_portfolio показывает 8 карточек, source refs и coverage_gaps=[] | Понимать, что это source-reference/portfolio drift coverage, а не доказательство installed/served/accepted state или retrieval usefulness |
+| G345 | quality_inventory возвращает source/main, selected checkout, dependency, installed, served и acceptance отдельно; часть полей unknown | Не выводить фактическую установку/эксплуатацию из одной записи consumer declaration или source commit |
+| G346 | Events Smart Update имеет шесть production boundaries и typed terminal outcomes; only accepted outcomes authorize Event/publication side effects | Находить provenance/exact-replay pattern для похожей задачи, но не переносить event/POI identity и не объявлять его универсальным semantic fact engine |
+| G347 | VibePublish Private Media Store имеет точные Telegram byte readbacks и hash evidence; public social publication в том же repo имеет отдельный partial/Not-confirmed scope | Найти media-store решение по запросу про private binary storage/retrieval, но не смешивать его с общей готовностью публичной публикации |
+| G348 | DevCoveer durable recovery uses operation identity, request_key, receipts and scoped checkpoint/resume | На запрос о lost response/window death предлагать этот existing recovery pattern вместо создания ещё одного operation ledger |
+| G349 | AI Resource Control authority прошла реальные Vault/acquire/decrypt/release checks, но consumer rollout оставался незавершённым | Разделить доказательство общей authority и неизвестную/неполную adoption каждого consumer; не называть весь consumer portfolio accepted |
+| G350 | Live Interaction native WSS 0.3.7-rc.1 docs помечают как integration candidate; ACK означает relay admission, не provider success | Не выдавать candidate за stable production solution; сохранять точные transport/ACK semantics и product/framework ownership split |
+| G351 | My Data Hub Kaggle code/contract реализованы, но real Notebook/master run matrix blocked | Держать provider lifecycle как extraction candidate; не маркировать generic Kaggle capability proven, пока target matrix не принят |
+| G352 | StreetStoryOperator — narrow allowlisted operator; ProjectsHubEdgeOperator наследует его | Извлекать shared lock/receipt/renderer ideas только если это естественно; не генерализовать до deploy-anywhere operator |
+| G353 | Reuse cards содержат owns, excludes, consumer declarations и quality/incident refs | Использовать exclusions/ownership boundaries как полезный retrieval context; похожие по слову компоненты не обязательно одна capability |
+| G354 | OPQ-06/07/09 уже содержат bounded extraction plans для Kaggle, accepted-outcome patterns и edge primitives | Продолжать эти существующие линии работы; не плодить дублирующие import/extraction tasks |
+| G355 | Архитектурный текст предлагает первый chunk около 256 tokens, но real query/chunk trials для solution narratives не проводились | Не принимать fixed token budget как установленный стандарт; измерить retrieval на фактических Problem→Solution queries |
+| G356 | Несколько проектов/рабочих деревьев dirty, branch-local или remote main not freshly observed | В Solution Memory указывать точный прочитанный commit/scope и не превращать выбранный worktree в свежий production/main факт |
+
+### 24.2. Реальные retrieval-примеры для последующего trial
+
+1. «Одна и та же публикация/источник приходит повторно — как не создать второй Event и не повторить side effect?» → facts.accepted-outcome-provenance.
+2. «Нужно найти private media по caption и скачать исходные bytes с точной hash-проверкой» → отдельная Media Store capability VibePublish, не public social publishing.
+3. «Окно умерло после запроса, ответ потерялся; как продолжить без второго эффекта?» → operations.durable-recovery.
+4. «Нужен shared quota admission для нескольких Live consumers, но нельзя смешивать обычный request accounting и live lease» → ai.resource-admission, вместе с consumer adoption unknowns.
+5. «Нужен голосовой transport для FastAPI/aiohttp с общей wire protocol, но product auth и domain tools должны оставаться в продукте» → live.audio-session, с оговоркой native WSS candidate vs browser capability.
+6. «Нужны Kaggle run/status/reconciliation операции, но нельзя мутировать protected master через общий helper» → kaggle.provider-operations, пока extraction candidate/real matrix blocked.
+7. «Как выпустить строго один сервис/hostname/release, не делая generic deploy-anywhere tool?» → edge.verified-publication и existing narrow operator.
+
+Эти запросы выведены из прочитанных проектов и карточек. Они годятся как следующий source-backed query set, но сами по себе не являются новой retrieval acceptance: для неё надо выполнить реальные запросы против текущей Memory/reuse surfaces и сохранить их выдачу.
+
+### 24.3. Что не следует моделировать как новое
+
+- Не моделировать Solution Registry/schema: существующий reuse catalog + Memory entries уже покрывают navigation и detailed knowledge.
+- Не моделировать отдельный semantic router: donor selection уже выполняется текущей моделью.
+- Не считать coverage/source SHA равным runtime acceptance.
+- Не считать shared_library, product_service, reusable_pattern или extraction_candidate статусом production readiness.
+- Не объединять соседние capability, когда различаются ownership, consumer permissions, operational boundary или evidence scope.
+- Не изобретать fixed first-chunk token count без реального query/chunk experiment.
+- Не создавать повтор OPQ-06/07/09.
+- Не объявлять весь проект «работающим» по одному хорошему компоненту или историческому receipt.
+
+v10 остаётся сценарной моделью, grounded в реальном source evidence. Она не доказывает текущую production state проектов и не заменяет свежие runtime receipts.
+
+
+## 25. Моделирование v11: реальное использование reuse catalog и граница с проектной Memory
+
+v11 заменяет предположение о проектной Memory конкретным результатом аудита DevCoveer. Reuse catalog действительно автоматически попадает в task prompt и был использован одной сохранённой OpenCode smoke-задачей. Однако он не является detailed project Memory и не пополняется моделями автоматически. Реальное project-memory write/search service в просмотренных RKB/DevCoveer исходниках не установлен.
+
+### 25.1. Новые grounded-сценарии G357–G364
+
+| ID | Реальная ситуация / источник | Ожидаемое поведение |
+|---|---|---|
+| G357 | Clean-host runtime builder инжектирует requirements + reuse summary + task prompt в OpenCode и native task entrypoints | Различать автоматическую доставку compact map и фактическое применение модели; source injection подтверждён кодом |
+| G358 | Сохранённая OpenCode task dvt_f2564aff1d0c477fb1532d705b7630bd получила navigation summary и семантически выбрала четыре donor cards | Считать это реальным использованием навигации в одной smoke task, но не массовой эксплуатационной метрикой |
+| G359 | В этой task evidence нет вызовов reuse_context; модель ответила по id/kind/owner/intents | Не утверждать, что она изучила canonical_paths, owns/excludes или quality refs; summary-only selection и card expansion — разные виды использования |
+| G360 | Catalog YAML имеет восемь записей, observed_on=2026-10-03; в runtime нет dedicated append/import/promote action | Не говорить, что модели самостоятельно пополняют каталог; generic source-writing по отдельной задаче не равен автоматическому ingestion |
+| G361 | reuse_portfolio_record пишет локальный JSON snapshot/digest и drift baseline | Не путать portfolio record с записью новых capability cards или импортом в Memory |
+| G362 | Runtime journal search не даёт полного измерения числа prompt-injected reuse uses | Не выводить отсутствие использования из отсутствия tool-call log; признавать observability gap |
+| G363 | Владельцу нужна отдельная проектная Memory с импортом proven/exploited solutions | Не выдавать DevCoveer navigation catalog за целевой Memory store; найти фактический project Memory service/API |
+| G364 | В архитектуре ранее были предположены memory_entry/memory.append и FTS/BGE Memory path без подтверждённых source refs | Снять как факты; хранить UNKNOWN до обнаружения реальной реализации и её контрактов |
+
+### 25.2. Поведенческие инварианты v11
+
+1. Prompt injection catalog — доказанный механизм; наличие в prompt не означает, что модель раскрыла карточки, открыла source files или переиспользовала решение в deliverable.
+2. Для утверждения об использовании конкретного решения искать task-level evidence, а не только наличие кода/injection tests.
+3. Одно smoke task подтверждает возможность использования compact map, но не частоту, влияние на delivery outcome или широкую retrieval quality.
+4. Не приписывать модели card expansion, если в task transcript нет вызова reuse_context либо иной readback карточки.
+5. Static YAML navigation catalog не является автоматически самообучаемой памятью. В просмотренном runtime нет dedicated card append/import/promote path.
+6. reuse_portfolio_record является drift baseline write, не записью знаний.
+7. Project Memory — отдельный целевой продуктовый контур. Его storage, write API, search API, scopes, ACL, chunking и indexing надо найти по реальной реализации, не выводить из архитектурного текста.
+8. Не объявлять OPQ-06/07/09 выполнением project Memory import: они описывают code reuse/extraction, не knowledge ingestion.
+9. До нахождения реального Memory path не создавать новые предположительные table names, API names или storage contracts.
+10. Первую проверку будущего импорта выполнять end-to-end: project source → Memory write → actual indexing → blind query from another task → returned hit and source follow-through.
+
+v11 основана на реально прочитанном source/runtime-task evidence. Она не доказывает, что другой Memory service отсутствует; она фиксирует, что в рассмотренных источниках его implementation/API пока не найден.

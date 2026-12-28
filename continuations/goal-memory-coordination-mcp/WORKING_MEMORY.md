@@ -1,0 +1,743 @@
+# Working Memory — Goal Memory & Coordination MCP
+
+**Project branch:** `chatgpt/goal-memory-coordination-mcp-20261227`  
+**Canonical design:** [docs/goal-memory-coordination-mcp-2026-12-27.md](../../docs/goal-memory-coordination-mcp-2026-12-27.md)  
+**Purpose:** append-only working notes, evidence, decisions, unresolved questions and continuation pointers while the design is being researched. This is not an owner-requirements register; direct owner requirements must be stored with exact source refs and never rewritten as model interpretation.
+
+---
+
+## Current state
+
+- Branch created from idea-hub main: `chatgpt/goal-memory-coordination-mcp-20261227`.
+- Remote base commit at branch creation: `dfd7a398b7518034274cb3a370b4afd9bf9a2c4f` (verified by compare main...branch; branch is 2 commits ahead, 0 behind). The local `idea-hub/main` checkout was at `ea4e4336bb714154c33989c9c004b43ebee7d918` with staged user changes; it was not switched or modified.
+- Scope: architecture/design only. No MCP code, Kaggle Notebook, RKB database, Launcher or RKB-comment role charter has been changed.
+- Two intended artifacts: comprehensive architecture document and this append-only working memory.
+- Existing idea-hub main working tree had many staged changes; it was not switched or modified. Work is isolated in the newly created remote branch.
+
+## 2026-12-27 — Initial research and findings
+
+### Evidence inspected
+
+1. RKB-comments canonical Slack thread: channel `C0C8RT9JB2P`, root `1798199123.337329`; read across its paginated replies. The thread contains >1,000 messages, role starts/handoffs, Kaggle procedures, receipts and owner corrections.
+2. RKB-comments `AGENTS.md`, current goal prompt, Experiment Flow Accountability, Window Lifecycle and Execution Reliability, RKB PG/OpenCode Lab contract, owner requirements register, current Handoff and root Worklog were read through the PR branch.
+3. RKB project Kaggle warm-debugging skill and references were read: SKILL, rkb-profile, lifecycle and evidence map.
+4. idea-hub existing design docs were reviewed: LADENO asynchronous task/memory/continuation contract, cross-project live operating model, development execution routing and ChatGPT memory retrospective.
+5. Current MCP 2026-07-28 spec, tool/resource model and changelog were checked against official MCP docs. Kaggle Notebook execution and API docs were checked for runtime assumptions.
+
+### Key evidence references
+
+- v36 raw ledger: https://mira-projects.slack.com/archives/C0C8RT9JB2P/p1798378537431139
+- v36 physical/logical inference reconciliation: https://mira-projects.slack.com/archives/C0C8RT9JB2P/p1798378626749479
+- invalid `run_tool(tool=kaggle_RKB)` exact code-path trace: https://mira-projects.slack.com/archives/C0C8RT9JB2P/p1798208685937389
+- nested-shell alias smoke tests were not Kaggle/auth probes: https://mira-projects.slack.com/archives/C0C8RT9JB2P/p1798207423228149
+- prior official Kaggle push v7: https://mira-projects.slack.com/archives/C0C8RT9JB2P/p1798325095467589
+- separate GetKernel/403 observation (not proof of provider-wide outage): https://mira-projects.slack.com/archives/C0C8RT9JB2P/p1798378486953329
+- role ownership correction / handoff examples: https://mira-projects.slack.com/archives/C0C8RT9JB2P/p1798378452245659 ; https://mira-projects.slack.com/archives/C0C8RT9JB2P/p1798378514777499 ; https://mira-projects.slack.com/archives/C0C8RT9JB2P/p1798379591069329
+- PG Lab OpenCode workdir provisioning defect: https://mira-projects.slack.com/archives/C0C8RT9JB2P/p1798380359968899
+
+### Confirmed findings
+
+- Four roles are explicitly separate in AGENTS and goal documents. There is no evidence-based case for role consolidation.
+- The largest organizational defect is loss of operational knowledge between windows. A window used an invalid generic tool name, then ran shell probes that did not call Kaggle; prior official push receipts existed. These were misclassified as an authorization gap.
+- This is not the only blocker: the PG Lab OpenCode workdir/plugin/CLI provisioning gap is a real code/runtime defect.
+- Current owner instruction in AGENTS specifies two independent targets (main kernel 154177798 and PG Lab 155273942), a 60-minute new-version debug guard and an actual engineering loop. The guard forbids no-op pushes/duplicate active runs; overdue state must survive handoff.
+- Agent role claims in Slack periodically conflicted and required owner corrections. A structured current state tied to exact source events would reduce manual reconstruction.
+- Owner requirements register already exists and deliberately separates owner requirements from implementation interpretation. MCP should index/reuse it, not create a duplicate.
+- Local/uncommitted branch work is not automatically transferable. Handoff needs exact worktree identity and, preferably, a durable commit/PR or explicit source handoff with bytes and hashes.
+- Worklog/Handoff can lag more recent Slack/provider evidence. MCP should reconcile sources and return the current-state source of truth, not treat any single summary as authoritative.
+- v36 had 27 planned RKB queries but zero actual RKB tool calls, zero PG executions and zero passages. This is an outcome gap, not a memory-index metric.
+
+### Corrected interpretation of Kaggle failure
+
+Do not write or repeat the claim that the official Kaggle route was unavailable based on the `kaggle_RKB` failure:
+- invalid Direct Ops tool enum rejected before process start;
+- nested `bash -ic` alias checks ended quickly with empty output and did not call Kaggle;
+- previous official `kaggle kernels push` was demonstrably successful;
+- later `GetKernel` 403/permission denied responses were real observations for that endpoint/context, not evidence that all official routes were unavailable.
+
+Memory system should store both successful recipes and failed anti-patterns with exact evidence.
+
+### Existing design reuse
+
+LADENO already defines:
+- LLM context is not operational source of truth;
+- append-only events and durable remote-operation state;
+- separate operational, semantic and reference memory;
+- obligations and continuation packets;
+- idempotency and unknown-operation reconciliation.
+
+Do not build another general Task Supervisor. Add goal-centric memory, role coordination, owner requirements and project-specific milestones on top of existing ideas.
+
+### Initial architecture decisions / recommendations
+
+1. Keep durable goal/control state outside Kaggle runtime.
+2. Use Kaggle PostgreSQL as hot retrieval index/replica; Dataset versions as snapshots, not transaction journal.
+3. Start with lexical FTS/BM25 and metadata filters. Add BGE only after gold-set evidence.
+4. Make `goal.bootstrap` the mandatory entry path, with explicit bootstrap_id/revisions and server gates for consequential updates.
+5. Owner requirements are immutable, revisioned and always surfaced; store verbatim source refs separately from model interpretations.
+6. Reuse existing four role charters, Slack coordination thread, Worklog/Handoff and Launcher.
+7. Work items are durable deferred tasks, not a new job scheduler.
+8. Hourly RKB checks use exact receipts for each existing Notebook independently; no-op pushes and duplicate active runs do not count.
+9. Every handoff must carry portable code/artifact references, not just a local path or Slack summary.
+10. Prefer extending the existing DevCoveer MCP/control runtime; do not create a second server until current architecture is inspected and proven insufficient.
+
+## Unresolved questions
+
+1. Exact existing DevCoveer MCP storage and service layout: can this capability fit inside current server/runtime?
+2. Which durable host file/DB and backup mechanisms already exist and can be reused?
+3. Can the current Kaggle PG Lab kernel host the FTS projection reliably and restore it from an exact Dataset snapshot?
+4. What snapshot cadence and readback limits are operationally safe for Dataset versions?
+5. What is the smallest source-ingestion interface for Slack, GitHub and provider receipts?
+6. How to capture owner messages from ChatGPT conversations where the MCP connector has no conversation-history API?
+7. Which host/client environments can enforce the goal bootstrap instruction? MCP itself cannot force arbitrary model-controlled tool calls.
+8. How to make changes in separate physical worktrees portable without relying on uncommitted local filesystem state?
+9. What benchmark size and thresholds justify BGE over lexical retrieval?
+10. Which existing task/obligation system from LADENO can be reused rather than duplicated?
+
+## Next research steps
+
+1. Inspect the existing `codex-devcoveer-mcp` codebase: server entrypoints, persistence, Direct Ops, existing memory/recovery/goal-related capabilities, tests and deployment constraints.
+2. Map existing tool APIs that could be reused (project probe/action, operation journal, work/job list, Slack and GitHub connectors) before proposing any new API.
+3. Build a small RKB memory gold set with exact source refs and known wrong interpretations; test lexical retrieval quality.
+4. Map all owner requirements in RKB register and current goal prompt to immutable requirement records and acknowledgement rules.
+5. Validate the durable-control/hot-Kaggle/snapshot architecture against real available resources, not hypothetical services.
+6. Revise design with counterarguments and an MVP implementation plan after the codebase audit.
+
+---
+
+## Append-only research log
+
+### Entry 0001 — 2026-12-27
+
+**Observation:** Windows have repeatedly misremembered the established official Kaggle execution path and performed invalid executor/alias probes.
+
+**Evidence:** Slack messages linked above; especially the invalid tool code trace, nested shell smoke classification and earlier official push receipt.
+
+**Interpretation:** This is a failure of operational memory retrieval and use, not proof of provider-wide authorization unavailability.
+
+**Decision:** Store verified recipes and anti-patterns separately from role definitions. Bootstrap must surface them before execution and require evidence-based error classification.
+
+**Unknown:** Whether the existing DevCoveer MCP can provide the necessary storage and goal bootstrap without a new service. Requires codebase inspection.
+
+### Entry 0002 — 2026-12-27
+
+**Observation:** Existing LADENO architecture already solves much of long-lived task state and continuation. User's new requirement is specifically goal/memory/role orchestration across independently launched model windows.
+
+**Decision:** Reuse LADENO primitives; do not create a duplicate task supervisor. Extend with owner requirements, goal bootstrap, rotating role claims, deferred work, procedures and milestone checks.
+
+**Counterargument retained:** MCP tools/resources are not guaranteed to be automatically consumed by arbitrary hosts. Explicit bootstrap and host instructions plus server-side action gates are necessary; arbitrary third-party client enforcement remains impossible.
+
+### Entry 0003 — 2026-12-27
+
+**Observation:** Kaggle Notebook runtime is temporary; the documented CPU/GPU run limit is 12 hours, and scratch disk is not saved outside the session.
+
+**Decision:** Kaggle PG is hot memory/retrieval, not sole durability. Durable control state must survive Kaggle stop/recreate; Dataset versions are recovery snapshots, not per-event commits.
+
+**Unknown:** Exact available durable host storage and safe backup path in existing DevCoveer deployment; investigate before selecting implementation.
+
+### Entry 0004 — 2026-12-27
+
+**Observation:** RKB already has immutable owner requirements and four separate roles. The current goal instructions already specify two Notebook targets, hourly debug guard and [CHANGE START]/[CHANGE RESULT] registration.
+
+**Decision:** Preserve and reuse; MCP should operationalize these rules, not rewrite charters or invent a parallel requirements registry. RKB pilot uses the existing 10-minute window cadence and 60-minute per-kernel execution guard as current owner-set policy; do not generalize those values to other projects.
+
+**Open issue:** Need test whether MCP can detect and surface a missing/changed requirement on every new window and before risky actions, while avoiding noisy repetition.
+
+---
+
+**Last updated:** 2026-12-27  
+**Next editor rule:** append new dated entries; do not rewrite previous evidence or silently change decisions. If a decision is superseded, append the new decision and link the old entry.
+
+
+### Entry 0005 — 2026-12-27 — branch provenance and RKB rotation
+
+**Correction:** the local checkout `/home/dev/projects/idea-hub` was on `main` at `ea4e4336bb714154c33989c9c004b43ebee7d918` and had many staged changes. The new remote branch was created from the remote `main`, whose merge base is `dfd7a398b7518034274cb3a370b4afd9bf9a2c4f` (verified by compare main...branch). The local checkout was not switched or modified.
+
+**RKB policy detail to preserve:** role recommendations should use the existing least-covered-direction rotation across the last three window starts. The pilot also retains the current 10-minute window cadence and existing approximately 5-minute substantive heartbeat/takeover rule. These are RKB-specific current settings, not defaults for other goals.
+
+**Verification:** remote compare initially showed exactly the two requested new files, branch 2 commits ahead and 0 behind. Subsequent commits only refine this design and its working memory; no implementation files are changed.
+
+
+### Entry 0006 — 2026-12-27 — owner correction: memory is transactional; Role Memory is first-class
+
+**Owner correction / conceptual change:** The previous design over-weighted the goal bootstrap and treated memory too much like a context packet to read once per window. That is incomplete and is not the intended meaning of memory.
+
+**Correct model has two related scopes:**
+
+1. **Goal Memory** stores information about the goal itself and the coordination shared across roles: owner requirements, objective and acceptance criteria, project invariants, cross-role decisions, milestones, shared blockers and verified knowledge relevant to the whole goal.
+2. **Role Memory** stores the real ongoing routine/work of an executor acting in a particular role under that goal. It is shared across successive independent agent windows that take the same role. It is not the role charter and not private model memory. It captures the actual working state: what was inspected, found, inferred, attempted, ruled out, changed, tested, which exact receipts were obtained, what remains unknown, and the precise next action.
+
+**Transaction requirement:** Each role window must use memory continuously, not only read at bootstrap and write a final summary. It must open/resume a role-scoped work transaction, read the current projection and event delta, append material observations/findings/hypotheses/attempts/results/receipts/checkpoints while working, and close or yield with an explicit status and next action. Significant external side effects require intent before action and exact result receipt afterward; ambiguous outcomes remain UNKNOWN with reconciliation work. An interrupted window leaves an open transaction that the successor can resume from the last durable checkpoint.
+
+**Enforcement:** This must be made operational rather than left to agent goodwill: host contract, active transaction handle, write gates for integrated MCP/Direct Ops side effects, receipt linkage, close gate and audit of missing writes. A plain prompt is not sufficient. MCP cannot honestly guarantee interception of arbitrary shell/editor actions outside its integrated execution path; coverage there requires host hooks and measurement. Concurrent windows need append-only events, monotonic sequence, expected_sequence/idempotency and conflict reconciliation, not shared Markdown read-modify-write.
+
+**Architecture amendment committed:** The design document for Goal Memory & Coordination MCP now has a prominent correction under section 1 and a detailed new section 23. This amendment has priority over earlier wording that could imply one-time read-only bootstrap. Added WorkTransaction, MemoryEvent, RoleMemoryProjection and sequence-cursor concepts; MVP must include transactional read/write, not just read-only bootstrap.
+
+**New acceptance proof:** Window A reads and opens Role Memory, records real intermediate events during work, persists exact evidence/receipts and yields/completes with checkpoint + next action. Independent window B reads the latest projection/delta and continues without asking for the same context or rerunning completed diagnostics. Crash-before-close must still expose the open transaction and last committed checkpoint.
+
+**Unresolved implementation detail:** Which existing DevCoveer control journal and host hooks can enforce append/intent/receipt/close contracts without a second MCP/server or a parallel lease/queue infrastructure. This requires the planned read-only runtime audit.
+
+**Do not regress:** Goal Memory and Role Memory are complementary. Bootstrap is the entry point, not the memory lifecycle. Role Memory is a live transactional working memory, not a static archive assembled at window close.
+
+
+### Entry 0007 — 2026-12-27 — correction to Entry 0006: freely appendable journal; no window-close protocol
+
+**Owner correction:** Agents/windows often die while working. That is normal. The next independent instance must continue from whatever the previous instance already wrote. Do not make a missing final record, close operation or handoff a blocker.
+
+**Clarification of “transactional”:** the database write is transactional; the agent window is not a long-lived transaction. Every memory.append is a short independent DB INSERT + COMMIT. There is no open transaction spanning the window, and no requirement to close it. A partial last entry is useful; the next agent appends more information and continues. Uncommitted work is not represented as a blocking workflow state.
+
+**Goal Memory and Role Memory:** these are two views/scopes of one shared searchable journal, not two independent stores. Filter by goal_id; add role_id for the practical working history of one role. Different models/windows holding the same role use the same entries. An entry can be partial and can contain findings, current hypotheses, failed attempts, changed artifacts, test results, receipts and a next hint; it need not declare a terminal outcome.
+
+**Simplified MCP surface:** keep goal.bootstrap and add only two memory operations: memory.append and memory.search. Bootstrap includes a short relevant memory excerpt. Search uses PostgreSQL FTS plus goal/role/time filters. Append commits immediately. Existing task/session logs and provider/Direct Ops receipts remain primary evidence and are referenced, not copied wholesale.
+
+**Explicitly rejected as overengineering:** WorkTransaction, work.open/resume/close, long-lived handles, close gates, mandatory final handoff, role leases/locks, sequence cursors, materialized role projections, event replay, extra queue/watchdog/scheduler, and a default SQLite + PG mirror + Dataset snapshot pipeline. These are not required to let a successor continue a partial journal.
+
+**Simplicity skill applied:** read the full skill at https://github.com/onedayonemasterpiece/codex-devcoveer-mcp/blob/main/skills/devserver-simplicity/SKILL.md (blob SHA dbc6271eecf2ba12a261bdcf6f009424cc432412; 82 lines). Applied its three questions: the next role window sees the problem on every takeover; the observed failure is previously known Kaggle execution knowledge being lost despite exact successful receipts, causing invalid kaggle_RKB/alias diagnostics and repeated investigations; the root is knowledge trapped in per-window context rather than a fast shared role-scoped journal. Reused the existing DevCoveer start/continue instruction path and task/session receipts rather than proposing a new host, daemon or task state machine.
+
+**Storage remains an explicit audit question:** PostgreSQL is preferred because it can be the authoritative journal and its own FTS index. The currently discussed Kaggle Notebook PG may be ephemeral; do not assume it is durable, and do not invent a second SQLite/PG/snapshot stack before inspecting the existing DevCoveer persistent store and current PG placement. No code, database or production runtime was changed.
+
+**New acceptance test:** Window A reads Role Memory, appends several real intermediate entries, and is forcibly terminated without close/handoff. Window B searches the same goal/role in PostgreSQL, reads the committed entries, verifies source receipts and continues without repeating completed investigation. The absence of a final entry is not a blocker.
+
+**Supersedes:** Entry 0006's requirements for a long-lived WorkTransaction, transaction handle, work.close, close gate and mandatory explicit terminal state. Keep its distinction between Goal Memory and Role Memory, but implement it as scopes/views over one appendable journal.
+
+**Canonical design:** Section 23 now specifies freely continuable journal semantics; section 24 records the simplicity review and the items removed.
+
+
+### Entry 0008 — 2026-12-27 — RKB placement, common memory, async durable append, BGE, cleanup
+
+**Owner corrections to the architecture:** the design must follow the core RKB placement principle: thin control/relay on DevCoveer, all heavy data/search/vector work on Kaggle. There must also be cross-project common memory, explicit cleanup for completed goals, a clear yes/no BGE decision, and asynchronous writes that do not hold up the agent while still using a guaranteed durable request path.
+
+**RKB source documents read from main:**
+- regional-knowledge-base README.md (blob 99ba29f0a665e021bc095c7f9b5e21edf3b3cb9d) — explicitly states PostgreSQL/pgvector + BGE-M3 on Kaggle; stable MCP/auth/request controller and short control spool on DevCoveer; Dataset versions as persistent PG recovery state; no local BGE on DevCoveer; local pending by itself is not a durability promise.
+- docs/architecture.md (blob 05ee41f8c0c6166508230d99fa1ebd6ae2ea1a46) — DevCoveer thin auth/admission/relay, compact request/UNKNOWN/receipt metadata and short raw spool; one Kaggle writer owns PG corpus and indexes; Dataset snapshots/recovery; existing outbound WSS; distinct ephemeral QUERY and durable DISPATCH/RESULT/ACK paths; exact pending/accepted/Saved semantics.
+- docs/bge-kaggle.md (blob 8b3797fb902b9cd57b3abd20872e42a7235dda84) — pinned BGE-M3 revision 5617a9f61b028005a4858fdac845db406aefb181, dimension 1024 FP32, coherent passage around 256 tokens, maximum final input 512 tokens, one resident process, Kaggle-only inference.
+- docs/operations/bge-kaggle-only.md (blob b81fe2462b167d3907f90ca5b9508e9d6e79e032) — no local BGE/model fallback on DevCoveer; one PG17/pgvector and one BgeQueue/controller; lexical degradation on BGE outage.
+- docs/operations/automatic-indexing.md (blob 6920fba401f7d5110661aff48be889e66be07eef) — existing BgeQueue handles book/story jobs with shared query-first capacity; accepted source record is canonical; BGE projection/indexing is asynchronous; PG FTS and dense indexes are separate typed projections; no second queue/model.
+- docs/storage.md and docs/user-request-load-management.md were read/excerpted for exact Dataset retention, remote seal/ACK, raw spool, non-blocking read and durable mutation semantics.
+
+**Decision: common memory is required.** Keep one journal with scope filters: global, project, goal, role. Global stores reusable tool/MCP/CLI/environment procedures, known pitfalls and cross-project technical lessons. Project stores persistent project-specific conventions. Goal stores temporary objective context. Role stores the real work history for a role inside a goal. A new window retrieves global + current project + current goal + its role. These are scopes in one memory, not four DBs.
+
+**Decision: BGE-M3 and pgvector are YES.** Reuse the existing RKB pinned model/space/process on Kaggle; do not install another BGE or model on DevCoveer. FTS/GIN and exact lookup remain immediately available after the canonical PG commit. Short notes stay one chunk; long records are split into coherent chunks around 256 tokens, with final input <=512 tokens. Existing Kaggle BgeQueue/controller receives memory as another producer. It computes vectors later, under the existing search reserve/resource budget. Query-side lexical and BGE branches can run in parallel; FTS must not prefilter dense candidates. Before vector completion, search returns lexical-only; after completion, hybrid retrieval includes semantic matches. BGE is a derived search projection, never a condition for accepting/writing the memory record.
+
+**Decision: async but guaranteed memory append.** memory.append is a durable mutation, not disposable read telemetry. Reuse the RKB existing DevCoveer bounded raw spool + authenticated WSS + durable DISPATCH/RESULT/ACK request path. The agent gets a fast pending receipt and continues; it does not wait for Kaggle PG or BGE. Pending must not be falsely labelled Saved. The existing remote-confirmed accepted and exact PG-committed Saved receipts remain authoritative. Same request identity is replayed idempotently; no memory-specific broker, spool, retry worker or queue is added. Lexical availability begins after the PG commit; semantic availability follows later after the existing BgeQueue completes the vector projection.
+
+**Decision: cleanup after goal completion.** On the existing goal-complete action, delete goal-scoped and role-scoped records for that goal, plus their chunk/FTS/vector projections. Before deletion, retain only truly reusable learnings by writing them to global or project scope. Global/project memory survives. Canonical requirements/docs/code/provider receipts remain in their owning systems. Old immutable Dataset snapshots/weekly backups age out under the existing RKB retention/GC contract; active PG deletion alone must not be claimed as immediate physical deletion from all backups.
+
+**Simplicity review:** do not create a new database on DevCoveer, a second searchable FTS mirror, a separate memory queue, a second BGE worker/model, a memory-specific Dataset per write, or any separate cleanup service. Use one Kaggle writer, one PG/pgvector, current BgeQueue/controller, existing Dataset recovery, existing DevCoveer control path and raw spool.
+
+**Canonical design updated:** sections 4 and 13–14 specify scope, placement, durable async append, lexical-first and delayed vectorization, cleanup; section 17 makes BGE-M3 a definite decision; section 19 stages lexical then asynchronous hybrid retrieval and cleanup; section 20 acceptance covers those behaviors; section 22 links the RKB source contracts; section 24 records the simplicity review.
+
+**Implementation remains NOT DONE:** no DevCoveer code, Kaggle notebook, PG schema, BgeQueue, memory database, deployment or RKB production runtime has been changed. RKB docs are target contracts, not proof that the exact live runtime is deployed. Next step is a read-only audit of the actual DevCoveer mutation path, live Kaggle writer/PG/Dataset recovery state, existing BgeQueue producer API and goal completion/retention path. Reuse what exists; do not implement a parallel mechanism.
+
+
+
+### Entry 0009 — 2026-12-27 — owner correction: three memory scopes, unrestricted cross-role reads, relational PG schema
+
+**Owner correction superseding the earlier four-scope formulation:** the memory scopes are exactly **global, project and role**. There is no separate Goal Memory scope. A role is not an access boundary. Any role can read any other role's memory and the project's shared memory. Changing roles does not remove access; an agent operating several roles can associate one record with several role keys. The current role is not required for search.
+
+**Scope and lifecycle decisions:**
+- `global`: reusable knowledge shared across projects.
+- `project`: project-wide architecture, procedures and cross-role learnings.
+- `role`: practical work history associated with one or more roles inside a project.
+- `goal_id` is only an optional lifecycle tag on temporary project/role records, not a fourth scope and not an ACL. Rows with `goal_id IS NULL` persist across goals. On goal completion, delete only rows marked with that exact `goal_id`, cascading to chunks and source refs. Global rows are persistent. Role/project history may also be persistent when not goal-tagged.
+- Default project search is global + current project + **all role records in that project**. A role filter is optional narrowing only. Multi-role records use one row with multiple `role_keys`; do not duplicate the content.
+- Role keys are labels/provenance only; no role registry, lock, lease or permission check is introduced.
+
+**PG data model proposed in architecture section 14:**
+1. `memory_entry` — canonical row with `id`, idempotent `request_key`, `payload_sha256`, `scope`, `project_id`, `role_keys TEXT[]`, optional cleanup `goal_id`, controlled `kind`, plain-text `title` and `body`, `search_config REGCONFIG`, generated weighted `search_tsv TSVECTOR`, and DB-assigned `created_at`.
+2. `memory_chunk` — derived/rebuildable BGE projection with `entry_id`, `ordinal`, clean `chunk_text`, `token_count`, nullable `embedding VECTOR(1024)`, model revision and embedded timestamp. One chunk for a short note; coherent ~256-token chunks for long records.
+3. `memory_source_ref` — zero or more typed relational refs per memory row (`source_kind`, URI, optional SHA and observed time). Refs are inserted in the same DB transaction as the memory entry; no extra agent round trips.
+
+**Critical search-quality rule:** embed only `title + chunk_text`. Never embed JSON serialization, scope/project/role/goal IDs, timestamps, request keys, kinds, source URLs/SHAs or receipt metadata. FTS also indexes only title/body; metadata fields are used in SQL filters and B-tree/GIN indexes. No JSONB container for the memory body. External raw payloads remain in their owning evidence systems.
+
+**Search and indexing plan:**
+- Stored generated weighted `tsvector` (title weight A, body weight B) + GIN means lexical availability follows the canonical PG commit, with no separate FTS worker.
+- Query FTS using the same allowlisted `search_config` as the stored row; default `simple` is a safe exact-token fallback for technical names/identifiers, while BGE supports semantic and cross-language matches.
+- Run lexical and dense candidate retrieval independently; map dense chunks to parent entries, fuse (RRF/current RKB fusion), and deduplicate by parent memory ID. FTS must not prefilter dense candidates.
+- Start with exact pgvector search if memory corpus size permits; only add/retain HNSW when measurements justify it. If approximate HNSW is used with scope/project/role filters, account for post-scan filtering using supported iterative scans or overfetch + exact rerank; do not make one vector index per role/project.
+- Goal cleanup must make queued BgeQueue jobs for deleted parents safely no-op; confirm current queue contract in the runtime audit before implementation.
+
+**External references checked:** PostgreSQL 17 docs show generated stored tsvector built from title/body and GIN as the preferred text-search index; pgvector documents exact search as default and HNSW as an approximate speed/recall trade-off, with filtered approximate scans needing extra care. Sources: https://www.postgresql.org/docs/17/textsearch-tables.html ; https://www.postgresql.org/docs/17/textsearch-indexes.html ; https://github.com/pgvector/pgvector.
+
+**Evidence boundary:** architecture and working memory were updated; no live PG schema, DevCoveer runtime, Kaggle notebook, BgeQueue, deployment or data was changed. Before implementation, audit the actual RKB PG schema/index conventions, installed pgvector version, the exact memory append writer route, BgeQueue producer/idempotency behavior, and cleanup handling for already queued jobs. The DDL in section 14 is a proposed shape, not an applied migration or claim about the existing live database.
+
+
+### Entry 0010 — 2026-12-27 — owner correction: persistent role-to-worktree continuity and instructions-first MCP
+
+**Owner's new hypothesis:** independent windows may treat a prior role's modified/uncommitted checkout as a foreign dirty worktree, create a fresh worktree, and repeat the previous window's work instead of continuing it. MCP must explicitly associate a project's role with its preferred Git worktree and resolve that binding on every role bootstrap.
+
+**Core rule:** dirty is a Git working-state observation, not an ownership or suitability classification. A worktree registered as the selected role's primary and physically addressable from the current host runtime is the role's active continuation workspace even when it contains staged, unstaged or untracked changes. A new window must inspect and continue that checkout, not create another just because it is dirty. It must not auto-clean, reset, stash, delete, rebind or switch branch in ways that can damage changes.
+
+**Role/worktree model:**
+- One preferred/primary worktree per project + role for sequential continuation; optional secondary worktrees for explicitly justified isolation, parallel independent work, other branches or experiments.
+- A single worktree may be explicitly bound to multiple roles when one agent genuinely works across them in one checkout; changing the active role does not silently drop access.
+- Binding lives in existing project/goal control state or an already existing worktree inventory; reuse/extend that mechanism. Do not create a new worktree manager, registry service, daemon, separate database, or role-exclusive lease/lock.
+- Logical workspace metadata: worktree ID, project, canonical repository identity/root, host/runtime identity, physical path, branch, registered/last-observed HEAD, registration/verification timestamps and reason. Role binding: project, role key, worktree ID, primary/secondary, bound timestamp and rationale. Exact dirty/clean state is never trusted as permanent registry data: resolve refreshes git status, diff summary and untracked paths.
+- Verify that the current execution host can physically open the registered path. A path on another host is not proof of continuity. If it is inaccessible, use an existing remote workspace adapter or verified transfer/handoff of changes; never create a blank checkout and claim the dirty work is present.
+- If the binding is missing, inspect registered and physically discoverable candidates using repository identity, path, branch/HEAD, previous role handoff and evidence. If ambiguous, show candidates with rationale; do not silently create another. Unregistered dirty trees are not garbage and must not be deleted.
+
+**Worktree lifecycle operations through existing Git/workspace capabilities:**
+1. resolve/inspect primary + secondary, refresh filesystem/status, verify host addressability;
+2. register/adopt an already existing workspace after identity/status inspection;
+3. create-and-register for a concrete reason, with registration as part of the same logical operation and a reconciliation receipt if registration fails;
+4. switch primary binding to an already registered tree while preserving the previous tree as secondary/paused;
+5. switch branch only on explicit request and safe preflight; never auto-stash/commit/reset;
+6. retire/unbind while retaining the directory and all changes;
+7. physically remove only through a separately explicit destructive operation after fresh status/association checks and approval; never silently delete dirty/shared/associated trees.
+
+**Instructions-first contract:** goal.bootstrap/role switch must explain what to do, where (exact repository/worktree path, branch, HEAD), how (existing allowed tool, preconditions, validation and expected receipt), and why (role, owner requirement, acceptance, prior evidence and the reason this workspace is selected). Also state what not to do. Worktree guidance explicitly says that the registered dirty path is expected continuation and explains how to preserve its changes. Never invent tool names or claim unverified path access.
+
+**Architecture changes committed:** added bootstrap worktree return fields; instructions-first execution contract (what/where/how/why); project/role preferred-worktree binding and primary/secondary model; worktree operations in section 11; MCP tool surface entries, acceptance tests and outstanding runtime audit questions; simplicity review rejects per-window auto-create, dirty-as-foreign, destructive cleanup and a new manager service.
+
+**Evidence boundary:** design change only. No actual DevCoveer workspace API, Git worktree inventory, local filesystem path, role binding database or live worktree was inspected or modified. Next implementation prerequisite: read-only audit existing DevCoveer/project control state and workspace/Git capabilities; confirm host/runtime identity and real cross-window path accessibility. Reuse existing support or add the smallest binding to the existing store. No deployed behavior is claimed.
+
+
+### Entry 0011 — 2026-12-27 — clarification: worktree binding is project-persistent; switch semantics are separate
+
+**Correction to Entry 0010 wording:** role-to-worktree binding must live in the existing **project-level** control state or existing workspace/worktree inventory, because the preferred role worktree must survive goal completion and be reused by later goals. A goal-specific state may reference the selected worktree for the current claim, but must not be the sole owner of the durable binding.
+
+**Operation distinction:** `worktree.switch` changes the role's preferred/primary pointer to another already registered worktree; it does not change any Git branch and does not clean the previous checkout. `worktree.switch_branch` is a separate explicit Git operation with a fresh preflight; it aborts when uncommitted changes could be affected. Both preserve prior worktree bytes and return exact before/after refs and receipts.
+
+**Architecture current state:** section 10.2 now says project-level control state; section 13 distinguishes the two operations. Architecture latest commit: `48d98283391f5985d1569cf8f36cfb6b01ccd576`, blob `9313784c7b9602f11eb7a069639ea964e7deb95a`. No runtime implementation was made.
+
+
+### Entry 0012 — 2026-12-27 — owner correction: MCP must visibly motivate memory read/write through demonstrated value
+
+**Owner correction:** MCP must motivate agents to actually use memory (search and append), not merely expose passive tools. It should show the model the practical value of reading prior knowledge and saving new findings. The intended behavior is “search before repeating/expensive work; append after material results; show the concrete benefit and truthful persistence/index state”.
+
+**Behavioral contract added to architecture section 5.4:**
+- Before costly diagnostics, unfamiliar procedures, repeated attempts, role handoffs or context/worktree switches, search relevant memory. Bootstrap returns 1–3 highest-value hits, not a long history dump.
+- Each result explains why it matched (lexical/dense/hybrid), freshness, scope/roles, evidence refs, and any recorded next step/known failure. If applicable, instruction explicitly says which verified route/receipt to reuse and which proven dead-end not to repeat, after checking current preconditions.
+- After a material finding, confirmed/rejected hypothesis, reusable procedure, significant failure, change/test/provider receipt, append one concise record. Explain who benefits: next window in the same role, other project roles, or other projects.
+- Append tool returns exact lifecycle evidence: pending vs remote-confirmed accepted vs PG Saved; after PG Saved, lexical/FTS readiness; BGE projection pending/ready/error separately. Return entry ID, scope/roles/goal tag and concise saved text. Never label pending as Saved.
+- Do not automatically call memory.search after every append; avoid an extra DB operation. Show actual FTS/BGE readiness in append receipt instead.
+- Search response returns matched_by, concise content excerpt, freshness, scope/project/role, provenance and any useful stored next action/known failure. It explains relevance only to the extent supported by the actual hit. A no-hit is honest; offer alternate terms/languages or proceed with investigation and append the new finding later.
+- Motivate via useful contextual feedback at bootstrap, role/context transition, before repeated/costly work and after a material result. No nagging per shell command, no logging every thought/trivial step, no blocker when append is skipped, no close/handoff gate.
+
+**Examples captured in design:** search finds prior PG Steward verified Kaggle route + exact receipt and advises checking current preconditions rather than repeating an invalid alias probe; after a new verified result, append confirmation says PG Saved / FTS available / BGE still indexing. These value statements must derive from real hits/receipts, not decorative claims or fabricated time savings.
+
+**Acceptance and simplicity updates:** acceptance now checks that successor windows actually reuse search hits and that significant findings are appended with truthful status; MCP is not noisy or coercive. Simplicity review explains the missing behavior: passive tools alone do not show an agent their utility. This requires response shaping/instructions over the existing memory tools, not a new nudge service, scheduler, telemetry pipeline or extra read-after-write query.
+
+**Architecture commit:** `12d2dc704f8fded3b0f7cfc9d70a08c8614076ff`, blob `335dbeac199764aaf9ae84f7ee95cfdcc2467c5b`. This remains design only; no runtime or memory database was changed.
+
+
+### Entry 0013 — 2026-12-27 — owner correction: DevCoveer is control/transport only; all compute is Kaggle-only
+
+**Owner requirement:** DevCoveer must remain thin and must not be used as a compute host or resource fallback. All calculations and content/data processing for this MCP execute exclusively on Kaggle. The purpose is to avoid abusing DevCoveer CPU, memory, disk and I/O for workloads that belong on Kaggle.
+
+**Allowed DevCoveer work is limited to:** existing auth/identity/admission; compact request IDs and receipt/control metadata; the existing bounded opaque raw spool; authenticated WSS and DISPATCH/RESULT/ACK transport; minimal envelope/protocol checks; and short Git/workspace metadata operations needed to resolve role-bound worktrees (repo identity, path addressability, branch/HEAD, compact status/diff summary). These workspace operations are control-plane actions, not a license to run expensive builds, tests, scans or background jobs on the host.
+
+**Kaggle-only compute includes the complete append/search/data path:** content/schema validation, parsing/normalization, canonical content hashing, PostgreSQL writes, FTS/GIN maintenance and queries, tokenization/chunking, query/document encoding, BGE inference, dense retrieval, filtering/scoring/ranking/fusion, result assembly, summarization/classification, ETL, analytics and batch processing. DevCoveer must not run a local SQL/FTS search, model, embedding service, local corpus/index/cache, compute worker or fallback.
+
+**Degradation rule:** when Kaggle is unavailable, denied admission or out of resource permits, DevCoveer only returns the accurate pending/backpressure state and retains an already accepted opaque request within the existing bounded spool. It does not compute locally, switch to another model/index or enter a hot retry/poll loop. When bounded capacity is exhausted, use existing admission/backpressure semantics; do not move the workload to DevCoveer.
+
+**Resource evidence:** DevCoveer CPU time/utilization, resident memory, spool/disk I/O, network I/O and control-operation duration must be measured against the actual host baseline and existing constraints in the read-only runtime audit. Numeric thresholds are deliberately not invented in this design update; they must come from measured/runtime-supported limits before deployment.
+
+**Architecture changes committed:** section 4.2 now defines DevCoveer as transport/control only and Kaggle as the sole compute/data/search plane; append and search paths explicitly locate every content computation on Kaggle; the risk review, simplicity table, acceptance criteria and next-audit questions now include the hard boundary and resource measurements. Workspace Git metadata inspection remains a bounded control operation.
+
+**Evidence boundary:** documentation only. No DevCoveer runtime, Kaggle notebook, PG schema, BgeQueue, dataset, deployment, host resource configuration or production data was changed or measured. Exact DevCoveer resource ceilings and live route placement remain UNKNOWN until read-only audit.
+
+**Architecture commit:** eb619938429693c02f4092a72fa95dcdb84a08f9, blob ca106d668773bc02863c344095c09d0637325d4d.
+
+
+### Entry 0014 — 2026-12-27 — owner correction: separate project/goal requirements register and owner-only removal
+
+**Owner requirement:** Owner requirements must be registered separately at either project scope or exact goal scope. The MCP must expose a function to add/register them. Project requirements apply to all goals in that project; goal requirements apply only to the named goal and must not leak into other goals. They are not global/project/role memory entries and must not enter the semantic/BGE corpus.
+
+**MCP operations specified:** owner_requirement.add, owner_requirement.list, owner_requirement.review, owner_requirement.acknowledge_review, owner_requirement.propose_withdrawal, and owner_requirement.decide_proposal/confirm_withdrawal. Registration preserves exact owner wording, source reference, source fidelity, project/goal scope, stable requirement ID and immutable revision. The interface must reuse the canonical project register and goal state rather than create a competing copy/service.
+
+**Owner-only removal rule:** an agent may identify contradictory requirements and propose withdrawal/supersession, citing exact target and conflicting IDs/revisions, why they conflict, impact and source evidence. A proposal is non-mutating: all affected requirements remain active while pending. Only an explicit decision from the authenticated owner principal, bound to the exact proposal and target revisions, can withdraw/supersede a requirement. Silence, agent acknowledgment, goal completion, timeout or a newly added revision is not approval. Agent-facing hard DELETE is forbidden; confirmed withdrawal removes the requirement from the active applicable set while retaining original text, revisions, proposal and owner decision in immutable audit history.
+
+**Periodic review:** bootstrap returns a compact active project + current-goal requirement status/ID summary, not a repeated full review prompt. Full text and the explicit re-check prompt appear at initial review, when a requirement changes, or at meaningful checkpoints—milestone/phase transitions, major plan/acceptance changes, role/context handoffs and before consequential actions—not after every command/tool call. owner_requirement.review signals whether a checkpoint review is due; acknowledge_review stores exact reviewed IDs/revisions and checkpoint. This acknowledgment is only an agent review receipt, never owner approval to remove anything. No new scheduler or nagging loop.
+
+**Goal completion:** memory cleanup by goal_id never deletes owner requirements. Project requirements remain applicable across later goals. Goal requirements remain in the closed goal's history but do not apply to a different goal. Withdrawal/supersession always requires the explicit owner decision described above.
+
+**Evidence boundary:** this is a design/worklog update only. No MCP runtime, owner register, project/goal state, PG schema, DevCoveer resource, Kaggle notebook, deployment or production data was changed. The actual canonical goal store and authenticated owner-principal binding remain read-only audit questions before implementation.
+
+
+### Entry 0015 — 2026-12-27 — owner correction: task execution system, dependencies, fixed MAYAK launcher, problems and hypotheses
+
+**Owner requirement / product rationale:** RKB-comments demonstrates that goal progress cannot depend on windows merely reporting status. Roles must be able to turn findings and coordination into prepared work for another role; task creation and dependency completion should lead to execution, not another passive backlog. Work includes analysis, development, configuration, deployment, launch and verification. Problems and hypotheses must be separate, listable records with evidence.
+
+**Simplicity skill applied:** read https://github.com/onedayonemasterpiece/codex-devcoveer-mcp/blob/main/skills/devserver-simplicity/SKILL.md. The observed root is that the prior work_item backlog had some fields/dependencies but lacked mandatory brief validation, dependency release semantics, and a connection to the existing Task Launcher. The chosen design reuses the work_item register, existing role claims, canonical Slack thread and current ChatGPT Task Launcher; it does not add another scheduler, queue, dispatcher daemon, role lock or multi-launcher service.
+
+**Task model:** one canonical task record with task_id, project/goal, work_type, purpose/why, expected outcome, scope/non-goals, deliverable, verifiable acceptance criteria, creator role/window, responsible role, priority+rationale, evidence refs, optional problem/hypothesis links, depends_on IDs, revision, worktree refs and native launcher job/chat refs. task.create requires a complete brief; missing fields are returned and no executable task is created. Work types: analysis, development, configuration, deployment, launch, verification.
+
+**Lifecycle and dependencies:** persisted states are open/running/done/cancelled; ready/blocked are derived. Dependencies are an acyclic all-of DAG within one goal; only done satisfies a prerequisite. task.complete requires deliverable refs and evidence per acceptance criterion. Independent review is another verification task, not a blocking manual-review state. A cancelled task does not release dependents; task.revise changes dependency links with a reason and a new revision.
+
+**MAYAK dispatch:** each eligible task starts one new ChatGPT chat through the existing Task Launcher using explicit MAYAK device_id and stable request_id; never default desktop, round-robin, or fallback launcher. Dispatch occurs on task.create, completion that releases dependents, role relinquish/handoff, and goal.bootstrap/review. If a role already has an active holder, do not create a competing same-role window; expose the ready task to the holder or dispatch after relinquish. Use the launcher’s native job ledger and retry/reconcile semantics; do not copy them into a second queue.
+
+**Problems and hypotheses:** problem is an evidence-backed observation with impact/status and linked tasks/hypotheses. Hypothesis is a testable explanation linked to problems, with prediction/validation method and supporting/refuting evidence; it can be confirmed, rejected or inconclusive. An assessment does not automatically resolve the problem. Both are listable separately and linked bidirectionally with tasks.
+
+**Goal/role guarantee:** goal.bootstrap/goal.review expose task readiness, dependency blockers, open problems/hypotheses and acceptance criteria not yet covered by tasks. Role checkpoints should produce a proven task increment, a new complete task, an evidence-backed problem/hypothesis with next action, or a justified no-action conclusion—not an empty status. No periodic scheduler or close gate is introduced.
+
+**Hard open integration points:** current Task Launcher tool schema exposes chatgpt_start(prompt, device_id, request_id), but the exact MAYAK device_id is not yet verified and no direct server-to-server invocation from DevCoveer MCP has been proven. Read-only audit must verify both; if necessary, wire the existing host/orchestrator action boundary, not a new launcher service.
+
+**Evidence boundary:** architecture and Worklog documentation only. No task registry, problem/hypothesis store, DevCoveer code, Kaggle runtime, PostgreSQL schema, Task Launcher device configuration, production data or live launch was changed. The actual task control store, MAYAK mapping and task.create-to-chatgpt_start event path remain UNKNOWN pending audit.
+
+
+**Entry 0015 follow-up clarification:** worktree-transfer incompleteness belongs to the handoff evidence, not to the task lifecycle. The task itself remains open until its acceptance criteria are met or it is explicitly cancelled; this avoids introducing a hidden extra task status.
+
+### Entry 0016 — 2026-12-27 — owner correction: architecture design, risk-based reviews, documentation work and explicit task navigation
+
+**Owner requirement:** The task system must represent architecture design, architecture review, reviews of decisions, and creation/update/audit of documentation. Work toward a goal is incremental: after each material analysis or execution result, the responsible role decides what should happen next and captures actionable next work as complete tasks. A user/agent must always be able to request the next task for a role or across all roles, and inspect the complete goal register or any typed slice. Tasks require explicit priorities.
+
+**Task taxonomy remains one register:** retained the existing work_item as the sole Task Register. Added work_type=architecture_design; work_type=review with review_kind=architecture|decision|implementation|documentation|plan|other; and work_type=documentation with documentation_action=create|update|audit|reconcile. Existing analysis/development/configuration/deployment/launch/verification remain. No separate architecture, review or docs service/register is introduced.
+
+**Architecture design and review quality:** architecture_design briefs identify the design question, constraints, affected components/contracts and expected architecture note; deliverables cover relevant alternatives/trade-offs, recommendation, consequences/failure modes, compatibility/migration, verification plan and explicit UNKNOWNs. Durable cross-system decisions may be recorded as ADRs; small local changes do not require formal ADRs. Review tasks pin the exact target revision/commit and return a verdict plus evidence-backed findings/severity/consequence/recommendation. Decision reviews inspect assumptions, alternatives, evidence, reversibility and consequences. Independent review is preferred for consequential shared/irreversible/security/data decisions, but every trivial change does not require a separate review and no awaiting-review/approval gate is added. Review and verification are distinct task kinds.
+
+**Documentation tasks:** create/update/audit/reconcile tasks reference target documents and authoritative sources. Acceptance verifies paths/sections, links, examples, commands and consistency with observed code/runtime/contracts; unverified commands are not represented as tested. A doc task is created when a real behavior/schema/API/procedure/architecture change makes docs stale, not after every code edit.
+
+**Priority and navigation:** required priority P0/P1/P2/P3 plus rationale, with no numerical scoring model; priority changes use task.revise and a new revision. task.next(goal_id, role?) returns one highest-priority READY task for the requested role or all roles when role is omitted; it does not claim/start/launch. When nothing is READY it reports BLOCKED candidates and exact dependency reasons. task.list returns all tasks for a goal or project and filters by work_type, review_kind, documentation_action, role, priority, status/readiness, problems/hypotheses and dependencies, with pagination. task.get exposes the exact full record and revision/evidence links.
+
+**Incremental planning and anti-guessing instructions:** after a material result the role inspects existing tasks, acceptance gaps and linked problems/hypotheses, then creates one or more complete follow-up tasks or records a justified no-action result. The model checks for duplicates before task.create; revises an existing task rather than creating a duplicate; never invents task IDs, evidence, priority, role, acceptance or capabilities. If facts are missing, it creates an analysis task only when that task itself can be specified, otherwise asks for the missing fact. No task is required after every tool call, and a complete up-front Gantt plan is not required.
+
+**MCP-native guidance:** for protocol revision 2026-07-28, global instructions are defined in server/discover.instructions; per-tool descriptions plus inputSchema/outputSchema carry precise usage and validation contracts. Do not rely on the legacy InitializeResult.instructions field for 2026-07-28. Instructions are model guidance, not enforcement: the server must validate required fields/enums, goal scope, dependency IDs/DAG, transitions and completion evidence. The architecture records a small prompt question bank comparing tool selection/answer behavior across supported clients before/after description changes. Official protocol references: https://modelcontextprotocol.org/specification/2026-07-28/server/discover and https://modelcontextprotocol.org/specification/2026-07-28/server/tools.
+
+**Devserver Simplicity:** read the current skill at https://github.com/onedayonemasterpiece/codex-devcoveer-mcp/blob/main/skills/devserver-simplicity/SKILL.md. The trigger is the explicit owner decision and identified gap in the current task surface: previous types omitted architecture/review/documentation; no simple task.next existed; tool availability alone did not tell the model how to plan incrementally or avoid guessing. Chosen design reuses the same work_item, current role claims, goal review and native Task Launcher; no additional registries, status, approval gate, scheduler, queue, worker or review service.
+
+**Architecture changes:** expanded section 10.4 incremental role planning; section 11 task brief/type-specific contracts, architecture design, risk-based review, docs, priorities and navigation; section 5.6 MCP server/tool instruction contract; section 13 task.next/list/get semantics; phase 4; acceptance criteria 45–56; audit questions and simplicity table.
+
+**Evidence boundary:** documentation/design only. The live task register, actual MCP runtime/tool schemas, current protocol revision per client, question bank behavior, MAYAK device mapping and launcher integration were not inspected/changed in this update. No live task was created, no runtime deployed and no model training/fine-tuning performed. Implementation still requires read-only audit followed by a minimal change to the existing MCP/store, and behavior tests across the actual ChatGPT/OpenCode/Codex clients.
+
+### Entry 0017 — 2026-12-27 — measurable goal contract and evolving lifecycle simulation
+
+**Owner correction:** A goal normally has a concrete measurable outcome, often a metric. The system must pursue that outcome rather than optimize task count or activity. Every task creator must check that the task contributes to the goal; the executor must receive the current goal and understand the contribution path before acting. Owner corrections/instructions must remain in a finite, queryable authoritative register, distinguished by force level.
+
+**Architecture changes:**
+- Goal can remain a long-lived editable draft; adding context/questions/metric candidates does not auto-activate it. Explicit activation requires an outcome statement, measurable metric or observable acceptance rubric, scope/non-goals and known hard constraints. A baseline can be UNKNOWN only when there is a specific measurement task and authoritative source is defined.
+- Added primary outcome metric semantics: definition/formula, unit/population/window, baseline/target/direction, authoritative source, freshness and guardrails. Goal progress comes from metric readback, not commits/tasks completed. Qualitative outcomes use observable evidence rubrics rather than invented numbers.
+- Added concise Goal lifecycle: draft → active → paused → active → achieved/abandoned. Pause suppresses new dispatch but does not delete/cancel in-flight work. Achievement requires fresh source-backed outcome evidence and mandatory criteria; open optional tasks remain visible.
+- Extended the existing owner requirements register with MUST (hard), SHOULD (recommendation, deviations need rationale) and MAY (advisory). No second instruction registry. Current applicable instructions and deltas must be visible in bootstrap/task.next/task.start. A task packet includes goal revision, outcome/gap, criteria and directives.
+- Added mandatory task goal_alignment: exact criterion refs, contribution_kind, causal rationale and observable success signal. This supports legitimate enabler tasks while refusing orphan work. Creator checks alignment before create; executor sees and rechecks the rationale. Backend validates exact references, while semantic alignment remains a model/review responsibility.
+- Updated Goal MCP surface for create/get/list/revise/activate/transition, metric observation and goal.review. task.complete and goal achievement remain explicitly different facts.
+
+**Simulation:** Added docs/goal-lifecycle-modeling-2026-12-27.md as a persistent, expandable scenario catalogue (model_version 1) and tools/model_goal_lifecycle.py as a small in-memory simulator, expressly not a production service. The document records 30 scenarios covering draft, target setting, instructions, task relevance, execution, metrics, directives, pause, revisions, dependency cycles, collisions, source freshness and goal achievement. Eight invariants are implemented in the script and were executed in an equivalent local model with all eight PASS:
+1. draft → explicit activation with outcome and criterion;
+2. task requires exact goal link + rationale;
+3. task.next role-filter/all-role and P0-P3 ordering;
+4. task.start packet carries goal revision/metric/directive set;
+5. task done does not imply goal achieved;
+6. achievement requires fresh source-backed metric and criterion evidence;
+7. pause suppresses new dispatch without deleting tasks;
+8. unlinked task rejection and DAG cycle detection.
+
+**Simplicity review:** The trigger is explicit owner product direction and an observed design gap (task completion can masquerade as goal progress; executors can receive task titles without outcome context). Reused the same goal record, owner requirement register, task register and role/launcher path. No separate KPI platform, instruction registry, simulation service, database, scheduler, queue or worker is added. The simulation script is offline, in-memory and independent of runtime.
+
+**Open WATCH items:** atomic task.start + role claim under concurrent requests; exact authority/source adapter for metric readback; delivery of instruction revisions to a running remote operation; current DevCoveer MCP discover/tool registration point; MAYAK launcher device/call path; resolution of conflicting MUST directives. These require read-only runtime audit / targeted tests before production claims.
+
+**Evidence boundary:** repository documents and a simulation-only script were created. No production MCP, task register, owner register, project database, Kaggle runtime, DevCoveer runtime, Task Launcher device configuration or product metric source was changed.
+
+### Entry 0018 — 2026-12-27 — second simulation pass: in-flight directives, operation attempts and metric integrity
+
+**Additional scenarios modelled:** G31–G45 expand the catalogue from 30 to 45 situations. The second pass focuses on owner MUST arriving during an in-flight remote operation, task-local corrections, backward compatibility for older owner requirements, metric-definition revisions, sustained targets, leading vs lagging indicators, source corrections, guardrail regression, stagnant outcomes, one task supporting multiple goals, missing suitable roles, concurrent task.next/start, active role holders, failed execution attempts and regression after historical achievement.
+
+**Architecture refinements:**
+- Older owner requirement rows without force level retain MUST semantics; they are not silently weakened during schema evolution.
+- A correction scoped to one task is stored as a new owner-authored task.revise revision with exact source reference. The project/goal requirement register remains two-scope; no task-scope registry is added.
+- Before consequential side effects, the executor refreshes applicable owner directives since task.start. This is not a check after every read. A new conflicting MUST blocks the next conflicting side effect only. For an already-running remote operation, read the native status/receipt; use cooperative cancellation only when genuinely supported and never claim the cancel request proves termination.
+- Clarified Task vs execution attempt vs remote operation. Preserve native Task Launcher/provider ledgers and idempotency handles; do not build a parallel operation state machine. Completion requires domain readback. A verified failed attempt returns the task to open for continuation or explicit cancellation; no task.failed/unknown state is added. Unknown operation outcomes are reconciled by native identity before any restart.
+- Metric observations now pin metric-definition revision and period_start/period_end; changes in formula/population do not permit silent comparison across incompatible readings. Sustained targets can declare a verification window, preventing one-off spikes from proving durable achievement.
+- Multi-goal shared work and missing suitable role are intentionally WATCH items, not invented as fully solved.
+
+**Simulation artefacts:** model catalogue is now model_version 2 with G01–G45. The offline simulator still deliberately implements only a small invariant subset; it was executed and emitted eight PASS results. The scenario document distinguishes design PASS from runtime-verified PASS.
+
+**Simplicity review:** all changes refine existing Goal, owner requirement, task and native execution contracts. No separate KPI service, task execution service, instruction store, queue, scheduler, polling loop or new failed/unknown task status was introduced.
+
+**Evidence boundary:** documentation and offline simulation-only script unchanged in production behavior. The exact runtime event path for instruction deltas into running windows, native cancellation/readback semantics, atomic task.start/role claim, multi-goal shared-task representation and role-gap handling remain unverified and are explicitly WATCH.
+
+
+### Entry 0019 — 2026-12-28 — component discovery, incident lifecycle and architecture completeness
+
+**Owner additions:** model reusable components and incidents explicitly; before designing a new solution, search for what already exists and reuse/adapt it or learn from a verified working example. The catalogue should explain purpose, problem solved, structure, data/interfaces and operational behavior. Continue modeling after documentation changes and identify additional omissions.
+
+**Component architecture:**
+- Added sections 25 and 28–29 to the architecture document. Component is a reusable module, integration/capability, data schema/contract, workflow/recipe/runbook, or reference pattern; not every file/function.
+- Added one component catalogue in the existing project/goal control store with references to primary code/docs/artifacts rather than copied code or a new registry service. Record includes purpose/problem, boundaries, capabilities, typed inputs/outputs, interfaces/contracts, dependencies, execution environment, data/security requirements, cost/capacity, limits/failure/recovery, owner, exact source/version and validation evidence.
+- Distinguished reuse, adaptation and pattern/inspiration; validation levels are observed, tested, verified_in_use and production_verified. A reference pattern cannot be represented as production-ready code.
+- Made bounded component discovery mandatory for substantive architecture_design tasks. The design deliverable records sources/queries, candidate exact versions, fit/compatibility assessment, selected reuse mode or rejection rationale, no-fit gap, and composition manifest (pins, interfaces, adapters/glue, data flow, ownership, evidence and gaps). Architecture review checks this evidence.
+- Version changes are append-only and consumers retain exact pins; a changed contract requires compatibility/migration/rollback impact review. Catalogue admission is limited to assets with a meaningful independent boundary and reuse value.
+
+**Incident architecture:**
+- Added sections 26 and 28–29. Incident is a time-bound impact/recovery event, distinct from underlying Problem, explanatory Hypothesis, corrective Task and native operation/receipt. One Problem can spawn recurring incident instances; incident resolution does not automatically resolve the Problem.
+- Incident is a specialized typed record in the existing Problem/Goal control store, not a second issue tracker/service. It has severity S0–S3, impact/blast radius, append-only timeline, affected goals/components, exact evidence, responsible existing role/holder, actual containment/recovery receipts, verification window and review/actions.
+- Lifecycle is detected → triaged → mitigating → recovering → monitoring → resolved → closed. Resolved requires domain restore evidence and a passed verification window. S0/S1 and recurring incidents require post-incident review; remaining corrective tasks may stay open after incident closure.
+- Recovery tasks reuse the current Task Register/roles/launcher; incident response does not cancel unrelated work by default. Active-goal work links to relevant criterion/guardrail; project-only operational obligations link to an exact owner requirement rather than a fabricated goal.
+- Added security/privacy evidence handling, chain-of-custody, non-disclosure of secrets, recurrence linking, component/runbook/recipe feedback and recovery/rollback requirements.
+
+**Further omissions surfaced:** added a risk-based architecture checklist for data/security boundaries, untrusted inputs, side-effect permissions, idempotency/partial success, graceful degradation, observability and authoritative status, backup/restore/rollback, schema/API migration, provider drift/rate limits, real capacity/cost, evaluation source freshness, reversibility and human authority. It is not a mandatory form for every small change.
+
+**Lifecycle modeling:** appended G46–G60 for catalog discovery, exact pin compatibility, pattern maturity, no-fit/build rationale, provenance/licensing, transitive dependencies, component regression/deprecation, shared multi-goal components, adaptation economics, MUST-vs-incompatible-component, post-incident component learning and catalog scope. Appended G61–G78 for suspected/false-positive incident classification, containment before RCA, recovery verification, monitoring, Problem-vs-Incident closure, recurrence, severity review, no-active-goal operations, parallel work, multiple affected goals, security evidence, unknown remote operations, directives during mitigation and post-close learning. Model iteration named v3.
+
+**Simulator:** extended tools/model_goal_lifecycle.py with component discovery/version/validation checks and incident transition/recovery/review/recurrence checks. Eight additional targeted checks were executed in an isolated Python harness and all emitted PASS. Combined with the previous eight lifecycle invariants, the design now has 16 executable invariant checks represented across the modelling passes. The simulator remains intentionally in-memory; it does not search the real catalogue, validate legal rights, classify real severity, access provider receipts or restore a production service.
+
+**Simplicity review:** one component catalogue in the existing control/data model; incident rows in the existing Problem model; reuse existing Task Register, role claims, owner requirements, memory search and provider ledgers. No new DB/service, second task board, incident worker, event queue, alert scheduler, role, lease or background poller. Search and semantic fit remain bounded model work backed by exact artifacts/evidence.
+
+**WATCH / UNKNOWN:** exact runtime location/schema/tool registration for the catalogue and incident types; how source-of-truth component artifacts and revisions will be indexed; real transaction/authorization semantics; incident adapters/alert intake; evidence access control/chain-of-custody behavior; atomic task/role claim; directive delivery into active windows. This update changes project documentation and the offline modeling script only. No live MCP/runtime, PostgreSQL, Task Launcher, Kaggle or product service was changed.
+
+
+### Entry 0020 — 2026-12-28 — enforce design discovery and incident-aware execution context
+
+**Follow-up found during verification:** merely documenting component.search and incident operations is insufficient if the model can reach architecture design or consequential task execution without receiving them. The MCP workflow now explicitly requires the component search before substantive architecture recommendations and active incident context in bootstrap/goal.review/task.next/task.start.
+
+**Architecture changes:**
+- Added Section 30.1: architecture-design route requires goal/owner context, component.search, exact candidate reads, a discovery record, composition manifest/no-fit rationale and evidence-backed review. If the tool/source is unavailable, the model must record UNKNOWN, not pretend the search ran.
+- Added Section 30.2: active incidents relevant to project/goal/component/current operation are surfaced with ID, severity, state, timeline delta, impact/unknowns, role/holder, component pins, last recovery receipt and restore condition.
+- Added Section 30.3: backend validates record types, required fields, exact refs/revisions, allowed transitions, append-only timeline and evidence gates; model judgment remains responsible for semantic fit, blast-radius/severity reasoning and causal alignment.
+- This is an instruction/schema contract over existing bootstrap/task packet/control store, not a new runtime or automatic-monitoring promise.
+
+**Modeling v3.1:** appended G79–G84 for missing component-search tool/source, missing active incident in context, uncertain severity/blast radius, stale component validation after provider/dependency drift, destructive migration without rollback evidence and missing authoritative recovery-monitoring source. These cases distinguish search-not-performed from no candidate, restoration from sustained verification and historical success from current compatibility.
+
+**Simulator refinement:** component catalog validation now rejects unknown maturity labels and entries without exact source/version. Nine new targeted checks were run in an isolated Python harness; all emitted PASS (bounded discovery; exact reuse pin/compatibility; pattern maturity; no-fit rationale; validation level/provenance; recovery verification; Problem remains open; S1 review gate; new linked recurrence). The previous eight goal/task checks remain from the earlier pass. Total modeled executable invariants across the passes: 17 PASS. The checked harness is not a production/runtime test.
+
+**Evidence boundary:** updated architecture, scenario catalogue, simulator and this Worklog on the project branch. No deployed MCP tool registration, incident monitor, source adapter, PostgreSQL schema, Task Launcher wiring or production incident response was changed.
+**Final acceptance tightening:** added criteria 94–99 for enforced component discovery, active incident delivery in bootstrap/task packets, explicit UNKNOWN when sources are inaccessible, backend evidence/transition validation, real-client tool-selection tests and the boundary against claiming unimplemented live monitoring. The modelling front matter is now model_version 3, updated 2026-12-28.
+
+
+### Entry 0021 — 2026-12-28 — authorization boundaries, indeterminate operations, deadlocks and retry loops
+
+**Owner request:** continue modelling systemic points of failure, especially authorization, ambiguous operations, deadlocks, mutual waits and loops. Reduce risk without multiplying services/state/coordination machinery. Most important outcome is that agents do not guess when they lack evidence.
+
+**Reliability architecture additions:**
+- Added Sections 31–38. The end-to-end action path is split into tool discovery/contract, connector transport, principal/account/tenant, action permission, target access, preconditions, submission, provider acceptance, terminal outcome and domain readback. Proof of one boundary never silently proves the next.
+- Authorization is scoped to provider/endpoint + principal + account/tenant + action + resource + scopes + time/evidence. Credentials/secrets are forbidden in memory/Worklog/task packets. One narrow preflight is required at consequential side-effect boundaries; valid same-scope evidence can be reused and invalidated only by relevant identity/provider/expiry/permission changes.
+- Provider error meanings must be confirmed from that provider's contract. 401/403/404/429/5xx/network timeout are not global diagnoses. No implicit account fallback, scope escalation, ACL bypass or test write to discover permissions.
+- Task/Attempt/Operation remains the existing distinction. UNKNOWN is epistemic, not provider state and not permission to retry. Preserve native request/idempotency/operation identity, reconcile exact request, and only retry on authoritative non-submission/rejection or terminal failure with partial-effect absence and explicit retry-safe semantics. Exactly-once is not promised without provider support.
+- Added a failure/next-action matrix for tool discovery, connector disconnect, identity mismatch, access errors, schema errors, throttling, pre-send network failure, ambiguous timeout/5xx, accepted operation, cancel request and domain postcondition.
+- Deadlock protection uses current task DAG and a transient/derived wait-for graph from existing dependencies, claims and provider receipts. No persistent lock service. Explicit no-hold-and-wait: do not reserve multiple resources or retain a role/resource while waiting on another prerequisite/permission. Role claim stays accountability, not mutex/lease.
+- A blocker must identify exact edge/resource/permission, evidence, unblock owner/signal, next safe action and independent work. If nothing actionable remains, return NO_ACTIONABLE_WORK + one precise blocker/next step; do not generate fake tasks.
+- Loop protection uses existing receipts and compact attempt fingerprint. Same action + same target/input/versions + same failure + unchanged environment/permission/evidence cannot be retried. Diagnostic hypotheses need a discriminating expected signal. No tight polling, endless auth refresh, repeated component search, task factory, or repeated incident restart loop.
+- Added the six-question reliability contract for consequential actions and a complexity guard explicitly rejecting auth registries/vaults, universal capability broker, custom operation ledger, lock/lease/deadlock service, circuit-breaker service, retry queue, polling scheduler and monitor without event source.
+
+**Modelling v4:** appended G85–G98 for discovery/connection/identity/401/403/404/token expiry/revocation/account fallback/unsafe test write/secrets/rate limits/resource access/endpoint drift; G99–G109 for pre-send vs post-send failures, lost provider receipt, no idempotency, 5xx, accepted/running operation, cancel ambiguity, provider success with no domain effect, partial side effect and delayed lookup visibility; G110–G120 for DAG/cross-goal cycles, resource wait cycles, hold-and-wait, stale holder, global blockers, role accountability, cancelled prerequisites, shared provider capacity, role/authority gap and stuck operation; G121–G130 for identical retries, auth loops, polling, repeated hypotheses, metric stagnation, incident flapping, component search loops, duplicate tasks, role ping-pong and activity without evidence. Total catalogue: G01–G130.
+
+**Simulator:** added AuthGrant scoped checks, RemoteOperation reconciliation/retry rules, derived wait-for cycle detection, hold-and-wait rejection and RetryGuard fingerprints. Ten reliability invariants ran in an isolated Python harness: all ten PASS. Combined modeled coverage is 27 invariants (8 goal/task + 9 component/incident + 10 reliability). The harness verifies local policy logic only, not a real provider or deployed runtime.
+
+**Simplicity review:** no new persisted auth store, operation ledger, lock manager, leases, queue, scheduler, polling service, circuit breaker, credential vault or incident monitor. Reuse current connector identity/grant path, procedure/component records, native provider/launcher ledger, Task Register/DAG, role claim/handoff and owner requirements. Wait-for graph/fingerprints are derived from existing evidence.
+
+**WATCH / UNKNOWN:** exact per-provider authorization and consistency semantics; idempotency/lookup support and delayed visibility; actual tool discovery/auth boundary; live grant revocation propagation; atomic cross-goal task/claim updates; resource concurrency limits; trustworthy window-holder terminal receipt. No production changes were made.
+
+
+### Entry 0022 — 2026-12-28 — monotonic provider operation evidence
+
+**Additional defect identified:** even after obtaining a native operation receipt, a later failed/stale status lookup could tempt a model to overwrite the known state with UNKNOWN/ACCEPTED and restart the action. That would turn a read-path failure into a duplicate side effect.
+
+**Changes:**
+- Added Section 33.4: a provider operation's normalized evidence advances monotonically (UNKNOWN → ACCEPTED/RUNNING → terminal; ACCEPTED → RUNNING/terminal; RUNNING → terminal). Terminal observations do not regress. A failed subsequent status read is a separate read failure, not a rewrite of the operation.
+- Conflicting authoritative receipts are append-only reconciliation conflicts; they do not erase prior evidence or authorize a new side effect.
+- Added modelling scenarios G131–G133 and architecture acceptance criteria 119–120.
+- Extended the offline simulator to reject RUNNING → ACCEPTED regression. The simulator implementation was retrieved from the branch and its policy logic was compiled/executed in an isolated Python harness. It emitted 28 PASS lines: 8 goal/task + 9 component/incident + 11 reliability invariants.
+- Updated model version remains 4; scenario catalogue now covers G01–G133.
+
+**Evidence boundary:** exact source file on the branch was compiled/executed in isolation. This still does not prove any provider API's status ordering/consistency, runtime idempotency, actual auth grant state or production lock/claim behavior. No production service or runtime was changed.
+
+
+### Entry 0023 — 2026-12-28 — separate owner authority and recover partial workflows
+
+**Further failure cases found:**
+- Technical provider permission can exist while owner MUST forbids the action; conversely owner authorization cannot grant technical permissions. Task scope is a third independent boundary.
+- A multi-step workflow may have committed earlier side effects before a later step fails. Restarting the whole sequence can duplicate already successful operations.
+- Reusing an idempotency key with a changed payload can conflate two different logical requests.
+
+**Changes:**
+- Added Section 40: consequential action requires technical permission + owner authority/current directives + task/goal scope. These are separate proofs. Existing owner requirements and exact user/task source are reused; no approval registry.
+- Added Section 41: record expected step postconditions/receipts; after failure reconcile every prior side effect; resume from the first non-success step; compensating action is itself a new authorized, idempotent and verified side effect. Use provider transactions when genuinely available, do not emulate atomicity.
+- Added G134–G147 covering owner-vs-provider permission, task scope, partial multi-target writes, compensation, payload/idempotency mismatch, status lookup failure after RUNNING, provider concurrency, owner waits, UNKNOWN reason taxonomy, expired receipt retention, live directive change and cross-window duplicate writes.
+- Added architecture criteria 121–126.
+- Extended the in-memory simulator with owner action authority, multi-step resume decision and logical request/payload fingerprint. Three additional invariants pass. The model now has 31 executable checks: 8 goal/task, 9 component/incident and 14 reliability. The updated simulator logic was mirrored from the committed source into the isolated Python harness, compiled and executed; all 31 checks emitted PASS. The local harness run does not claim that a checked-out repository path or deployed runtime was executed.
+
+**Simplicity review:** still no custom saga engine, approval register, auth store, retry queue, lock manager or parallel operation ledger. The workflow step sequence is a normal task deliverable; evidence is drawn from existing native provider/launcher receipts.
+
+**Evidence boundary / WATCH:** per-provider permission and request retention/idempotency semantics; exact policy for compensation/rollback; atomicity of cross-window same-target writes; native provider concurrency limits. No production service or runtime was changed.
+
+
+### Entry 0024 — 2026-12-28 — crash-only worker model and repeated takeover
+
+**Owner's operational assumption:** an executor window typically lasts around 5–20 minutes and may stop responding or disappear at any point, including before final checks/report. This is model input, not a measured runtime SLA.
+
+**Architectural defect found:** the earlier rule “next window reads the append-only journal” preserved context only when that journal had been written. It did not guarantee durable artifacts, criterion-level final checks, or prevent an old window from waking after a new successor had started. A role holder/heartbeat alone cannot safely solve the race.
+
+**Changes:**
+- Added architecture Section 42: disposable executor windows; distinct Task/attempt/checkpoint/provider operation; bounded durable work units; artifact+readback checkpoints; task.start CAS and monotonic execution generation; server-enforced fencing; native operation reconciliation; successor context; evidence-based completion independent of final report; replan after repeated no-progress; explicit guarantee boundaries.
+- Added acceptance criteria 127–146. One narrow generation field/guard reuses the existing Task/Task Launcher execution path; no separate worker registry, lease service, heartbeat daemon, retry queue, watchdog, checkpoint database or workflow engine.
+- Added modeling v5 with G148–G190, including silent death, provider request/receipt gap, old-window resurrection, simultaneous successor race, repeated window deaths, late final report, verifier death, expired credentials, dirty local worktree, partial incident recovery and paths that bypass fencing.
+- Extended the in-memory simulator with 10 worker lifecycle checks. Total: 41 executable invariants (8 goal/task, 9 component/incident, 14 reliability, 10 crash-recovery).
+- The model explicitly refuses to claim production failover: runtime WATCH remains for CAS transactionality, fencing coverage of every write path, launcher lifecycle receipts, checkpoint storage/readback, and provider operation lookup/retention.
+
+**Core reliability rule:** a window may disappear; committed task progress must not. The next suitable executor resumes from the last durable verified unit. A stale executor is fenced from new writes, while an already in-flight provider operation is reconciled by its native identity.
+
+**Simplicity review:** one existing task record/event path, the existing Launcher attempt receipt and provider operation ledgers, shared artifact storage; no general-purpose lease/lock or recovery service. The checkpoint tool is only an extension of the Task event path if the current append API cannot enforce the same generation check.
+
+**Evidence boundary:** script-level tests validate the in-memory transition model only. No MCP, Task Launcher, provider, Kaggle, PostgreSQL or production system was changed or tested. No claim is made that current runtime already supports atomic generation fencing or automatic takeover.
+
+
+
+### Entry 0025 — 2026-12-28 — on-demand stale-attempt detection
+
+**Последний пробел failover-модели:** раньше был определён безопасный takeover, но не было достаточно точно описано, как следующему окну обнаружить, что прежнее просто молчит. Heartbeat/timeout нельзя считать доказательством смерти, однако ждать финального сообщения тоже нельзя.
+
+**Changes:**
+- Added Section 42.10: task.next derives TAKEOVER_CANDIDATE from durable-progress age, expected work-unit duration and native operation progress. Initial illustrative threshold is 5 minutes for ordinary bounded units, not a global lease or death proof.
+- Long-running native jobs with advancing receipts are attached/reconciled, not duplicated. When no native operation is progressing, fully enforced fencing permits CAS takeover even if the old window may still be alive.
+- Added G191–G196 and acceptance criteria 147–151.
+- Added an executable stale-candidate predicate to the offline simulator: threshold reached + no native progress => candidate; fresh progress or an advancing native operation => no candidate.
+- New crash-recovery checks: 11; total design invariants in the harness: 42.
+
+**Evidence boundary:** threshold selection is an initial model parameter derived from the owner-supplied 5–20 minute window duration and 1–2 minute checkpoint target. It must be tuned from actual runtime observations. The candidate itself never starts a takeover; task.start must still win atomic CAS and enforce fencing. No runtime was changed.
+
+
+
+### Entry 0026 — 2026-12-28 — quantify checkpoint cadence under short-lived windows
+
+**Model:** 10,000 seeded trials, 30 minutes total work, executor lifetimes Uniform(5,20) minutes; completed work units are durable, an interrupted unit is replayed. Tested chunk sizes 1, 2, 5, 10 and 30 minutes.
+
+**Results:** 1-minute units averaged 3.03 windows and 1.01 minutes lost work; 2-minute units 3.11 windows and 2.19 minutes lost; 5-minute units 3.34 windows and 5.80 minutes lost; 10-minute units 4.52 windows and 21.33 minutes lost. A 30-minute indivisible unit did not complete in 1,000 windows because every window is at most 20 minutes.
+
+**Conclusion:** 1–2 minute durable work units are a reasonable initial target for this failure model. Very frequent sub-minute writes may reduce loss further, but checkpoint overhead was not included, so the model does not justify that complexity. The result is a sensitivity model, not an operational forecast.
+
+**Changes:** added Section 19.9 and a deterministic stdlib-only Monte Carlo function to the offline simulator. The 42 state-machine invariants remain separate from this stochastic comparison. No runtime was changed.
+
+
+### Entry 0027 — 2026-12-28 — every window must create value; review return and prioritization
+
+**Owner corrections incorporated:**
+- A window must not merely read context/memory or heartbeat; a normal execution attempt must make a verifiable contribution to the goal.
+- Review/rework must state why a task was returned. A separate comment service is not required; append-only task-body revision is sufficient.
+- Goal/task prioritization needs an accountable role; RKB's existing Global Driver is the best fit. Do not add a fifth permanent role.
+- Memory must be actively useful for reads/writes, but must never replace GitHub, canonical docs, source code or runtime readback.
+- Repeated windows must converge on a measurable result rather than creating an endless backlog.
+
+**Changes:**
+- Updated Global Driver charter with goal-level prioritization.
+- Strengthened 5.2/5.4 with meaningful attempt outcomes; context/memory-only activity is not value; GitHub/source remains canonical.
+- Updated Review task contract to require actionable revise/reject findings.
+- Added Sections 43–47: attempt contribution types; task-body review/rework history; prioritization accountability/triggers; memory guidance; goal convergence rules.
+- Embedded value/memory/review/prioritization guidance into MCP global and tool instructions.
+- Added acceptance criteria 152–175.
+- Added modelling v6 scenarios G197–G241 (45 scenarios) for no-value windows, rework explanation, priority owner, memory/source precedence, endless iteration and goal achievement with optional backlog.
+- Added 16 offline design checks, expected total 58 with prior 42. A separate focused Python harness executed nine representative value/review/priority/memory/convergence policy checks; all nine passed. The full remote-branch simulator file was not executed end-to-end in the local main checkout, so no claim is made that all 58 checks have run.
+- Limits are diagnostic triggers, not arbitrary task/goal failure timers: two no-progress attempts resegment; two same review returns adjudicate; three done tasks without metric/leading-indicator progress cause causal review.
+
+**Evidence boundary:** architecture and offline model only. No MCP runtime, Task Register, Task Launcher, role assignment or GitHub task schema changed. Current runtime support for task-body revisions, review evidence, attempt contribution and priority accountability must be verified before implementation.
+
+
+
+### Entry 0028 — 2026-12-28 — milestone/run-driven decomposition and blocker escape (v7)
+
+**Owner clarification:** an agent-window launch is not an engineering iteration. A window is a disposable worker attempt; an engineering iteration is an observed change/experiment followed by a real target-runtime debug run, terminal evidence, output/domain readback and a new conclusion/next action. A goal must move toward the end-to-end product outcome, not merely accumulate tasks, reviews or windows.
+
+**Simplicity skill applied:** read canonical GitHub main file codex-devcoveer-mcp/skills/devserver-simplicity/SKILL.md, blob dbc6271eecf2ba12a261bdcf6f009424cc432412. Its core review rules were applied: observed failure / user requirement, root cause, existing mechanism first, no new scheduler/queue/registry/lease/status/gate without evidence, no human approval bottleneck, and continue independent work.
+
+**RKB evidence inspected from canonical default-branch files:**
+- rkb-comment/docs/operations/tasks/RKB-MAIN-002-opencode-local-rkb-tool-binding.md: Main v37 Notebook exact size 300,491 bytes; no model-originated OpenCode rkb_search call; rkb_search_requests=0, opencode_rkb_model_request_attempts=0; PG source bundle Base85 projection 942,155 bytes would take Main to 1,242,646 bytes, above the 1,000,000-byte envelope.
+- rkb-comment/docs/operations/tasks/RKB-PG-001-stagec-source-envelope.md: exact Notebook envelope is a real requirement; local candidate 950,825 bytes and Stage-C 105/105 tests did not substitute for the actual target Notebook run; prior provider run exposed an actual Stage0 bootstrap/import failure.
+- rkb-comment/docs/operations/tasks/RKB-PG-004-saved-source-bundle-export.md: the exact existing payload/manifest was verified but not exported to /kaggle/working; this is a concrete output-transport milestone, not an abstract hardening idea.
+- rkb-comment/docs/operations/WINDOW_LIFECYCLE_AND_EXECUTION_RELIABILITY.md, sections 3/3a: the real run loop is observe exact prior run → isolate failure → falsifiable hypothesis → smallest fix/instrumentation → regression → tests → source-pinned Notebook → exact kernel run → terminal output/readback. Local PASS, a push receipt or a handoff do not substitute for runtime evidence.
+
+**Architectural changes:**
+- Added Section 48: Goal → capability/component → milestone → task → verification/run receipts. A milestone is a criterion group inside the versioned Goal decomposition artifact; it reuses existing task DAG and criterion refs. No milestone service, scheduler, table, queue, status machine or new per-task milestone field.
+- Added Section 49: runtime verification ladder (local, integration, real target debug run, same-run output/domain readback); each runtime milestone names its earliest safe run. task.next derives nearest runnable debug target and missing prerequisite from existing tasks/receipts.
+- Added Section 50: blockers are scoped, evidence-backed statements with a distinguishing next probe; blocker escape reuses GitHub/docs, current tools/identities, component reuse, experiments, Tasks and exact provider receipts. One blocked target does not block unrelated milestones.
+- Added Section 51: existing Problem/Hypothesis + Task/run evidence is the experiment lifecycle; hypotheses need predictions and falsifiable experiments; inconclusive advances to a new experiment rather than stopping the workflow.
+- Added Section 52: Value Owner, Goal Integrator/Prioritizer, Decomposer, Analyst, Component Owner, Builder/Runtime Operator and Verifier are accountabilities, not mandatory permanent agents. RKB Global Driver/PG Steward/FIOO/FQO remain the existing role owners.
+- Added Section 53: illustrative RKB M0–M8 path (1 MB envelope, RKB CLI, PG substrate, real retrieval, OpenCode model tool, Gemini/Gemma routes, filter recall, Main integration, repeatable delivery).
+- Added Section 54: engineering convergence measured by milestone/run evidence; the v6 heuristic “three completed tasks without metric movement” is superseded because task count is not a reliable stagnation signal.
+- Added Section 55 simplicity audit table and criteria 176–205.
+
+**Fencing simplification:** earlier v5 text made a new execution-generation field appear mandatory. This is now conditional only after evidence of a concrete stale-writer bypass. Prefer existing Task/Launcher claims, exact request/job IDs, task revisions, worktree expected-head/workspace guards and provider idempotency/receipts. No new generation/lease/watchdog by default. Overlap protection is target-local; other milestones continue.
+
+**Simulation:** added G242–G300 (59 cases) and 16 grouped executable tests covering 18 logical invariants. The intended total is 74 grouped offline checks (58 existing + 16 new). The current remote-branch simulator file has not yet been executed end-to-end. A separate focused Python harness mirroring the 16 v7 grouped checks ran 16/16 PASS; this verifies the new design logic but is not a full execution of the committed 74-check script. The v7 additions include decomposition coverage, real-run proof, exact output readback, blocker evidence, hypothesis conclusion, repeated-experiment suppression, material redecomposition triggers and independent milestone progress.
+
+**No runtime changes:** no RKB task register, Kaggle Notebook/kernel, Task Launcher, production service, database, or DevCoveer runtime was modified. Current existence/atomicity of native claim and target-level write guards is a runtime WATCH; no additional fencing field is assumed.
+
+
+
+## Entry 0029 — Memory-first cross-project unblocking, agent-led reuse (2026-12-28)
+
+**Owner clarification:** when a window encounters a problem, it should search deeply and broadly in Memory by the substance of the situation, not the word “blocker”; semantic search is especially valuable for analogues phrased differently and solved in other projects. A one-time owner explanation should prevent the same issue/question from recurring.
+
+**First architecture pass:** added §56 and v8 scenarios G301–G320/C206–C223 for deep cross-project search, all accessible global/project/role memory, semantic + lexical retrieval, reuse, and persisting new findings. Owner then corrected an over-formalized part: the agent should use its own judgment; Memory must not create a per-hit validation/approval protocol.
+
+**Simplification made:**
+- §56.4 now says the agent interprets hits freely: reuse, adapt, combine, search further, or ignore. No mandatory validation checklist, hit gate, approval or Memory-specific precondition protocol.
+- §56.5 explicitly avoids repeating a prior investigation just because a new window/project is involved; the agent decides naturally whether anything needs rechecking.
+- §56.6 emphasizes durable reuse of one-time owner explanations/corrections through the ordinary memory.append; no required structured template or waiting for runtime acceptance for an explicit owner correction.
+- §5.4 now tells the agent to search across all accessible projects and roles whenever work unexpectedly stalls, and leaves interpretation/application to agent judgment.
+- Modeling v8 scenarios G301–G320 were revised to encode agent autonomy rather than formal proof-of-equivalence gates. The 8 behavioral invariants replace the previous claim of 10 executable checks.
+- No changes to the simulator or production runtime were made. The committed simulator remains v7; it deliberately does not attempt to mechanize model judgment. No MCP/Kaggle/PG/Task Launcher/DevCoveer runtime changed.
+
+**Current interpretation:** Memory is accumulated project experience, not a second authority/control plane. Broad search should surface prior context; the agent decides what to do with it. Existing source-of-truth and consequential-action rules continue to apply where they already exist, without any extra Memory-specific ceremony.
+
+
+## Entry 0030 — Reusable Solution Memory and project harvest (2026-12-28)
+
+**Owner idea:** after achieving a working result, reconstruct and save the reusable solution so a future agent can find it for a different Goal. Consider importing existing projects to extract already working, debugged solutions, using Problem→Solution and operational evidence (strengths, weaknesses, limits, trade-offs).
+
+**Architecture §57 added:**
+- Solution Card is a content format in the existing memory_entry, not a new table/kind/registry. Use existing kinds such as procedure/result/finding.
+- Atomic capability, not project dump or one row per Task. The retrieval core starts with Problem → Working solution → Use when → Limits and should fit one coherent ~256-token first chunk.
+- Decompile/reconstruct the as-built outcome backwards through component chain, interfaces, runtime, configuration, tests and operational evidence. Distinguish intended docs from actual working path.
+- Record only evidenced strengths/limits across functional, integration, operational, performance/capacity, cost, reliability, security, maintainability and operator ergonomics; omit unmeasured claims.
+- State evidence honestly: operationally proven vs reproducibly tested; implementation-only is not marketed as working.
+- Existing project import is read-only, evidence-led curation. Keep compact card + exact source refs; do not dump repositories, raw logs or secrets into memory.
+- Validate retrieval by blind, natural-language task queries without revealing source-project/file/component names. Compare task-level usefulness rather than embedding/count metrics.
+- No new solution corpus, schema, score, graph, crawler, promotion workflow, review queue or service.
+
+**Model:** lifecycle model updated to v9 with G321–G340 and 11 behavioral invariants. No simulator implementation was changed; blind retrieval quality must be empirically tested with the actual Memory corpus/model, not simulated as a deterministic rule.
+
+**Runtime:** no production Memory entries, project imports, MCP/Kaggle/PG/DevCoveer/Task Launcher changes were made. This is architecture/model/worklog only.
+
+
+## Entry 0031 — Ground architecture in existing DevCoveer reuse and project evidence (2026-12-28)
+
+**Owner correction:** previous draft was too theoretical. The server already exposes many projects through Codex DevCoveer; inspect actual repositories, current reuse implementation, tests, operational artifacts and existing backlog before changing architecture. Avoid inventing a second pattern/catalog when the platform already has one.
+
+**Read-only project reconnaissance performed through DevCoveer:**
+- Discovered local projects/worktrees including regional-knowledge-base (19 worktrees), events-bot-new (9), vibepublish (3), street-story (2), projects-hub (4), idea-hub (3), ai-resource-control (2), live-interaction (2), my-data-hub (2), codex-devcoveer-mcp, wonderful-lections.
+- Inspected the existing DevCoveer reuse catalog and runtime: docs/cross-project-reuse.md, docs/quality/reuse-catalog.yaml, runtime/reuse_quality.py, reuse_context/reuse_portfolio/quality_inventory surfaces and tests/test_operational_quality_phase1.py.
+- Existing reuse Phase 1 already provides 8 capability cards, semantic donor selection by the working model, compact task/Direct Ops context, and bounded expansion (max five explicit cards). Catalog is navigation_only; no separate LLM router, database, service or approval gate. Phase-1 acceptance report (2026-10-03) has 341 passed / 4 skipped and D06 four-case semantic smoke, but that is a scoped smoke, not a broad retrieval benchmark.
+- Current reuse_portfolio returned 8 cards, coverage_gaps=[], baseline unchanged. Code inspection establishes that this means source refs/portfolio drift are covered; it does not prove installation, serving, acceptance or task-level retrieval success. Current quality_inventory leaves many consumer installed/served/acceptance fields unknown; catalog last observed 2026-10-03.
+- Read actual donor sources: Events Smart Update caller inventory + typed outcomes; VibePublish private Media Store and social publication contracts/assets; DevCoveer durable process recovery/incident observability/allowlisted Street Story operator; AI Resource Control shared quota/lease authority; Live Interaction native WSS decision; My Data Hub Kaggle provider contracts.
+- Existing OPQ-06/07/09 are the bounded extraction backlog: Kaggle primitives with Events; provenance/accepted outcomes without deterministic semantic engine; neutral edge primitives only at natural change. Do not duplicate these tasks.
+
+**Architecture updated:**
+- Rewrote §57 to use the existing reuse catalog as the compact navigation map and ordinary Memory entries as detailed problem/solution experience; no second registry/schema/service.
+- Removed unsupported fixed 256-token first-chunk design. Chunking/search presentation for solution narratives needs real query tests, not an asserted token budget.
+- Use actual catalog concepts/fields: stable capability ID, kind, owner, intents, canonical paths, source observation, owns/excludes, consumers, quality/incident refs; distinguish donor type from installed/served/accepted state.
+- Added §58 grounding audit with actual project examples, concrete capability boundaries, evidence limits and exact source links/checkout SHAs.
+- Updated lifecycle model to v10 with G341–G356 grounded scenarios. It records that D06 was only four smoke queries, coverage_gaps is not retrieval/production acceptance, and the actual project-specific no-overgeneralization boundaries.
+- No memory entries were imported/created in the production Memory corpus during this turn. No production service, MCP, PostgreSQL, Kaggle, Task Launcher or DevCoveer runtime was modified; all project probes/reads were read-only.
+
+**Key source checkouts:** DevCoveer `ccd5d9ebe9c12125640b5deb9a1ef2ca999828f4`; Events `8f9f70e267cfd06aaa90d42310d1cf0c0fb4fd9b`; VibePublish `c94ea40e8db471ba460a4f3c2f783a12910d5061`; AI Resource Control `f31738077dc4ad3f1e141a9eb252f84bce7d5379`; Live Interaction `cbcba0b494f0eb33efec7e14864b8cc9c4cf9746`; My Data Hub `05e7c2685ec57e0483a545e8b1f13857d406370c`. These are exact read checkouts, not assertions that each is fresh remote main or currently deployed.
+
+
+## Entry 0032 — Audit whether reuse catalog is used/populated; separate target Project Memory (2026-12-28)
+
+**Owner challenge:** verify that DevCoveer reuse catalog is actually used, whether models add cards themselves, and distinguish it from the intended import into searchable project Memory of proven/exploited solutions.
+
+**Evidence that the navigation catalog is delivered and has been used:**
+- Read source builder in codex-devcoveer-mcp checkout ccd5d9ebe9c12125640b5deb9a1ef2ca999828f4, scripts/build-clean-host-runtime.py: native task prompt injection composes requirements + _reuse_prompt(project.path) + task prompt; OpenCode backend composes boundary + requirements + reuse + task prompt; clean runtime copies docs/quality/reuse-catalog.yaml to installed runtime.
+- tests/test_clean_host_canonical_runtime.py asserts both prompt injection paths.
+- Retrieved immutable OpenCode evidence dvt_f2564aff1d0c477fb1532d705b7630bd with get_task_evidence(full_safe): completed smoke task on nemotron-3-ultra-free; its prompt contained all 8 catalog IDs/intents, and the model semantically selected correct four donor cards for paraphrased microphone, Kaggle lifecycle, POI provenance and lost-response cases. This is direct evidence of actual map delivery and use in one smoke task, not only unit tests.
+- Important limit: evidence contains two user prompts + two assistant responses and no reuse_context tool call. Model used only compact id/kind/owner/intents map; no evidence it expanded canonical paths, owns/excludes or quality refs. It claimed a catalog exclusion without expanding details. Distinguish prompt injection/summary selection from deep card expansion and actual implementation reuse.
+- The 30-day OpenCode journal search for literal reuse_context returned no matches, but journal coverage alone cannot show prompt usage because injected prompt text is not necessarily logged. Current observability does not measure frequency/usefulness.
+- Installed bridge and opencode backend files exist; runtime file probe marks loaded process version/SHA not observable. Source injection path and historical smoke evidence are proven, but current loaded process equality/fresh production use is not.
+
+**Evidence that the catalog is not self-populating:**
+- Canonical YAML has 8 cards, observed_on=2026-10-03, SHA 4b8ef721…
+- Runtime routes reuse_context for reads. No dedicated append/import/promote action for capability cards found in inspected runtime schemas/action dispatch.
+- reuse_portfolio_record only persists local JSON portfolio digest/drift baseline; it does not append or modify YAML cards.
+- Generic project file-writing/Git capabilities do not constitute an automatic ingestion pipeline. No automatic extraction/promotion from goal completion was found.
+
+**Critical correction to our architecture assumption:**
+- DevCoveer reuse catalog is compact navigation, not the requested destination for project Memory.
+- Earlier claims that there is an existing memory_entry, memory.append, global/project/role memory API, and PostgreSQL/FTS/BGE project-memory write/search contract were unsupported by source evidence. Removed these as established facts from architecture.
+- Searches of RKB and DevCoveer source did not establish these APIs. This does not prove a separate Memory service is absent elsewhere; the actual project-memory service/read/write path, scopes/ACL, indexing, chunking and search interface remain UNKNOWN until found.
+- OPQ-06/07/09 are code reuse/extraction backlog, not the user's requested project-memory import. Do not equate them.
+
+**Docs updated:**
+- Architecture §57 now explicitly separates DevCoveer navigation catalog from target project Memory and marks actual Memory store/API as UNKNOWN. Removed unsupported assumptions about memory_entry/memory.append/FTS/BGE. Explicitly identifies target import as the requested outcome.
+- Architecture §59 records actual prompt injection, one real smoke task, lack of card expansion in that task, no auto-population path, and actual Memory discovery as next required work.
+- Lifecycle model v11 / G357–G364 encodes the evidence and unknowns.
+
+**No project Memory entries were imported or created. No runtime, catalog YAML, services, databases or tool code were modified in this audit. Only idea-hub architecture/model/worklog docs were changed.**

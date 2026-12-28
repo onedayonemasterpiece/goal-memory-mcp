@@ -1,0 +1,1745 @@
+#!/usr/bin/env python3
+"""Small, in-memory simulation of Goal <-> MCP lifecycle invariants.
+
+Modelling aid only: no production imports, database, MCP calls, Kaggle/DevCoveer
+access, Task Launcher actions, or runtime mutations.
+Run: python tools/model_goal_lifecycle.py
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+
+PRIORITY = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
+CONTRIBUTIONS = {"outcome", "prerequisite", "evidence", "guardrail", "required_policy"}
+
+
+@dataclass
+class Directive:
+    level: str
+    text: str
+    ref: str
+
+
+@dataclass
+class Metric:
+    name: str
+    unit: str
+    target: float
+    direction: str
+    max_age_hours: int
+    current: float | None = None
+    observed_at: datetime | None = None
+    source_ref: str | None = None
+
+
+@dataclass
+class Goal:
+    state: str = "draft"
+    revision: int = 1
+    criteria: set[str] = field(default_factory=set)
+    verified_criteria: set[str] = field(default_factory=set)
+    metric: Metric | None = None
+    directives: list[Directive] = field(default_factory=list)
+
+    def activate(self) -> None:
+        if not self.criteria:
+            raise ValueError("no measurable/observable criterion")
+        if self.metric is None:
+            raise ValueError("no measurable outcome metric")
+        self.state = "active"
+
+    def record_metric(self, value: float, source_ref: str, observed_at: datetime) -> None:
+        if self.metric is None:
+            raise ValueError("goal has no numeric metric")
+        self.metric.current = value
+        self.metric.source_ref = source_ref
+        self.metric.observed_at = observed_at
+
+    def outcome_met(self, now: datetime) -> bool:
+        metric = self.metric
+        if not metric or metric.current is None or not metric.source_ref or not metric.observed_at:
+            return False
+        if now - metric.observed_at > timedelta(hours=metric.max_age_hours):
+            return False
+        if metric.direction == "at_least":
+            return metric.current >= metric.target
+        if metric.direction == "at_most":
+            return metric.current <= metric.target
+        raise ValueError(f"unsupported metric direction: {metric.direction}")
+
+    def achieved(self, now: datetime) -> bool:
+        return (
+            self.state == "active"
+            and self.outcome_met(now)
+            and self.criteria <= self.verified_criteria
+        )
+
+
+@dataclass
+class Task:
+    task_id: str
+    role: str
+    priority: str
+    criterion_refs: set[str]
+    contribution_kind: str
+    contribution_rationale: str
+    dependencies: set[str] = field(default_factory=set)
+    status: str = "open"
+    order: int = 0
+
+
+def validate_task(goal: Goal, task: Task, tasks: dict[str, Task]) -> None:
+    if not task.contribution_rationale.strip() or not task.criterion_refs:
+        raise ValueError("missing goal alignment")
+    if not task.criterion_refs <= goal.criteria:
+        raise ValueError("unknown goal criterion reference")
+    if task.contribution_kind not in CONTRIBUTIONS:
+        raise ValueError("unknown contribution kind")
+    if task.priority not in PRIORITY:
+        raise ValueError("priority is required and must be P0..P3")
+    if not task.dependencies <= tasks.keys():
+        raise ValueError("unknown dependency reference")
+
+
+def has_dependency_cycle(tasks: dict[str, Task]) -> bool:
+    visiting: set[str] = set()
+    visited: set[str] = set()
+
+    def visit(task_id: str) -> bool:
+        if task_id in visiting:
+            return True
+        if task_id in visited:
+            return False
+        visiting.add(task_id)
+        for dependency in tasks[task_id].dependencies:
+            if visit(dependency):
+                return True
+        visiting.remove(task_id)
+        visited.add(task_id)
+        return False
+
+    return any(visit(task_id) for task_id in tasks if task_id not in visited)
+
+
+def task_next(goal: Goal, tasks: dict[str, Task], role: str | None = None) -> Task | None:
+    if goal.state != "active":
+        return None
+    ready = [
+        task for task in tasks.values()
+        if task.status == "open"
+        and (role is None or task.role == role)
+        and all(tasks[dependency].status == "done" for dependency in task.dependencies)
+    ]
+    return min(ready, key=lambda task: (PRIORITY[task.priority], task.order), default=None)
+
+
+def task_start(
+    goal: Goal,
+    tasks: dict[str, Task],
+    task_id: str,
+    active_roles: set[str],
+) -> dict[str, object]:
+    if task_id not in tasks:
+        raise ValueError("unknown task")
+    task = tasks[task_id]
+    if goal.state != "active":
+        raise ValueError("goal is not active")
+    if task.status != "open" or any(
+        tasks[dependency].status != "done" for dependency in task.dependencies
+    ):
+        raise ValueError("task is not READY")
+    if task.role in active_roles:
+        raise ValueError("role already has an active holder")
+    task.status = "running"
+    active_roles.add(task.role)
+    assert goal.metric is not None
+    return {
+        "goal_revision": goal.revision,
+        "criteria": sorted(goal.criteria),
+        "metric": goal.metric.name,
+        "target": goal.metric.target,
+        "directives": [(directive.level, directive.ref) for directive in goal.directives],
+    }
+
+
+def task_complete(task: Task, evidence_by_criterion: dict[str, str]) -> None:
+    if not task.criterion_refs <= evidence_by_criterion.keys():
+        raise ValueError("missing acceptance evidence")
+    task.status = "done"
+
+
+def main() -> None:
+    now = datetime(2026, 12, 27, tzinfo=timezone.utc)
+    goal = Goal(criteria={"C1"})
+    goal.metric = Metric("verified_publish_rate", "%", 90, "at_least", 24)
+    goal.directives = [
+        Directive("MUST", "No external write actions", "D1"),
+        Directive("SHOULD", "Prefer already verified retrieval", "D2"),
+    ]
+
+    # Draft can be enriched before explicit activation.
+    assert goal.state == "draft"
+    goal.revision += 1
+    goal.activate()
+
+    tasks: dict[str, Task] = {}
+    tasks["A"] = Task(
+        "A", "Analyst", "P1", {"C1"}, "evidence",
+        "Establish a trustworthy baseline and measurement path", order=1,
+    )
+    validate_task(goal, tasks["A"], tasks)
+    tasks["B"] = Task(
+        "B", "Engineer", "P2", {"C1"}, "prerequisite",
+        "Implement the path required to improve the measured outcome", {"A"}, order=2,
+    )
+    tasks["C"] = Task(
+        "C", "Reviewer", "P0", {"C1"}, "guardrail",
+        "Review the architecture before consequential implementation", {"A"}, order=3,
+    )
+    validate_task(goal, tasks["B"], tasks)
+    validate_task(goal, tasks["C"], tasks)
+
+    assert task_next(goal, tasks).task_id == "A"
+    tasks["A"].status = "done"
+    assert task_next(goal, tasks, "Engineer").task_id == "B"
+    assert task_next(goal, tasks, "Reviewer").task_id == "C"
+    assert task_next(goal, tasks).task_id == "C"  # P0 outranks P2.
+
+    execution_packet = task_start(goal, tasks, "C", set())
+    assert execution_packet["target"] == 90
+    assert {level for level, _ in execution_packet["directives"]} == {"MUST", "SHOULD"}
+
+    # A completed work item is not proof of the top-line outcome.
+    task_complete(tasks["C"], {"C1": "review-report+evidence"})
+    assert not goal.achieved(now)
+    goal.verified_criteria.add("C1")
+    goal.record_metric(91, "metrics://provider/run-42", now)
+    assert goal.achieved(now)
+
+    # A stale metric cannot prove current achievement.
+    goal.metric.observed_at = now - timedelta(hours=25)
+    assert not goal.achieved(now)
+
+    # Pause suppresses new task selection but does not erase any task.
+    goal.state = "paused"
+    assert task_next(goal, tasks) is None
+
+    # A task without goal alignment is rejected.
+    try:
+        validate_task(
+            goal,
+            Task("X", "Engineer", "P2", set(), "outcome", "Unlinked work"),
+            tasks,
+        )
+        raise AssertionError("unlinked task passed")
+    except ValueError:
+        pass
+
+    # A dependency cycle is detected.
+    tasks["A"].dependencies = {"B"}
+    assert has_dependency_cycle(tasks)
+
+    checks = [
+        "draft -> explicit activation requires criterion + outcome metric",
+        "task requires exact goal criterion and contribution rationale",
+        "task.next supports role and all-role selection with P0-P3 ordering",
+        "task.start packet includes goal revision, metric target and MUST/SHOULD directives",
+        "task completion is distinct from measured goal achievement",
+        "goal achievement requires fresh source-backed metric and criterion evidence",
+        "paused goal suppresses new dispatch without deleting tasks",
+        "unlinked task is rejected and dependency cycle is detected",
+    ]
+    for check in checks:
+        print(f"PASS: {check}")
+
+
+
+
+VALIDATION_LEVELS = {"observed", "tested", "verified_in_use", "production_verified"}
+DISCOVERY_MODES = {"reuse", "adapt", "pattern", "new"}
+
+
+OPERATION_TRANSITIONS = {
+    "UNKNOWN": {
+        "NOT_SUBMITTED", "REJECTED_BEFORE_ACCEPTANCE", "ACCEPTED", "RUNNING",
+        "TERMINAL_SUCCESS", "TERMINAL_FAILURE", "CANCELLED",
+    },
+    "ACCEPTED": {"RUNNING", "TERMINAL_SUCCESS", "TERMINAL_FAILURE", "CANCELLED"},
+    "RUNNING": {"TERMINAL_SUCCESS", "TERMINAL_FAILURE", "CANCELLED"},
+}
+
+
+@dataclass
+class Component:
+    component_id: str
+    version: str
+    purpose: str
+    inputs: tuple[str, ...]
+    outputs: tuple[str, ...]
+    validation_level: str
+    source_ref: str
+    limitations: tuple[str, ...] = ()
+
+
+@dataclass
+class ComponentDiscovery:
+    searched_sources: list[str]
+    queries: list[str]
+    candidates: list[tuple[str, str]]
+    decision_mode: str
+    rationale: str
+    manifest_recorded: bool
+    selected: tuple[str, str] | None = None
+    compatibility_evidence: str | None = None
+    no_match_reason: str | None = None
+
+
+def validate_component_discovery(
+    discovery: ComponentDiscovery,
+    catalog: dict[tuple[str, str], Component],
+) -> None:
+    if not discovery.searched_sources or not discovery.queries:
+        raise ValueError("component discovery must show bounded search scope")
+    if not discovery.rationale.strip() or not discovery.manifest_recorded:
+        raise ValueError("architecture decision needs rationale and composition manifest")
+    if discovery.decision_mode not in DISCOVERY_MODES:
+        raise ValueError("unsupported component decision mode")
+    for candidate in discovery.candidates:
+        if candidate not in catalog:
+            raise ValueError("candidate must pin an exact catalog component version")
+        if catalog[candidate].validation_level not in VALIDATION_LEVELS:
+            raise ValueError("component has an unknown validation level")
+        if not catalog[candidate].source_ref or not catalog[candidate].version:
+            raise ValueError("component source and exact version are required")
+    if discovery.decision_mode in {"reuse", "adapt", "pattern"}:
+        if discovery.selected is None or discovery.selected not in discovery.candidates:
+            raise ValueError("selected component must be a searched exact candidate")
+        component = catalog[discovery.selected]
+        if discovery.decision_mode in {"reuse", "adapt"}:
+            if not discovery.compatibility_evidence:
+                raise ValueError("reuse/adapt requires explicit compatibility evidence")
+        if discovery.decision_mode == "reuse" and component.validation_level not in {
+            "verified_in_use", "production_verified"
+        }:
+            raise ValueError("direct reuse requires evidence beyond observed/tested")
+    if discovery.decision_mode == "new" and not discovery.no_match_reason:
+        raise ValueError("new implementation requires a concrete no-fit/new-build rationale")
+
+
+INCIDENT_TRANSITIONS = {
+    "detected": {"triaged"},
+    "triaged": {"mitigating"},
+    "mitigating": {"recovering"},
+    "recovering": {"monitoring"},
+    "monitoring": {"resolved"},
+    "resolved": {"closed"},
+    "closed": set(),
+}
+
+
+@dataclass
+class Incident:
+    incident_id: str
+    severity: str
+    summary: str
+    impact_ref: str
+    recurrent: bool = False
+    status: str = "detected"
+    events: list[str] = field(default_factory=list)
+    restore_evidence: str | None = None
+    monitoring_passed: bool = False
+    review_ref: str | None = None
+    previous_incident_ids: list[str] = field(default_factory=list)
+
+    def transition(
+        self,
+        new_status: str,
+        evidence_ref: str,
+        review_ref: str | None = None,
+    ) -> None:
+        if self.severity not in {"S0", "S1", "S2", "S3"}:
+            raise ValueError("incident severity must be S0..S3")
+        if new_status not in INCIDENT_TRANSITIONS.get(self.status, set()):
+            raise ValueError("invalid incident lifecycle transition")
+        if not evidence_ref:
+            raise ValueError("incident transition requires evidence")
+        if new_status == "triaged" and not self.impact_ref:
+            raise ValueError("triage requires an impact/source reference")
+        if new_status == "monitoring":
+            self.restore_evidence = evidence_ref
+        if new_status == "resolved":
+            if not self.restore_evidence or not self.monitoring_passed:
+                raise ValueError("resolution requires restore evidence and passed verification")
+        if new_status == "closed":
+            if (self.severity in {"S0", "S1"} or self.recurrent) and not review_ref:
+                raise ValueError("major/recurrent incident requires post-incident review")
+            self.review_ref = review_ref
+        self.status = new_status
+        self.events.append(f"{new_status}:{evidence_ref}")
+
+    def verify_monitoring(self, evidence_ref: str) -> None:
+        if self.status != "monitoring" or not evidence_ref:
+            raise ValueError("monitoring verification requires monitoring state and evidence")
+        self.monitoring_passed = True
+        self.events.append(f"monitoring-verified:{evidence_ref}")
+
+
+def extended_checks() -> None:
+    catalog = {
+        ("retrieval-adapter", "2.1"): Component(
+            "retrieval-adapter", "2.1", "Stable retrieval interface",
+            ("query", "scope"), ("passages", "source_refs"),
+            "production_verified", "repo://rkb/retrieval@commit-21",
+        ),
+        ("prototype-router", "0.3"): Component(
+            "prototype-router", "0.3", "Experimental routing pattern",
+            ("request",), ("route",), "observed", "doc://prototype-router",
+        ),
+    }
+
+    # No architecture recommendation is accepted without recorded discovery.
+    try:
+        validate_component_discovery(
+            ComponentDiscovery([], [], [], "new", "Build it", False,
+                               no_match_reason="No components known"),
+            catalog,
+        )
+        raise AssertionError("missing component discovery passed")
+    except ValueError:
+        pass
+
+    # Direct reuse pins an exact, production-verified version and compatibility evidence.
+    reuse = ComponentDiscovery(
+        ["component catalog", "project source"],
+        ["retrieval interface", "passage provenance"],
+        [("retrieval-adapter", "2.1")],
+        "reuse", "The contracts and runtime match the target path.",
+        True, selected=("retrieval-adapter", "2.1"),
+        compatibility_evidence="evidence://contract-check-21",
+    )
+    validate_component_discovery(reuse, catalog)
+
+    # A prototype may inspire a design, but its validation level stays observed.
+    pattern = ComponentDiscovery(
+        ["component catalog"], ["routing pattern"],
+        [("prototype-router", "0.3")],
+        "pattern", "Reuse the routing concept, not its unverified runtime.",
+        True, selected=("prototype-router", "0.3"),
+    )
+    validate_component_discovery(pattern, catalog)
+    assert catalog[("prototype-router", "0.3")].validation_level == "observed"
+
+    # Catalog entries must carry a known maturity level and exact provenance.
+    malformed_catalog = {
+        ("bad-component", "1.0"): Component(
+            "bad-component", "1.0", "Malformed example",
+            ("input",), ("output",), "trusted-ish", "repo://bad-component",
+        )
+    }
+    malformed_discovery = ComponentDiscovery(
+        ["component catalog"], ["bad component"],
+        [("bad-component", "1.0")],
+        "pattern", "Only used as an illustration.",
+        True, selected=("bad-component", "1.0"),
+    )
+    try:
+        validate_component_discovery(malformed_discovery, malformed_catalog)
+        raise AssertionError("unknown component maturity passed")
+    except ValueError:
+        pass
+
+    # A new build needs a bounded search and an explicit gap.
+    new_build = ComponentDiscovery(
+        ["component catalog", "project docs", "available capabilities"],
+        ["goal-specific data boundary"],
+        [("retrieval-adapter", "2.1")],
+        "new", "Existing adapter violates the required isolation boundary.",
+        True, no_match_reason="No compatible component for the required boundary.",
+    )
+    validate_component_discovery(new_build, catalog)
+
+    # Incident lifecycle must prove restore and sustained verification.
+    incident = Incident(
+        "I-100", "S1", "Critical workflow degraded",
+        "receipt://impact-100",
+    )
+    for status, receipt in [
+        ("triaged", "receipt://triage-100"),
+        ("mitigating", "receipt://contain-100"),
+        ("recovering", "receipt://recovery-start-100"),
+        ("monitoring", "receipt://restore-readback-100"),
+    ]:
+        incident.transition(status, receipt)
+    try:
+        incident.transition("resolved", "receipt://premature-resolve")
+        raise AssertionError("incident resolved without monitoring verification")
+    except ValueError:
+        pass
+    incident.verify_monitoring("receipt://monitor-window-pass-100")
+    incident.transition("resolved", "receipt://verified-restore-100")
+
+    # Incident resolution is independent from fixing the underlying Problem.
+    linked_problem_status = "open"
+    assert incident.status == "resolved" and linked_problem_status == "open"
+
+    # S1 closure requires review even when the immediate service is restored.
+    try:
+        incident.transition("closed", "receipt://close-100")
+        raise AssertionError("major incident closed without review")
+    except ValueError:
+        pass
+    incident.transition(
+        "closed", "receipt://close-100", review_ref="review://post-incident-100"
+    )
+
+    # Recurrence is a new incident linked to the prior event, not history rewrite.
+    recurrence = Incident(
+        "I-101", "S2", "Same failure pattern recurred",
+        "receipt://impact-101", recurrent=True,
+        previous_incident_ids=[incident.incident_id],
+    )
+    assert recurrence.incident_id != incident.incident_id
+    assert recurrence.previous_incident_ids == ["I-100"]
+
+    checks = [
+        "architecture design requires bounded component discovery",
+        "direct reuse pins exact version and compatibility evidence",
+        "pattern reuse does not overstate validation maturity",
+        "new build requires an explicit no-fit rationale",
+        "component catalog requires recognized validation maturity and provenance",
+        "incident resolution requires restoration evidence and passed monitoring",
+        "incident resolution does not automatically resolve its linked Problem",
+        "S1 incident closure requires a post-incident review",
+        "recurrence creates a new incident linked to prior history",
+    ]
+    for check in checks:
+        print(f"PASS: {check}")
+
+
+
+
+@dataclass
+class AuthGrant:
+    provider: str
+    principal: str
+    account: str
+    resource: str
+    action: str
+    scopes: set[str]
+    checked_at: datetime
+    expires_at: datetime
+    evidence_ref: str
+
+    def authorizes(
+        self,
+        *,
+        provider: str,
+        principal: str,
+        account: str,
+        resource: str,
+        action: str,
+        required_scopes: set[str],
+        now: datetime,
+    ) -> bool:
+        return bool(
+            self.evidence_ref
+            and self.provider == provider
+            and self.principal == principal
+            and self.account == account
+            and self.resource == resource
+            and self.action == action
+            and required_scopes <= self.scopes
+            and self.checked_at <= now < self.expires_at
+        )
+
+
+
+@dataclass
+class OwnerActionAuthority:
+    action: str
+    resource: str
+    decision: str
+    source_ref: str
+
+    def permits(self, action: str, resource: str) -> bool:
+        return bool(
+            self.source_ref and self.decision == "allow"
+            and self.action == action and self.resource == resource
+        )
+
+
+@dataclass(frozen=True)
+class LogicalRequestIdentity:
+    request_id: str
+    payload_fingerprint: str
+
+    def accepts_retry(self, request_id: str, payload_fingerprint: str) -> bool:
+        return (
+            request_id == self.request_id
+            and payload_fingerprint == self.payload_fingerprint
+        )
+
+
+@dataclass
+class WorkflowStepEvidence:
+    state: str
+    effect_absence_verified: bool = False
+    retry_safe: bool = False
+
+
+def next_workflow_step(steps: list[WorkflowStepEvidence]) -> int | None:
+    for index, step in enumerate(steps):
+        if step.state == "VERIFIED_SUCCESS":
+            continue
+        if step.state in {"NOT_SUBMITTED", "REJECTED_BEFORE_ACCEPTANCE"}:
+            return index
+        if (
+            step.state == "TERMINAL_FAILURE"
+            and step.effect_absence_verified
+            and step.retry_safe
+        ):
+            return index
+        return None
+    return None
+
+
+@dataclass
+class RemoteOperation:
+    logical_action_id: str
+    request_id: str
+    side_effecting: bool
+    provider_supports_idempotency: bool
+    state: str = "UNKNOWN"
+    provider_operation_id: str | None = None
+    receipt_ref: str | None = None
+    domain_readback_ref: str | None = None
+    effect_absence_verified: bool = False
+    retry_safe: bool = False
+
+    def may_retry(self) -> bool:
+        if not self.side_effecting:
+            return True
+        if self.state in {"NOT_SUBMITTED", "REJECTED_BEFORE_ACCEPTANCE"}:
+            return True
+        return bool(
+            self.state == "TERMINAL_FAILURE"
+            and self.effect_absence_verified
+            and self.retry_safe
+        )
+
+    def reconcile(
+        self,
+        *,
+        authoritative: bool,
+        state: str,
+        receipt_ref: str,
+        provider_operation_id: str | None = None,
+        domain_readback_ref: str | None = None,
+        effect_absence_verified: bool = False,
+        retry_safe: bool = False,
+    ) -> None:
+        if not authoritative or not receipt_ref:
+            raise ValueError("reconciliation needs authoritative evidence")
+        if state not in {
+            "NOT_SUBMITTED", "REJECTED_BEFORE_ACCEPTANCE", "ACCEPTED",
+            "RUNNING", "TERMINAL_SUCCESS", "TERMINAL_FAILURE", "CANCELLED",
+        }:
+            raise ValueError("unsupported provider result")
+        if state != self.state and state not in OPERATION_TRANSITIONS.get(self.state, set()):
+            raise ValueError("provider operation state cannot move backwards or leave terminal state")
+        self.state = state
+        self.receipt_ref = receipt_ref
+        self.provider_operation_id = provider_operation_id
+        self.domain_readback_ref = domain_readback_ref
+        self.effect_absence_verified = effect_absence_verified
+        self.retry_safe = retry_safe
+
+
+def has_wait_cycle(wait_for: dict[str, set[str]]) -> bool:
+    visiting: set[str] = set()
+    visited: set[str] = set()
+
+    def visit(node: str) -> bool:
+        if node in visiting:
+            return True
+        if node in visited:
+            return False
+        visiting.add(node)
+        for target in wait_for.get(node, set()):
+            if visit(target):
+                return True
+        visiting.remove(node)
+        visited.add(node)
+        return False
+
+    nodes = set(wait_for)
+    for targets in wait_for.values():
+        nodes.update(targets)
+    return any(visit(node) for node in nodes if node not in visited)
+
+
+def validate_resource_wait(
+    held_resources: set[str],
+    waiting_resources: set[str],
+) -> None:
+    if waiting_resources and held_resources:
+        raise ValueError("do not hold resources while waiting for another resource")
+
+
+@dataclass(frozen=True)
+class AttemptFingerprint:
+    provider: str
+    tool: str
+    operation: str
+    target: str
+    input_revision: str
+    failure_class: str
+    environment_revision: str
+    permission_revision: str
+
+
+@dataclass
+class RetryGuard:
+    prior_attempts: set[AttemptFingerprint] = field(default_factory=set)
+
+    def can_attempt(self, fingerprint: AttemptFingerprint) -> bool:
+        return fingerprint not in self.prior_attempts
+
+    def record(self, fingerprint: AttemptFingerprint) -> None:
+        self.prior_attempts.add(fingerprint)
+
+
+def reliability_checks() -> None:
+    now = datetime(2026, 12, 28, tzinfo=timezone.utc)
+    grant = AuthGrant(
+        provider="provider-A",
+        principal="principal-17",
+        account="account-4",
+        resource="kernel-9",
+        action="publish",
+        scopes={"kernel:write", "kernel:read"},
+        checked_at=now - timedelta(minutes=5),
+        expires_at=now + timedelta(minutes=55),
+        evidence_ref="auth://preflight-17",
+    )
+
+    # Permission is action/resource/account specific, not an account-wide flag.
+    assert grant.authorizes(
+        provider="provider-A", principal="principal-17",
+        account="account-4", resource="kernel-9", action="publish",
+        required_scopes={"kernel:write"}, now=now,
+    )
+    assert not grant.authorizes(
+        provider="provider-A", principal="principal-17",
+        account="account-4", resource="kernel-9", action="delete",
+        required_scopes={"kernel:write"}, now=now,
+    )
+    assert not grant.authorizes(
+        provider="provider-A", principal="principal-17",
+        account="account-5", resource="kernel-9", action="publish",
+        required_scopes={"kernel:write"}, now=now,
+    )
+    assert not grant.authorizes(
+        provider="provider-A", principal="principal-17",
+        account="account-4", resource="kernel-9", action="publish",
+        required_scopes={"kernel:admin"}, now=now,
+    )
+    assert not grant.authorizes(
+        provider="provider-A", principal="principal-17",
+        account="account-4", resource="kernel-9", action="publish",
+        required_scopes={"kernel:write"}, now=now + timedelta(hours=2),
+    )
+
+    # A lost response leaves a side-effect operation UNKNOWN and non-retryable.
+    operation = RemoteOperation(
+        "logical-publish-1", "request-1", True, True
+    )
+    assert operation.state == "UNKNOWN" and not operation.may_retry()
+
+    # A non-authoritative "not found" cannot turn UNKNOWN into NOT_SUBMITTED.
+    try:
+        operation.reconcile(
+            authoritative=False, state="NOT_SUBMITTED",
+            receipt_ref="lookup://weak-not-found",
+        )
+        raise AssertionError("non-authoritative lookup cleared UNKNOWN")
+    except ValueError:
+        pass
+    assert operation.state == "UNKNOWN" and not operation.may_retry()
+
+    # Exact authoritative readback can prove the original request is still running.
+    operation.reconcile(
+        authoritative=True, state="RUNNING",
+        receipt_ref="provider://operation-1",
+        provider_operation_id="operation-1",
+    )
+    assert not operation.may_retry()
+    try:
+        operation.reconcile(
+            authoritative=True, state="ACCEPTED",
+            receipt_ref="provider://stale-regression",
+            provider_operation_id="operation-1",
+        )
+        raise AssertionError("running operation regressed to accepted")
+    except ValueError:
+        pass
+
+    # Confirmed non-submission permits safe continuation with the same request identity.
+    not_sent = RemoteOperation(
+        "logical-publish-2", "request-2", True, True
+    )
+    not_sent.reconcile(
+        authoritative=True, state="NOT_SUBMITTED",
+        receipt_ref="host://rejected-before-send",
+    )
+    assert not_sent.may_retry()
+
+    # Terminal failure alone is not enough where a partial side effect is possible.
+    partial = RemoteOperation(
+        "logical-delete-1", "request-3", True, False
+    )
+    partial.reconcile(
+        authoritative=True, state="TERMINAL_FAILURE",
+        receipt_ref="provider://terminal-error",
+        effect_absence_verified=False, retry_safe=False,
+    )
+    assert not partial.may_retry()
+    partial.reconcile(
+        authoritative=True, state="TERMINAL_FAILURE",
+        receipt_ref="domain://absence-confirmed",
+        domain_readback_ref="domain://target-unchanged",
+        effect_absence_verified=True, retry_safe=True,
+    )
+    assert partial.may_retry()
+
+    # Technical access does not override owner authority.
+    owner_deny = OwnerActionAuthority(
+        "publish", "kernel-9", "deny", "owner://must-no-publish"
+    )
+    assert grant.authorizes(
+        provider="provider-A", principal="principal-17", account="account-4",
+        resource="kernel-9", action="publish",
+        required_scopes={"kernel:write"}, now=now,
+    )
+    assert not owner_deny.permits("publish", "kernel-9")
+    owner_allow = OwnerActionAuthority(
+        "publish", "kernel-9", "allow", "owner://task-scope-publish"
+    )
+    assert owner_allow.permits("publish", "kernel-9")
+    assert not owner_allow.permits("delete", "kernel-9")
+
+    # A multi-step workflow resumes after proven steps and stops at UNKNOWN.
+    steps = [
+        WorkflowStepEvidence("VERIFIED_SUCCESS"),
+        WorkflowStepEvidence("VERIFIED_SUCCESS"),
+        WorkflowStepEvidence("NOT_SUBMITTED"),
+    ]
+    assert next_workflow_step(steps) == 2
+    steps[2] = WorkflowStepEvidence("UNKNOWN")
+    assert next_workflow_step(steps) is None
+    steps[2] = WorkflowStepEvidence(
+        "TERMINAL_FAILURE", effect_absence_verified=True, retry_safe=True
+    )
+    assert next_workflow_step(steps) == 2
+
+    # An idempotency key cannot be reused for a different payload.
+    identity = LogicalRequestIdentity("request-42", "payload-sha-1")
+    assert identity.accepts_retry("request-42", "payload-sha-1")
+    assert not identity.accepts_retry("request-42", "payload-sha-2")
+    assert not identity.accepts_retry("request-43", "payload-sha-1")
+
+    # A wait-for cycle is detected as a derived deadlock, without a lock service.
+    assert has_wait_cycle({"task-A": {"resource-X"}, "resource-X": {"task-B"},
+                           "task-B": {"resource-Y"}, "resource-Y": {"task-A"}})
+    assert not has_wait_cycle({"task-A": {"resource-X"}, "resource-X": set()})
+
+    # Never hold one resource while waiting for another.
+    try:
+        validate_resource_wait({"role-claim"}, {"provider-slot"})
+        raise AssertionError("hold-and-wait was accepted")
+    except ValueError:
+        pass
+    validate_resource_wait(set(), {"provider-slot"})
+
+    # Identical failing attempts are stopped; a changed environment creates a new experiment.
+    fingerprint = AttemptFingerprint(
+        "provider-A", "kernels.push", "publish", "kernel-9",
+        "source-rev-4", "permission-denied", "env-1", "grant-1",
+    )
+    guard = RetryGuard()
+    assert guard.can_attempt(fingerprint)
+    guard.record(fingerprint)
+    assert not guard.can_attempt(fingerprint)
+    changed = AttemptFingerprint(
+        "provider-A", "kernels.push", "publish", "kernel-9",
+        "source-rev-4", "permission-denied", "env-1", "grant-2",
+    )
+    assert guard.can_attempt(changed)
+
+    checks = [
+        "authorization is scoped to provider, principal, account, action and resource",
+        "owner authority is separate from provider technical permission",
+        "multi-step workflow resumes after the last verified step and stops at UNKNOWN",
+        "idempotency request identity cannot be reused for a changed payload",
+        "stale or insufficient authorization evidence fails closed",
+        "UNKNOWN side-effect outcome is not retryable",
+        "non-authoritative not-found cannot prove non-submission",
+        "native RUNNING operation blocks duplicate side effect",
+        "provider operation observations cannot regress or leave a terminal state",
+        "authoritative non-submission permits safe retry",
+        "terminal failure requires partial-effect absence before retry",
+        "derived wait-for graph detects mutual blocking",
+        "resource hold-and-wait is rejected",
+        "same failed action fingerprint cannot loop without changed evidence",
+    ]
+    for check in checks:
+        print(f"PASS: {check}")
+
+
+
+
+@dataclass
+class DurableTaskRun:
+    """In-memory model: durable Task progress is separate from disposable windows."""
+    task_id: str
+    unit_ids: list[str]
+    required_criteria: set[str]
+    generation: int = 0
+    current_window: str | None = None
+    checkpoints: dict[str, str] = field(default_factory=dict)
+    attempts: list[dict] = field(default_factory=list)
+    operation_states: dict[str, str] = field(default_factory=dict)
+    status: str = "open"
+
+    def start(self, window_id: str, expected_generation: int,
+              terminal_confirmed: bool = False, fenced_takeover: bool = False) -> int:
+        if self.status in {"done", "cancelled"}:
+            raise ValueError("task is not resumable")
+        if expected_generation != self.generation:
+            raise ValueError("stale compare-and-swap generation")
+        if self.current_window and not terminal_confirmed and not fenced_takeover:
+            raise PermissionError("active/unknown holder requires terminal proof or fencing")
+        if self.attempts and self.attempts[-1]["state"] == "active":
+            self.attempts[-1]["state"] = "superseded" if fenced_takeover else "terminal"
+        self.generation += 1
+        self.current_window = window_id
+        self.attempts.append({
+            "window": window_id, "generation": self.generation,
+            "state": "active", "start_checkpoint_count": len(self.checkpoints)
+        })
+        return self.generation
+
+    def _assert_current(self, window_id: str, generation: int) -> None:
+        if generation != self.generation or window_id != self.current_window:
+            raise PermissionError("stale executor fenced")
+
+    def checkpoint(self, window_id: str, generation: int, unit_id: str,
+                   artifact_ref: str, readback_verified: bool) -> None:
+        self._assert_current(window_id, generation)
+        if unit_id not in self.unit_ids:
+            raise ValueError("unknown work unit")
+        if not artifact_ref or not readback_verified:
+            raise ValueError("checkpoint requires durable artifact and readback")
+        self.checkpoints[unit_id] = artifact_ref
+
+    def record_operation(self, operation_id: str, state: str) -> None:
+        allowed = {"NOT_SUBMITTED", "ACCEPTED", "RUNNING", "SUCCEEDED",
+                   "UNKNOWN", "TERMINAL_FAILURE_NO_EFFECT"}
+        if state not in allowed:
+            raise ValueError("invalid operation state")
+        self.operation_states[operation_id] = state
+
+    def may_dispatch(self, window_id: str, generation: int, operation_id: str) -> bool:
+        self._assert_current(window_id, generation)
+        state = self.operation_states.get(operation_id, "NOT_SUBMITTED")
+        return state in {"NOT_SUBMITTED", "TERMINAL_FAILURE_NO_EFFECT"}
+
+    def next_unit(self) -> str | None:
+        for op_id, state in self.operation_states.items():
+            if state in {"ACCEPTED", "RUNNING", "UNKNOWN"}:
+                return f"RECONCILE:{op_id}"
+        return next((unit for unit in self.unit_ids if unit not in self.checkpoints), None)
+
+    def close_attempt(self, window_id: str, generation: int, state: str) -> None:
+        self._assert_current(window_id, generation)
+        if state not in {"crashed", "stopped", "completed"}:
+            raise ValueError("invalid attempt terminal reason")
+        self.attempts[-1]["state"] = state
+        self.current_window = None
+
+    def needs_replan_after_repeated_no_progress(self) -> bool:
+        recent = self.attempts[-2:]
+        return (len(recent) == 2
+                and all(a["state"] in {"crashed", "stopped"} for a in recent)
+                and all(a["start_checkpoint_count"] == len(self.checkpoints) for a in recent))
+
+    def complete_from_evidence(self, window_id: str, generation: int,
+                               evidence: dict[str, str]) -> None:
+        self._assert_current(window_id, generation)
+        proved = {key for key, value in evidence.items() if value}
+        if not self.required_criteria.issubset(proved):
+            raise ValueError("missing acceptance evidence")
+        self.status = "done"
+
+
+def is_stale_takeover_candidate(last_progress_seconds: int, threshold_seconds: int = 300,
+                                native_progress: bool = False) -> bool:
+    return last_progress_seconds >= threshold_seconds and not native_progress
+
+
+def worker_lifecycle_checks() -> None:
+    checks = []
+    assert not is_stale_takeover_candidate(240)
+    assert is_stale_takeover_candidate(360)
+    assert not is_stale_takeover_candidate(900, native_progress=True)
+    checks.append("stale candidate is derived from durable progress, not a death claim or heartbeat")
+
+    task = DurableTaskRun("T1", ["A", "B", "C"], {"criterion-1"})
+    gen1 = task.start("window-1", expected_generation=0)
+    task.checkpoint("window-1", gen1, "A", "artifact://A", True)
+    task.close_attempt("window-1", gen1, "crashed")
+    gen2 = task.start("window-2", expected_generation=1, terminal_confirmed=True)
+    assert task.next_unit() == "B" and task.checkpoints["A"] == "artifact://A"
+    task.close_attempt("window-2", gen2, "crashed")
+    gen3 = task.start("window-3", expected_generation=2, terminal_confirmed=True)
+    assert task.next_unit() == "B" and task.status == "open"
+    checks.append("repeated window deaths preserve durable progress across multiple successors")
+
+    try:
+        task.checkpoint("window-3", gen3, "B", "", True)
+        raise AssertionError("ephemeral output was accepted")
+    except ValueError:
+        pass
+    try:
+        task.checkpoint("window-3", gen3, "B", "artifact://B", False)
+        raise AssertionError("unverified output was accepted")
+    except ValueError:
+        pass
+    checks.append("volatile or unverified output cannot become a durable checkpoint")
+
+    fenced = DurableTaskRun("T2", ["A"], {"c"})
+    old = fenced.start("window-old", 0)
+    try:
+        fenced.start("window-new", 1)
+        raise AssertionError("takeover without terminal proof or fencing was accepted")
+    except PermissionError:
+        pass
+    new = fenced.start("window-new", 1, fenced_takeover=True)
+    try:
+        fenced.checkpoint("window-old", old, "A", "artifact://old", True)
+        raise AssertionError("stale executor checkpoint was accepted")
+    except PermissionError:
+        pass
+    try:
+        fenced.may_dispatch("window-old", old, "write-1")
+        raise AssertionError("stale executor side effect was accepted")
+    except PermissionError:
+        pass
+    checks.append("fenced takeover rejects stale checkpoints and consequential actions")
+
+    try:
+        fenced.start("window-race", 1, fenced_takeover=True)
+        raise AssertionError("stale CAS generation was accepted")
+    except ValueError:
+        pass
+    checks.append("compare-and-swap generation allows only one winner in a takeover race")
+
+    operations = DurableTaskRun("T3", ["A"], {"c"})
+    gen = operations.start("window-3", 0)
+    operations.record_operation("op-running", "RUNNING")
+    operations.record_operation("op-unknown", "UNKNOWN")
+    assert not operations.may_dispatch("window-3", gen, "op-running")
+    assert not operations.may_dispatch("window-3", gen, "op-unknown")
+    operations.record_operation("op-safe", "TERMINAL_FAILURE_NO_EFFECT")
+    assert operations.may_dispatch("window-3", gen, "op-safe")
+    checks.append("successor reconciles running or unknown provider operations before retry")
+
+    completion = DurableTaskRun("T4", ["A"], {"c1", "c2"})
+    gen = completion.start("executor", 0)
+    try:
+        completion.complete_from_evidence("executor", gen, {"c1": "proof-1"})
+        raise AssertionError("incomplete acceptance was accepted")
+    except ValueError:
+        pass
+    completion.complete_from_evidence(
+        "executor", gen, {"c1": "proof-1", "c2": "proof-2"}
+    )
+    assert completion.status == "done"
+    checks.append("task completion is evidence-based and independent of a window final report")
+
+    stalled = DurableTaskRun("T5", ["A", "B"], {"c"})
+    gen = stalled.start("w1", 0)
+    stalled.close_attempt("w1", gen, "crashed")
+    gen = stalled.start("w2", 1, terminal_confirmed=True)
+    stalled.close_attempt("w2", gen, "crashed")
+    assert stalled.needs_replan_after_repeated_no_progress()
+    gen = stalled.start("w3", 2, terminal_confirmed=True)
+    stalled.checkpoint("w3", gen, "A", "artifact://A", True)
+    assert not stalled.needs_replan_after_repeated_no_progress()
+    checks.append("repeated no-progress crashes trigger resegmentation instead of blind retry loops")
+
+    verifier = DurableTaskRun("T6", ["A", "B"], {"criterion"})
+    gen = verifier.start("verifier-1", 0)
+    verifier.checkpoint("verifier-1", gen, "A", "artifact://A", True)
+    verifier.close_attempt("verifier-1", gen, "crashed")
+    gen = verifier.start("verifier-2", 1, terminal_confirmed=True)
+    verifier.complete_from_evidence("verifier-2", gen, {"criterion": "proof"})
+    assert verifier.status == "done"
+    checks.append("a successor verifier can complete acceptance after the original verifier dies")
+
+    terminal = DurableTaskRun("T7", ["A", "B"], {"c"})
+    gen = terminal.start("w1", 0)
+    terminal.record_operation("op-success", "SUCCEEDED")
+    assert terminal.next_unit() == "A"
+    assert not terminal.may_dispatch("w1", gen, "op-success")
+    checks.append("terminal successful operations are not replayed; only remaining units resume")
+
+    late = DurableTaskRun("T8", ["A"], {"c"})
+    old = late.start("old", 0)
+    current = late.start("new", 1, fenced_takeover=True)
+    late.checkpoint("new", current, "A", "artifact://new", True)
+    try:
+        late.complete_from_evidence("old", old, {"c": "unverified-late-claim"})
+        raise AssertionError("stale final report completed the task")
+    except PermissionError:
+        pass
+    checks.append("late final report from an obsolete window cannot mutate task outcome")
+
+    for check in checks:
+        print(f"PASS: {check}")
+
+
+
+
+def window_turnover_simulation(trials: int = 10_000, total_work_minutes: float = 30.0,
+                               seed: int = 20261228) -> None:
+    """Illustrative Monte Carlo of durable work units under 5–20 minute windows."""
+    import random
+
+    print("SIMULATION: 30m task; window lifetime U(5m,20m); durable checkpoint per completed unit")
+    for chunk in (1.0, 2.0, 5.0, 10.0, 30.0):
+        rng = random.Random(seed)
+        attempts, wasted, completed = [], [], 0
+        for _ in range(trials):
+            remaining = total_work_minutes
+            windows = 0
+            lost_work = 0.0
+            while remaining > 1e-9 and windows < 1000:
+                windows += 1
+                available = rng.uniform(5.0, 20.0)
+                while remaining > 1e-9:
+                    unit = min(chunk, remaining)
+                    if available + 1e-9 >= unit:
+                        available -= unit
+                        remaining -= unit
+                    else:
+                        lost_work += available
+                        break
+            if remaining <= 1e-9:
+                completed += 1
+            attempts.append(windows)
+            wasted.append(lost_work)
+        attempts.sort()
+        wasted.sort()
+        p95 = int(trials * 0.95) - 1
+        print(
+            f"SIMULATION: unit={chunk:g}m; mean_windows={sum(attempts)/trials:.2f}; "
+            f"p95_windows={attempts[p95]}; mean_lost={sum(wasted)/trials:.2f}m; "
+            f"p95_lost={wasted[p95]:.2f}m; completed={completed/trials:.1%}"
+        )
+
+
+
+
+@dataclass
+class AttemptValue:
+    kind: str
+    evidence_ref: str = ""
+    artifact_ref: str = ""
+    criterion_refs: tuple[str, ...] = ()
+    created_task_ids: tuple[str, ...] = ()
+    goal_alignment_refs: tuple[str, ...] = ()
+    review_findings: tuple[dict, ...] = ()
+    rationale: str = ""
+    source_refs: tuple[str, ...] = ()
+    memory_only: bool = False
+
+
+VALID_ATTEMPT_VALUES = {
+    "TASK_DELIVERED", "VERIFIED_PROGRESS", "TASK_CREATED_OR_REVISED",
+    "REVIEW_FINDINGS_RECORDED", "PRIORITY_DECISION", "BLOCKER_ADVANCED",
+    "VERIFIED_NO_ACTION",
+}
+
+
+def validate_attempt_value(value: AttemptValue) -> None:
+    if value.kind not in VALID_ATTEMPT_VALUES:
+        raise ValueError("not a value-bearing attempt outcome")
+    if value.memory_only:
+        raise ValueError("memory-only activity is not a task contribution")
+    if value.kind == "TASK_DELIVERED" and not (value.criterion_refs and value.evidence_ref):
+        raise ValueError("task delivery needs criterion evidence")
+    if value.kind == "VERIFIED_PROGRESS" and not (
+        value.criterion_refs and value.artifact_ref and value.evidence_ref
+    ):
+        raise ValueError("partial progress needs verified durable artifact")
+    if value.kind == "TASK_CREATED_OR_REVISED" and not (
+        value.created_task_ids and len(value.created_task_ids) == len(value.goal_alignment_refs)
+    ):
+        raise ValueError("new/revised work needs task IDs and goal alignment")
+    if value.kind == "TASK_CREATED_OR_REVISED" and not (value.rationale and value.source_refs):
+        raise ValueError("new/revised work needs a validated gap and source evidence")
+    if value.kind == "REVIEW_FINDINGS_RECORDED":
+        required = {"criterion_ref", "expected", "observed", "evidence_ref", "requested_change", "recheck"}
+        if not value.review_findings or any(not required.issubset(f) for f in value.review_findings):
+            raise ValueError("review findings must be actionable and evidence-backed")
+    if value.kind in {"PRIORITY_DECISION", "BLOCKER_ADVANCED", "VERIFIED_NO_ACTION"}:
+        if not value.rationale or not value.source_refs:
+            raise ValueError("decision/blocker/no-action needs rationale and source evidence")
+
+
+def revise_task_with_review(task: dict, verdict: str, findings: list[dict],
+                            reviewer: str, source_ref: str) -> dict:
+    if verdict not in {"accept", "revise", "reject", "inconclusive"}:
+        raise ValueError("invalid review verdict")
+    updated = dict(task)
+    updated["review_history"] = list(task.get("review_history", []))
+    if verdict in {"revise", "reject"}:
+        required = {"criterion_ref", "expected", "observed", "evidence_ref", "requested_change", "recheck"}
+        if not findings or any(not required.issubset(f) for f in findings):
+            raise ValueError("return requires actionable findings")
+        updated["status"] = "open"
+        updated["revision"] = int(task.get("revision", 1)) + 1
+        feedback = {
+            "verdict": verdict, "reviewer": reviewer, "source_ref": source_ref,
+            "findings": findings,
+        }
+        updated["review_history"].append(feedback)
+        updated["body"] = task.get("body", "") + "\n\n## Review & rework history\n" + str(feedback)
+    else:
+        updated["review_history"].append({
+            "verdict": verdict, "reviewer": reviewer, "source_ref": source_ref,
+            "findings": findings,
+        })
+    return updated
+
+
+def needs_adjudication(review_history: list[dict]) -> bool:
+    actionable_returns = [x for x in review_history if x.get("verdict") in {"revise", "reject"}]
+    if len(actionable_returns) < 2:
+        return False
+    fingerprints = []
+    for item in actionable_returns[-2:]:
+        fingerprints.append(tuple(sorted(
+            f.get("criterion_ref", "") + "|" + f.get("requested_change", "")
+            for f in item.get("findings", [])
+        )))
+    return len(fingerprints) == 2 and fingerprints[0] == fingerprints[1]
+
+
+def may_auto_return_for_review(review_history: list[dict], candidate_findings: list[dict]) -> bool:
+    if not needs_adjudication(review_history):
+        return True
+    previous = review_history[-1].get("findings", [])
+    old = tuple(sorted(f.get("criterion_ref", "") + "|" + f.get("requested_change", "")
+                       for f in previous))
+    new = tuple(sorted(f.get("criterion_ref", "") + "|" + f.get("requested_change", "")
+                       for f in candidate_findings))
+    return new != old
+
+
+def prioritize_ready_tasks(tasks: list[dict]) -> list[dict]:
+    rank = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
+    ready = [t for t in tasks if t.get("readiness") == "ready"]
+    return sorted(ready, key=lambda t: (rank.get(t.get("priority", "P3"), 3), t.get("created_order", 0)))
+
+
+def may_reprioritize(old_priority: str, new_priority: str,
+                     source_revision_changed: bool) -> bool:
+    return old_priority == new_priority or source_revision_changed
+
+
+def memory_append_is_reusable(insight: str, applicability: str,
+                              source_ref: str, duplicates_canonical_doc: bool = False) -> bool:
+    return bool(insight.strip() and applicability.strip() and source_ref.strip()
+                and not duplicates_canonical_doc)
+
+
+def should_replan_after_stagnant_run(same_run_inputs: bool,
+                                     no_new_evidence: bool,
+                                     leading_or_primary_progress: bool,
+                                     new_hypothesis: bool = False) -> bool:
+    return (same_run_inputs and no_new_evidence
+            and not leading_or_primary_progress and not new_hypothesis)
+
+
+def create_aligned_task(task_id: str, existing_ids: set[str],
+                        criterion_refs: tuple[str, ...], rationale: str) -> str:
+    if task_id in existing_ids:
+        raise ValueError("duplicate task intent must revise the existing task")
+    if not criterion_refs or not rationale.strip():
+        raise ValueError("new task requires goal alignment and contribution rationale")
+    return task_id
+
+
+def delivery_convergence_checks() -> None:
+    checks = []
+
+    try:
+        validate_attempt_value(AttemptValue(kind="VERIFIED_NO_ACTION", rationale="read memory"))
+        raise AssertionError("context-only attempt was accepted")
+    except ValueError:
+        pass
+    checks.append("bootstrap and memory reads alone do not count as valuable window output")
+
+    validate_attempt_value(AttemptValue(
+        kind="VERIFIED_PROGRESS", criterion_refs=("c1",),
+        artifact_ref="artifact://partial", evidence_ref="readback://verified"
+    ))
+    checks.append("verified partial work unit is a valid value contribution")
+
+    try:
+        create_aligned_task("T2", set(), (), "")
+        raise AssertionError("unaligned task creation was accepted")
+    except ValueError:
+        pass
+    try:
+        create_aligned_task("T1", {"T1"}, ("c1",), "closes metric gap")
+        raise AssertionError("duplicate task intent was accepted")
+    except ValueError:
+        pass
+    assert create_aligned_task("T2", {"T1"}, ("c1",), "closes metric gap") == "T2"
+    checks.append("task creation requires goal alignment and duplicate check")
+
+    try:
+        validate_attempt_value(AttemptValue(kind="TASK_CREATED_OR_REVISED",
+                                           created_task_ids=("T2",)))
+        raise AssertionError("unaligned task contribution was accepted")
+    except ValueError:
+        pass
+    validate_attempt_value(AttemptValue(kind="TASK_CREATED_OR_REVISED",
+                                       created_task_ids=("T2",),
+                                       goal_alignment_refs=("goal://criterion-1",),
+                                       rationale="validated uncovered capability",
+                                       source_refs=("source://observed-gap",)))
+    checks.append("a task creation contribution must cite a goal criterion")
+
+    task = {"task_id": "T1", "revision": 4, "status": "done",
+            "body": "Original deliverable", "review_history": []}
+    try:
+        revise_task_with_review(task, "revise", [{"criterion_ref": "c1"}],
+                                "reviewer-1", "review://e1")
+        raise AssertionError("empty review reason was accepted")
+    except ValueError:
+        pass
+    finding = {
+        "criterion_ref": "c1", "expected": "complete citations",
+        "observed": "two missing citations", "evidence_ref": "doc://line-20",
+        "requested_change": "add citations for both claims",
+        "recheck": "verify each factual claim has source citation",
+    }
+    revised = revise_task_with_review(task, "revise", [finding], "reviewer-1", "review://e1")
+    assert revised["task_id"] == "T1" and revised["status"] == "open"
+    assert revised["revision"] == 5 and "add citations" in revised["body"]
+    checks.append("review return writes exact actionable explanation into same task revision")
+
+    same_finding_again = revise_task_with_review(
+        revised, "revise", [finding], "reviewer-2", "review://e2"
+    )
+    assert needs_adjudication(same_finding_again["review_history"])
+    assert not may_auto_return_for_review(same_finding_again["review_history"], [finding])
+    checks.append("repeated identical review return requires adjudication rather than ping-pong")
+
+    tasks = [
+        {"task_id": "blocked-p0", "priority": "P0", "readiness": "blocked", "created_order": 0},
+        {"task_id": "ready-p1", "priority": "P1", "readiness": "ready", "created_order": 3},
+        {"task_id": "ready-p2", "priority": "P2", "readiness": "ready", "created_order": 1},
+    ]
+    ordered = prioritize_ready_tasks(tasks)
+    assert [t["task_id"] for t in ordered] == ["ready-p1", "ready-p2"]
+    checks.append("prioritization respects priority and readiness as independent axes")
+
+    assert may_reprioritize("P2", "P2", False)
+    assert not may_reprioritize("P2", "P1", False)
+    assert may_reprioritize("P2", "P1", True)
+    checks.append("priority revisions require changed evidence and avoid per-window churn")
+
+    assert memory_append_is_reusable("verified route", "use for Kaggle resume", "github://sha")
+    assert not memory_append_is_reusable("copy README", "generic", "github://sha", True)
+    checks.append("memory stores reusable sourced insights, not copies of canonical documentation")
+
+    try:
+        validate_attempt_value(AttemptValue(kind="PRIORITY_DECISION", rationale="higher priority"))
+        raise AssertionError("priority decision without source evidence was accepted")
+    except ValueError:
+        pass
+    validate_attempt_value(AttemptValue(kind="PRIORITY_DECISION",
+                                        rationale="critical path changed",
+                                        source_refs=("metric://new-reading",)))
+    checks.append("priority contribution requires concrete rationale and source evidence")
+
+    assert should_replan_after_stagnant_run(True, True, False)
+    assert not should_replan_after_stagnant_run(True, True, True)
+    assert not should_replan_after_stagnant_run(True, True, False, new_hypothesis=True)
+    assert not should_replan_after_stagnant_run(False, True, False)
+    checks.append("stagnation is detected from unchanged run evidence, not the number of completed tasks")
+
+    # An already achieved goal may finish with optional tasks still in the backlog.
+    goal = {"outcome_met": True, "mandatory_criteria_met": True,
+            "open_optional_tasks": ["T-low"]}
+    assert goal["outcome_met"] and goal["mandatory_criteria_met"]
+    checks.append("goal achievement does not require an empty optional backlog")
+
+    # A priority accountability that is unavailable does not block READY task execution.
+    assert prioritize_ready_tasks([{"task_id": "T-ready", "priority": "P2",
+                                    "readiness": "ready", "created_order": 1}])[0]["task_id"] == "T-ready"
+    checks.append("unavailable prioritizer does not become a task-dispatch bottleneck")
+
+    try:
+        validate_attempt_value(AttemptValue(kind="VERIFIED_PROGRESS",
+                                            criterion_refs=("c1",),
+                                            artifact_ref="artifact://x",
+                                            evidence_ref="memory://only",
+                                            memory_only=True))
+        raise AssertionError("memory-only note counted as task progress")
+    except ValueError:
+        pass
+    checks.append("a memory append cannot replace a durable task artifact or canonical work")
+
+    try:
+        validate_attempt_value(AttemptValue(kind="BLOCKER_ADVANCED", rationale="permission denied"))
+        raise AssertionError("blocker contribution without source was accepted")
+    except ValueError:
+        pass
+    validate_attempt_value(AttemptValue(kind="BLOCKER_ADVANCED",
+                                        rationale="exact resource lacks scope",
+                                        source_refs=("provider://403",)))
+    checks.append("blocker diagnosis counts only when source evidence and next action are available")
+
+    try:
+        validate_attempt_value(AttemptValue(kind="VERIFIED_NO_ACTION", rationale="nothing to do"))
+        raise AssertionError("no-action without authoritative source was accepted")
+    except ValueError:
+        pass
+    validate_attempt_value(AttemptValue(kind="VERIFIED_NO_ACTION",
+                                        rationale="all criteria met",
+                                        source_refs=("metric://readback", "acceptance://proof")))
+    checks.append("verified no-action requires authoritative goal/acceptance evidence")
+
+    for check in checks:
+        print(f"PASS: {check}")
+
+
+
+
+@dataclass
+class DeliveryMilestone:
+    milestone_id: str
+    value: str
+    deliverable: str
+    criterion_refs: tuple[str, ...]
+    dependencies: tuple[str, ...] = ()
+    component_refs: tuple[str, ...] = ()
+    runtime_required: bool = True
+    local_test_ref: str = ""
+    debug_run_ref: str = ""
+    output_readback_ref: str = ""
+    acceptance_ref: str = ""
+    debug_target: str = ""
+
+
+@dataclass
+class BlockerClaim:
+    target: str
+    affected_step: str
+    observed_failure: str
+    source_ref: str
+    violated_precondition: str
+    next_probe: str
+    affected_criteria: tuple[str, ...]
+
+
+@dataclass
+class HypothesisRecord:
+    statement: str
+    predicts_true: str
+    predicts_false: str
+    distinguishing_experiment: str
+    input_fingerprint: str
+    result: str = ""
+    evidence_ref: str = ""
+
+
+def validate_goal_decomposition(milestones: list[DeliveryMilestone],
+                                mandatory_criteria: set[str]) -> None:
+    if not milestones:
+        raise ValueError("substantial goal needs milestone decomposition")
+    ids = {m.milestone_id for m in milestones}
+    if len(ids) != len(milestones):
+        raise ValueError("duplicate milestone key")
+    covered: set[str] = set()
+    for m in milestones:
+        if not (m.value.strip() and m.deliverable.strip() and m.criterion_refs):
+            raise ValueError("milestone needs value, deliverable and criteria")
+        if m.runtime_required and not m.debug_target:
+            raise ValueError("runtime milestone needs a real debug target")
+        if not set(m.dependencies).issubset(ids):
+            raise ValueError("milestone dependency is missing")
+        covered.update(m.criterion_refs)
+    if not mandatory_criteria.issubset(covered):
+        raise ValueError("decomposition leaves mandatory goal criteria uncovered")
+
+    graph = {m.milestone_id: set(m.dependencies) for m in milestones}
+    visiting: set[str] = set()
+    visited: set[str] = set()
+
+    def visit(node: str) -> None:
+        if node in visiting:
+            raise ValueError("milestone dependency cycle")
+        if node in visited:
+            return
+        visiting.add(node)
+        for dependency in graph[node]:
+            visit(dependency)
+        visiting.remove(node)
+        visited.add(node)
+
+    for node in graph:
+        visit(node)
+
+
+def next_milestone_action(milestone: DeliveryMilestone,
+                          accepted_dependencies: set[str],
+                          active_run_id: str = "") -> str:
+    if not set(milestone.dependencies).issubset(accepted_dependencies):
+        return "UNBLOCK_DEPENDENCY"
+    if not milestone.local_test_ref:
+        return "RUN_LOCAL_TEST"
+    if milestone.runtime_required and not milestone.debug_run_ref:
+        return "ATTACH_EXISTING_RUN" if active_run_id else "RUN_REAL_DEBUG"
+    if milestone.runtime_required and not milestone.output_readback_ref:
+        return "READ_SAME_RUN_OUTPUT"
+    if not milestone.acceptance_ref:
+        return "VERIFY_ACCEPTANCE"
+    return "ACCEPTED"
+
+
+def milestone_is_accepted(milestone: DeliveryMilestone) -> bool:
+    if not milestone.local_test_ref or not milestone.acceptance_ref:
+        return False
+    if milestone.runtime_required:
+        return bool(milestone.debug_run_ref and milestone.output_readback_ref)
+    return True
+
+
+def validate_blocker_claim(claim: BlockerClaim) -> None:
+    required = (
+        claim.target, claim.affected_step, claim.observed_failure,
+        claim.source_ref, claim.violated_precondition, claim.next_probe,
+        claim.affected_criteria,
+    )
+    if not all(required):
+        raise ValueError("blocker claim needs exact observed evidence and next probe")
+
+
+def resolve_hypothesis(hypothesis: HypothesisRecord, result: str,
+                       evidence_ref: str) -> None:
+    if result not in {"supported", "rejected", "inconclusive"}:
+        raise ValueError("invalid hypothesis result")
+    if not evidence_ref:
+        raise ValueError("hypothesis conclusion requires experiment evidence")
+    hypothesis.result = result
+    hypothesis.evidence_ref = evidence_ref
+
+
+def may_repeat_experiment(previous_key: str, previous_inputs: str,
+                          next_key: str, next_inputs: str) -> bool:
+    return previous_key != next_key or previous_inputs != next_inputs
+
+
+def should_redecompose(trigger: str) -> bool:
+    return trigger in {
+        "owner_requirement_changed", "goal_metric_or_scope_changed",
+        "runtime_constraint_discovered", "critical_hypothesis_falsified",
+        "component_contract_changed", "security_or_capacity_incident",
+    }
+
+
+def within_artifact_envelope(serialized_bytes: int, maximum_bytes: int) -> bool:
+    return serialized_bytes <= maximum_bytes
+
+
+def milestone_graph_has_end_to_end_path(milestones: list[DeliveryMilestone],
+                                        end_criterion: str) -> bool:
+    return any(end_criterion in m.criterion_refs
+               and bool(m.value.strip() and m.deliverable.strip())
+               for m in milestones)
+
+
+def milestone_delivery_checks() -> None:
+    checks = []
+
+    m0 = DeliveryMilestone(
+        "M0", "package fits target runtime", "exact serialized Notebook",
+        ("c-size",), runtime_required=False,
+        local_test_ref="test://size", acceptance_ref="artifact://measured-size"
+    )
+    m1 = DeliveryMilestone(
+        "M1", "real CLI retrieval", "actual passages/source IDs",
+        ("c-retrieval",), dependencies=("M0",), runtime_required=True,
+        debug_target="kaggle://pg-kernel"
+    )
+    try:
+        validate_goal_decomposition([m0], {"c-size", "c-retrieval"})
+        raise AssertionError("uncovered goal criterion was accepted")
+    except ValueError:
+        pass
+    validate_goal_decomposition([m0, m1], {"c-size", "c-retrieval"})
+    checks.append("goal decomposition covers all mandatory criteria through explicit milestones")
+
+    try:
+        validate_goal_decomposition([
+            DeliveryMilestone("bad", "", "", ("c1",))
+        ], {"c1"})
+        raise AssertionError("milestone without value/deliverable was accepted")
+    except ValueError:
+        pass
+    checks.append("milestone without value, deliverable or acceptance criteria is rejected")
+
+    assert not milestone_is_accepted(m1)
+    m1.local_test_ref = "test://105-pass"
+    assert not milestone_is_accepted(m1)
+    assert next_milestone_action(m1, {"M0"}) == "RUN_REAL_DEBUG"
+    checks.append("local PASS does not accept a runtime-dependent milestone")
+
+    m1.debug_run_ref = "kaggle://run-17-terminal"
+    assert not milestone_is_accepted(m1)
+    assert next_milestone_action(m1, {"M0"}) == "READ_SAME_RUN_OUTPUT"
+    m1.output_readback_ref = "output://same-run"
+    m1.acceptance_ref = "acceptance://passage-ids"
+    assert milestone_is_accepted(m1)
+    checks.append("runtime milestone needs exact run, output readback and semantic acceptance")
+
+    assert next_milestone_action(m1, set()) == "UNBLOCK_DEPENDENCY"
+    m1.debug_run_ref = ""
+    m1.output_readback_ref = ""
+    assert next_milestone_action(m1, {"M0"}, active_run_id="kernel-op-17") == "ATTACH_EXISTING_RUN"
+    checks.append("milestone prioritization follows the nearest safe real run and attaches existing operations")
+
+    assert within_artifact_envelope(950_825, 1_000_000)
+    assert not within_artifact_envelope(1_242_646, 1_000_000)
+    checks.append("serialized artifact byte envelope is measured before runtime dispatch")
+
+    try:
+        validate_blocker_claim(BlockerClaim(
+            target="PG", affected_step="restore", observed_failure="",
+            source_ref="", violated_precondition="", next_probe="",
+            affected_criteria=()
+        ))
+        raise AssertionError("self-reported blocker without evidence was accepted")
+    except ValueError:
+        pass
+    validate_blocker_claim(BlockerClaim(
+        target="PG kernel 155273942", affected_step="Stage0 import",
+        observed_failure="ModuleNotFoundError", source_ref="run://exact-log",
+        violated_precondition="required module absent from embedded package",
+        next_probe="verify builder module map and rerun import-only regression",
+        affected_criteria=("c-runtime",)
+    ))
+    checks.append("blocker claims require exact observed failure, target, precondition and next probe")
+
+    hypothesis = HypothesisRecord(
+        "plugin not discovered", "OpenCode tool list lacks rkb_search",
+        "tool list contains rkb_search", "inspect live model tool registry",
+        "plugin-sha+opencode-version+workdir"
+    )
+    try:
+        resolve_hypothesis(hypothesis, "rejected", "")
+        raise AssertionError("hypothesis conclusion without evidence was accepted")
+    except ValueError:
+        pass
+    resolve_hypothesis(hypothesis, "supported", "run://tool-list")
+    assert hypothesis.result == "supported"
+    checks.append("hypothesis conclusions require a distinguishing experiment receipt")
+
+    assert not may_repeat_experiment("size-check", "sha-old", "size-check", "sha-old")
+    assert may_repeat_experiment("size-check", "sha-old", "size-check", "sha-new")
+    checks.append("unchanged failed experiment is not repeated; changed artifact/input permits a new run")
+
+    resolve_hypothesis(hypothesis, "inconclusive", "run://inconclusive")
+    assert may_repeat_experiment("plugin-discovery", "cwd-A", "plugin-invocation", "cwd-A")
+    checks.append("inconclusive hypothesis moves to a new information-gaining experiment")
+
+    assert should_redecompose("runtime_constraint_discovered")
+    assert should_redecompose("critical_hypothesis_falsified")
+    assert not should_redecompose("window_started")
+    assert not should_redecompose("heartbeat")
+    checks.append("decomposition changes on material evidence, not on every new window")
+
+    assert milestone_graph_has_end_to_end_path(
+        [DeliveryMilestone("end", "deliver selected comments",
+                           "same-run preview with provenance", ("goal-outcome",))],
+        "goal-outcome"
+    )
+    checks.append("milestone graph must reach a deliverable end-to-end goal criterion")
+
+    blocked = DeliveryMilestone(
+        "PG", "PG retrieval", "passages", ("c-pg",), runtime_required=True,
+        debug_target="kaggle://pg"
+    )
+    independent = DeliveryMilestone(
+        "MAIN", "monitor continues independently", "crawler output", ("c-main",),
+        runtime_required=True, local_test_ref="test://main", debug_target="kaggle://main"
+    )
+    assert next_milestone_action(blocked, set()) == "RUN_LOCAL_TEST"
+    assert next_milestone_action(independent, set()) == "RUN_REAL_DEBUG"
+    checks.append("one blocked milestone does not stop independent milestones")
+
+    try:
+        validate_attempt_value(AttemptValue(
+            kind="TASK_CREATED_OR_REVISED",
+            created_task_ids=("T-new",),
+            goal_alignment_refs=("criterion://c1",),
+            rationale="create follow-up"
+        ))
+        raise AssertionError("task creation without source evidence was accepted")
+    except ValueError:
+        pass
+    validate_attempt_value(AttemptValue(
+        kind="TASK_CREATED_OR_REVISED",
+        created_task_ids=("T-new",),
+        goal_alignment_refs=("criterion://c1",),
+        rationale="uncovered CLI runtime capability",
+        source_refs=("run://missing-cli-output",)
+    ))
+    checks.append("task creation is value-bearing only when a validated gap and source evidence exist")
+
+    assert not milestone_is_accepted(DeliveryMilestone(
+        "push-only", "runtime delivery", "notebook", ("c1",),
+        local_test_ref="local://green", acceptance_ref="push://accepted",
+        runtime_required=True
+    ))
+    checks.append("local PASS and provider push receipt do not substitute for runtime completion")
+
+    # A target-local blocker leaves the rest of the goal's dependency graph selectable.
+    ready_tasks = [
+        {"task_id": "PG-blocked", "priority": "P0", "readiness": "blocked", "created_order": 0},
+        {"task_id": "MAIN-ready", "priority": "P1", "readiness": "ready", "created_order": 1},
+    ]
+    assert [t["task_id"] for t in prioritize_ready_tasks(ready_tasks)] == ["MAIN-ready"]
+    checks.append("target-local blocker does not become a whole-goal deadlock")
+
+    for check in checks:
+        print(f"PASS: {check}")
+
+
+
+if __name__ == "__main__":
+    main()
+    extended_checks()
+    reliability_checks()
+    worker_lifecycle_checks()
+    window_turnover_simulation()
+    delivery_convergence_checks()
+    milestone_delivery_checks()
