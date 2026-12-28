@@ -242,5 +242,6 @@ Acceptance criteria:
 - первоначальное добавление интегрированного сценария — commit 9dcd5c94ee77483837623c3d8c0eb2b7ea7066b8;
 - валидация связей Goal/Incident/Problem/Task — commit 65464758a8ee331baaaba7536ed15409021fd903;
 - негативные проверки чужих ссылок и Problem resolution — commit e273547e92687ded61ac25b42ee45541ef28921a.
+- финальные двусторонние ссылки Incident↔Goal и Task↔Problem/Hypothesis checks — commit 282d36137675a0ffe7513aa58fbe52383da3e0aa.
 
 Граница доказательства: assertions интегрированного сценария были исполнены в focused Python harness на тех же model types/transition rules. Вызов полного 2 000+ line entrypoint из project checkout не заявляется как выполненный в этой сессии. Это моделирование поведения архитектуры, не smoke test deployed Goal MCP или production RKB.
