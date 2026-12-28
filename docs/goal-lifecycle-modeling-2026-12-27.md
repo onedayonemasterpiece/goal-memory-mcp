@@ -5,7 +5,7 @@ document_kind: evolving_architecture_model_and_scenario_catalog
 status: active_model_not_runtime_specification
 created_at: "2026-12-27"
 updated_at: "2026-12-28"
-model_version: 13
+model_version: 14
 architecture_ref: docs/goal-memory-coordination-mcp-2026-12-27.md
 simulation_script: tools/model_goal_lifecycle.py
 ---
@@ -1153,3 +1153,58 @@ goal.bootstrap and current owner requirements
 **Не добавлять:** per-error Incident, per-window Task, отдельную очередь восстановления, новый retry/lock service, собственный launcher, второй worktree registry или веб-поиск как запасной источник original page.
 
 Статусы PASS означают, что корректное поведение однозначно задано архитектурой; WATCH означает зависимость от отсутствующего production receipt/reproducer. Они не являются доказательством работы Goal MCP runtime.
+
+
+---
+
+## 28. Исполняемый сквозной сценарий общей Goal — v14
+
+Сценарий добавлен в tools/model_goal_lifecycle.py как rkb_import_goal_scenario_checks() и включён в __main__. Он использует те же Goal, Task, Incident, RemoteOperation, DurableTaskRun и HypothesisRecord, что и существующие проверки продукта. Специального класса/типа IncidentGoal нет.
+
+| ID | Проверяемое поведение | Результат |
+|---|---|---|
+| G388 | Обычная Goal одновременно выражает развитие продукта или восстановление после Incident — через outcome, criteria и metric | PASS — один Goal model |
+| G389 | Goal связывает основной import Incident и отдельный OOM Incident; их lifecycles не сливаются | PASS — focused Python harness |
+| G390 | Task может ссылаться только на Incident/Problem своей Goal; Problem связывает Goal, Incident и свои tasks | PASS — foreign references rejected |
+| G391 | Root-cause Problem разрешается только при наличии fix evidence и non-reproduction evidence; один исправленный orphan-write не закрывает остальные Problems | PASS |
+| G392 | cursor=page_count + unavailable не является EOF; EOF требует явного source_eof; page_count+1 — invalid cursor | PASS |
+| G393 | SEM-only correction не меняет уже принятый TEXT receipt и chunk IDs; pending/rejected SEM не меняет страницу | PASS |
+| G394 | NOT_SENT operation допускает восстановление только по той же operation identity и неизменному payload fingerprint | PASS |
+| G395 | ACCEPTED/RUNNING operation не допускает blind retry; сначала native reconciliation | PASS |
+| G396 | Смерть execution window не terminal-fail Task; новая attempt продолжает с RECONCILE той же operation | PASS |
+| G397 | При throughput 8/22 и снижении дневного объёма 1 078→76 Goal остаётся active, Incident — recovering; partial recovery не является achievement | PASS |
+| G398 | Task DAG сначала выбирает exact ingestion/operation reconciliation; source, payload, SEM и throughput становятся независимыми следующими workstreams | PASS |
+
+### 28.1. Фактический результат model run
+
+На вход переданы именно наблюдения из incident packet, а не придуманный production readback:
+
+- суточные принятые страницы: 1 078 (25 декабря) и 76 (26 декабря), снижение округлённо 93%;
+- один 600-секундный срез: 8 продуктивных потоков при target 22;
+- orphan operation source-stage:7c718f03-75c0-4b44-ac29-4918ded1b349:230:48, journal sequence 74619 при accepted sequence 74618, NOT_SENT;
+- отдельный source failure для 0d10035e-96fa-4833-b08a-67a98f6e5fbd, cursor 592, native_original_page_unavailable;
+- существующие семейства payload/SEM ошибок и отдельный OOM Incident.
+
+Итог состояния модели:
+
+| Объект | Результат |
+|---|---|
+| Goal | active, 8/22 streams per 10m, не achieved |
+| Import Incident | recovering, не resolved |
+| Problems | 1 resolved / 5 total; 4 open |
+| Task Register | 6 задач; T0 reconciliation первой, затем T1–T4 независимы, T5 зависит от них |
+| Следующий Task unit после смерти окна | RECONCILE:native-read:0d10035e-96fa-4833-b08a-67a98f6e5fbd:592 |
+
+Focused Python harness выполнил 12 assertions интегрированного сценария успешно. Это design-model PASS, не production runtime PASS; полный запуск исходного модуля и проверка deployed MCP остаются UNKNOWN.
+
+### 28.2. Что уточнилось в архитектуре
+
+1. Incident — не разновидность Goal и не замена Goal. Это связанный operational lifecycle внутри той же цели на восстановление outcome.
+2. Goal не закрывается от commit/CI/deploy по отдельности. Она остаётся active, пока обязательные criteria и source-backed metric не выполнены.
+3. Incident может восстановить user impact, даже если одна из linked Problems ещё требует root-cause/prevention work; Problem resolve имеет собственные evidence criteria.
+4. Task и attempt не смешиваются. Ошибка окна не создаёт task.failed; текущая задача продолжает существовать, а exact native operation сначала reconciles.
+5. Никаких новых сущностей orchestration или фоновых процессов для этого результата не требуется.
+
+---
+
+Статусы PASS в §28 относятся к focused model harness. Они не означают, что Goal Memory MCP runtime deployed или что production RKB уже восстановлен.
