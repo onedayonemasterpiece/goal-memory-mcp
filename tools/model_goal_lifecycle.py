@@ -2268,7 +2268,7 @@ def _run_window_phase(
     checkpoint_minutes: float,
     cadence_minutes: float,
     task_lanes: dict[str, str] | None = None,
-) -> dict[str, float | int]:
+) -> dict[str, object]:
     """Run bounded task windows while respecting one active holder per role lane."""
     remaining = dict(work_by_task)
     task_order = list(work_by_task)
