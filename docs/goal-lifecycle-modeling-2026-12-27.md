@@ -1237,7 +1237,7 @@ Focused Python harness выполнил все assertions интегрирова
 | — | Устойчивое production monitoring | 60 мин elapsed, без постоянного executor |
 | T7 | Proportional S2 post-incident review и action/no-action disposition | 15 мин |
 
-Всего — 360 минут плановой продуктивной работы Task; 60 минут monitoring — отдельный elapsed-time gate. T1–T4 независимы после T0; T5 зависит от T1–T4; T6 зависит от T5; T7 идёт только после production monitoring.
+Всего — 360 минут плановой продуктивной работы Task; 60 минут monitoring — отдельный elapsed-time gate. После T0 T1 и T2 идут последовательно в одном backend responsibility lane; T3 (ingestion) и T4 (performance) могут идти с ними параллельно при наличии трёх доступных claim lanes. T5 зависит от T1–T4; T6 зависит от T5; T7 идёт только после production monitoring.
 
 Все work-minute estimates — открытые planning assumptions для расчёта, а не измерения RKB и не promised SLA.
 
@@ -1247,7 +1247,8 @@ Focused Python harness выполнил все assertions интегрирова
 |---|---:|---:|---:|
 | Coordinator cadence | 10 мин | 10 мин | 10 мин |
 | Worker window lifetime | 20 мин fixed | uniform 5–20 мин | uniform 5–20 мин |
-| Параллельные task windows | 4 | 4 | 2 |
+| Max child task windows | 4 | 4 | 2 |
+| Effective independent task lanes в параллельной фазе | 3 (T1/T2 share backend lane) | 3 (T1/T2 share backend lane) | 3 (T1/T2 share backend lane) |
 | Unexpected worker-window death probability | 0% | 10% | 20% |
 | Missed coordinator cycle probability | 0% | 10% | 20% |
 | Durable checkpoint interval | 2 мин | 2 мин | 2 мин |
@@ -1263,14 +1264,14 @@ Failure probabilities здесь — параметры what-if, не измер
 
 | Режим | P50 времени | P90 времени | P50 task windows | P50 coordinator windows | P50 всех стартов | Среднее coordinator concurrency | Max active windows |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Optimistic event-driven | 4.50 ч | 4.50 ч | 21 | 27 | 48 | 2.00 | 6 |
-| Base event-driven | 4.76 ч | 5.10 ч | 35 | 29 | 64 | 1.25 | 6 |
-| Conservative event-driven | 5.81 ч | 6.38 ч | 37 | 35 | 73 | 1.25 | 4 |
-| Base periodic-only | 6.57 ч | 7.11 ч | 35 | 40 | 75 | 1.25 | 6 |
+| Optimistic event-driven | 5.25 ч | 5.25 ч | 21 | 32 | 53 | 2.00 | 5 |
+| Base event-driven | 5.49 ч | 5.85 ч | 35 | 33 | 69 | 1.25 | 5 |
+| Conservative event-driven | 6.00 ч | 6.63 ч | 37 | 36 | 74 | 1.25 | 4 |
+| Base periodic-only | 6.99 ч | 7.54 ч | 35 | 42 | 77 | 1.25 | 5 |
 
-P90 total starts соответственно: 48, 69, 78 и 81. В Base/periodic-only число worker windows сопоставимо с event-driven, но добавляются coordinator starts и ожидания следующего 10-minute tick. Base event-driven содержит медианно 3 unexpected task-window deaths; conservative — 6. При 10-minute cadence и coordinator lifetime 5–20 минут потенциальная одновременность управляющих окон в среднем 1.25 для Base/Conservative и до двух. Верхняя concurrent нагрузка — worker_slots + 2: шесть окон при четырёх worker slots и четыре при двух. Это потолок модели, не измеренная capacity.
+P90 total starts соответственно: 53, 73, 80 и 83. В Base/periodic-only число child windows сопоставимо с event-driven, но добавляются coordinator starts и ожидания следующего 10-minute tick. Base event-driven содержит медианно 3 unexpected task-window deaths; conservative — 6. При 10-minute cadence и coordinator lifetime 5–20 минут потенциальная одновременность управляющих окон в среднем 1.25 для Base/Conservative и до двух. Из-за общего backend lane в параллельной фазе одновременно работают максимум три child windows, поэтому верхняя concurrent нагрузка — пять окон при четырёх worker slots и четыре при двух. Это потолок модели, не измеренная capacity.
 
-**Как читать:** при Base assumptions примерно 4.8 часа и 64 старта окон до closure: 35 дочерних task-execution starts и 29 автоматических coordinator starts по медиане. При P90 — около 5.1 часа и 69 стартов. Без нормального event-driven continuation оценка Base вырастает примерно до 6.6 часа и 75 стартов.
+**Как читать:** после учёта role claim base estimate — примерно 5.5 часа по P50 и 5.85 часа по P90: 35 child task-execution starts и 33 coordinator starts по медиане; P90 — около 38 child + 36 coordinator = 73 starts. Если host callback отсутствует и нормальные continuation ждут следующий периодический Goal window, оценка base вырастает до 7.0 часа и 77 starts по P50.
 
 P50/P90 получены из распределения заданных окон/смертей, но не включают статистическую неопределённость самих work-minute estimates. У разных распределений task effort результат будет другим.
 
@@ -1282,7 +1283,7 @@ P50/P90 получены из распределения заданных око
 | Нормальное продолжение | Event-driven P50 4.76 ч против 6.57 ч periodic-only | Действующий callback на task completion/unblock/relinquish в существующий Launcher |
 | Неожиданная смерть | Task attempt прерывается, но Task остаётся open; следующий controller делает exact reconcile | Durable checkpoints, attempt/job identity, safe takeover и запрет blind replay |
 | Перекрывающиеся coordinator windows | При 10-minute cadence и 5–20 minute lifetime два coordinator windows могут работать одновременно | Атомарный task/role claim и idempotent request_id; иначе возможны duplicate task starts |
-| Параллельность | Четыре независимых workstream сокращают критический путь относительно двух | Реально измерить независимые role lanes, Launcher capacity и provider resource permits |
+| Параллельность | T1/T2 имеют одного backend responsible role и потому не могут идти одновременно; T3/T4 — отдельные lanes в сценарной модели | Планировать по distinct responsible_role/claim lanes, а не по числу READY tasks или доступных окон |
 | Incident closure | Fix/deploy не закрывают Incident: нужны стабильное monitoring и S2 review | Отдельные evidence gates Incident monitoring/resolved/closed и Goal achieved |
 
 ### 29.5. Границы и UNKNOWN
@@ -1298,7 +1299,7 @@ P50/P90 получены из распределения заданных око
 | G399 | Каждые 10 минут стартует coordinator, а задача создаёт child window | Считать coordinator и task-execution starts раздельно | PASS — simulator |
 | G400 | Одно task window живёт 5–20 минут | Сохранять bounded execution slices и durable checkpoint каждые ~2 минуты | PASS — simulator |
 | G401 | Child window умирает до финального отчёта | Не fail Task; следующий успешный coordinator сверяет exact attempt/operation и продолжает | PASS — simulator |
-| G402 | Четыре независимые Problem workstreams готовы одновременно | Dispatch в пределах заданных worker slots и role claims | PASS — model assumption; реальный limit UNKNOWN |
+| G402 | T1 и T2 имеют общий backend role lane, а T3/T4 — другие lanes | Не запускать одновременно две задачи одного holder lane; effective concurrency определяется distinct claim lanes | PASS — lane-aware simulator; реальные role IDs/capacity UNKNOWN |
 | G403 | Нормальная attempt завершилась и задача ещё не закончена | Event-driven callback запускает continuation через тот же Launcher | PASS в модели; runtime callback UNKNOWN |
 | G404 | Event callback отсутствует | Continuation ждёт следующего 10-minute Goal window; прогноз времени/окон растёт | PASS — comparative simulation |
 | G405 | Coordinator windows перекрываются | Два controller не создают одинаковый Task/Launcher request | WATCH — требует доказать atomic task claim/idempotency в runtime |
@@ -1334,3 +1335,15 @@ P50/P90 получены из распределения заданных око
 | G410 | Цель имеет свежую metric 22/22, но review criterion ещё не подтверждён | Goal остаётся active; task completion и Incident restore не подменяют обязательное Goal review evidence | PASS — closure gate harness |
 | G411 | Production readback показывает восстановление, но monitoring window не пройден | Incident остаётся monitoring; resolved/closed запрещены | PASS — existing Incident lifecycle |
 | G412 | Incident закрыт после восстановления и S2 review, но linked Problem ещё без non-reproduction | Incident остаётся closed, Problem остаётся open; его закрывает только отдельное root-cause + non-reproduction evidence | PASS — closure gate harness |
+
+
+### 29.9. Уточнение оценки по role/claim lanes
+
+В первой версии forecast четыре READY задачи T1–T4 считались четырьмя независимыми исполнителями. Но T1 и T2 в самом Task Register назначены одному responsible role — RKB backend. По архитектурному правилу один role holder не должен одновременно получить два child windows. Поэтому модель v15.1 использует task lane из responsible_role: T1 и T2 последовательно используют backend lane; T3 и T4 идут параллельно в ingestion и performance lanes.
+
+Это увеличило wall-clock forecast, хотя число child windows почти не изменилось:
+- Base event-driven: P50 5.49 ч / 69 starts; P90 5.85 ч / 73 starts.
+- Base periodic-only: P50 6.99 ч / 77 starts; P90 7.54 ч / 83 starts.
+- У базового event-driven сценария максимальная параллельность — три child windows + до двух coordinator windows, то есть до пяти одновременно живых окон.
+
+Это не доказательство, что у RKB действительно есть три свободных role lanes: реальные role IDs, назначения и capacity ещё нужно прочитать из runtime. Модель теперь хотя бы не считает две задачи одного и того же holder независимыми.
