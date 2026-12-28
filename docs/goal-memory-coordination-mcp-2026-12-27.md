@@ -3242,7 +3242,7 @@ codex-devcoveer-mcp/docs/cross-project-reuse.md описывает Phase 1 им�
 7. MCP/BGE остаются работоспособными под нагрузкой без повторяющихся OOM и скрытого restart loop.
 8. После production deployment исходный reproducer не повторяется в согласованном verification window.
 
-Если у RKB уже есть активная Goal с этим outcome, incident и задачи привязываются к её существующим criteria/guardrails. Если такой Goal нет, Incident и проектные operational obligations ведут задачи через существующий owner requirement. Нельзя выдумывать goal_id только ради заполнения связи.
+Если активной Goal с этим outcome ещё нет, восстановление описывается обычной Goal через тот же lifecycle: измеримый outcome, criteria, metric/guardrails и owner requirements. Специальный тип IncidentGoal не вводится. Incident отражает текущий impact/recovery, Problems — причины, а Tasks — конкретные шаги; все они связываются с той же Goal. Нельзя выдумывать goal_id: его получает только фактически созданная/активированная Goal.
 
 ### 60.2. Один существующий Incident, несколько Problems
 
@@ -3309,3 +3309,24 @@ Linked Problems разрешаются по собственным root-cause cr
 5. PR #991 на момент чтения не был merged/deployed, CI #3553 ещё выполнялся.
 
 Принцип простоты: не добавлять второй Incident Manager, task dispatcher, registry, queue, scheduler, polling loop, retry state machine, lease или database. Проверить и минимально подключить уже предусмотренные механизмы. В рамках этого case study production code не менялся.
+
+
+### 60.7. Одна Goal для развития продукта и устранения инцидента
+
+Исполняемое моделирование подтвердило, что incident remediation не требует отдельного вида цели. В симуляторе используется тот же Goal, что и в обычном сценарии развития продукта; различаются только outcome, criteria и связи:
+
+- Goal хранит incident_refs и problem_refs.
+- Incident ссылается на свою Goal и набор затронутых Problems, сохраняя собственный lifecycle.
+- Problem принадлежит Goal и конкретному Incident, содержит hypothesis/task refs и требует evidence root-cause fix и non-reproduction для resolve.
+- Task ссылается на Goal criteria, Incident, Problems и Hypotheses; ссылки на чужой Incident/Problem отвергаются общей task validation.
+- Execution attempt, durable checkpoint и native operation по-прежнему отдельны от Task и не становятся новыми task statuses.
+
+Для RKB одна обычная Goal формулируется как «восстановить корректный и устойчивый массовый импорт». Её primary metric — не менее 22 продуктивных потоков за 10 минут (11 Маяк + 11 Фрегат); completeness, TEXT, SEM, operation reconciliation и production readback — обязательные criteria/guardrails. Import Incident inc_1f6a2a96d6532556259f36a1 остаётся отдельной operational сущностью; OOM Incident inc_5f4e10379e99c863e550f9d6 не сливается с ним.
+
+Состояние на входных данных модели: 8/22 продуктивных потоков; падение 1 078 → 76 принятых страниц за день (около 93%); одна из пяти смоделированных Problems закрыта доказательствами исправления orphaned NOT_SENT write, четыре остаются открытыми; import Incident остаётся в recovering; Goal не достигает achieved.
+
+Общий Task DAG сначала выбирает reconciliation существующих ingestion/native operations. После него source/EOF, payload, SEM и throughput диагностика могут продвигаться независимо; production acceptance/deployment зависит от них. Смерть окна завершает только execution attempt: Task остаётся открытой, а следующий исполнитель начинает с reconciliation той же native operation identity.
+
+Это уточняет связи между уже существующими типами и текущие правила валидации. Не вводятся IncidentGoal, новая очередь, Incident Manager, task dispatcher, retry service, registry или отдельный scheduler.
+
+Предел проверки: целевой Python harness для интегрированного RKB-сценария прошёл. Вызов полного python tools/model_goal_lifecycle.py из исходного checkout в этой сессии отдельно не наблюдался; production Goal/Incident/Task store и runtime MCP также не проверялись.
