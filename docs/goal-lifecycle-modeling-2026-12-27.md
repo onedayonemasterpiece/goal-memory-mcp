@@ -1530,13 +1530,15 @@ Goal Memory's integrated acceptance must additionally prove:
 | Проверка | Результат аудита | Статус |
 |---|---|---|
 | Наличие штатного запуска нового child chat и request idempotency | Tool contract `chatgpt_start(prompt, device_id, request_id)` возвращает `job_id`; повтор с тем же `request_id` возвращает тот же job | CONNECTOR CONTRACT VERIFIED; live Goal integration pending |
-| Наличие recurring schedule для coordinator | `chatgpt_goal_set` принимает generic `goal_prompt`, `interval_minutes`, `enabled`, lanes; `chatgpt_goal_status` exposes next scheduled launch/latest job IDs | CONNECTOR CONTRACT VERIFIED; configured Goal lane UNKNOWN |
+| Наличие recurring schedule для coordinator | `chatgpt_goal_set` принимает generic `goal_prompt`, `interval_minutes`, `enabled`, lanes; `chatgpt_goal_status` exposes next scheduled launch/latest job IDs. Read-only `chatgpt_goal_status()` registry enumeration on 2026-12-29 returned no Goal Memory goal/lane | CONNECTOR CONTRACT VERIFIED; GOAL MEMORY SCHEDULE NOT CONFIGURED |
 | Проверка доставки и неоднозначных исходов | `chatgpt_task_status` различает queued/claimed, sent, read/opened, blocked, expired, needs_review, failed; `chatgpt_reconcile` не создаёт новый chat; штатный retry допускается только для доказанного not-sent | CONNECTOR CONTRACT VERIFIED; live fault test pending |
 | Подтверждение фактического начала исполнения | Matching `chatgpt_report(status=started, job_id=...)` существует отдельно от job delivery status | CONNECTOR CONTRACT VERIFIED; real callback/report roundtrip pending |
 | Event callback из Goal Memory Host в Launcher | Наличие реального server/host wiring на committed task.create/unblock/complete/relinquish не доказано | UNKNOWN — GO-LIVE BLOCKER |
 | Exact MAYAK `device_id`, online state and authorization | Не подтверждены текущим audit evidence | UNKNOWN — GO-LIVE BLOCKER |
 | Атомарность Task claim + dispatch identity при двух coordinator windows | `request_id` дедуплицирует одинаковые launch calls, но не доказывает atomicity двух разных coordinator decisions | UNKNOWN — GO-LIVE BLOCKER до concurrency test/source proof |
 | Реальная скорость и productive concurrency | Forecast uses assumptions; no current host/device/role-lane load receipt | UNKNOWN — измерить на реальном workload |
+
+Текущий runtime факт важен: среди зарегистрированных persistent goals нет Goal Memory lane, следовательно, у этого проекта сейчас нет фактического `next_launch_at` и scheduled coordinator job. Это конкретное отсутствие конфигурации, а не UNKNOWN о возможностях Launcher. Реальные `device_id=MAYAK` и Host callback при этом по-прежнему UNKNOWN.
 
 Следовательно, connector surface уже содержит необходимые примитивы для расписания, запуска и reconciliation; это не доказывает, что Goal Memory их уже использует. Ключевой разрыв — не отсутствие очередного сервиса, а неподтверждённое соединение authoritative Task lifecycle с host callback и периодическим recurring coordinator lane.
 
