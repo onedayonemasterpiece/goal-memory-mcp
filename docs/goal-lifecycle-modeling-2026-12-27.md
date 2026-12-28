@@ -929,7 +929,7 @@ v8 проверяет, что Memory — накопленный опыт, к к�
 3. Dense semantic и lexical FTS — независимые источники совпадений; поиск идёт по смыслу, не только по error keyword.
 4. Агент сам решает, как использовать hit; обязательной валидации, approval и допуска к применению нет.
 5. Найденное решение сокращает повторное расследование; агент может адаптировать его, если контекст отличается.
-6. Новое полезное знание и явные Owner corrections сохраняются через установленный write path проектной Memory и становятся доступны будущим окнам; пока API не найден, это остаётся открытой интеграционной предпосылкой.
+6. Новое полезное знание и явные Owner corrections по целевой архитектуре сохраняются через встроенный Project Memory write path и становятся доступны будущим окнам. В раннем v8 этот путь ещё не был доведён до canonical transport/schema contract; v17 фиксирует сам контракт (Kaggle PG + WSS + FTS/BGE), а production integration остаётся отдельной проверкой.
 7. Отсутствие hit или временная недоступность Memory не останавливает работу и не требует искусственных задач.
 8. Никаких новых Memory-specific gates, validators, approvals, queues, roles, statuses или сервисов не вводится.
 
@@ -963,7 +963,7 @@ v9 добавляет к повседневной памяти второй по
 | G337 | Один раз импортированы несколько проектов, из них извлечены решения | Проверить blind queries без project/file/component names и оценить task-level retrieval success |
 | G338 | Карточка хорошо ранжируется по названию репозитория, но не по реальному описанию проблемы | Это false success; улучшить problem language/retrieval core, а не считать similarity по имени достаточной |
 | G339 | Повторная задача точно соответствует уже сохранённой рабочей capability | Переиспользовать решение/операционный recipe; не выполнять reverse engineering заново |
-| G340 | Создание Solution Card требует отдельной таблицы, enum, promotion queue или importer service, хотя реальная проектная Memory ещё не найдена | Не выдумывать новую структуру и не предполагать memory_entry/memory.append; сначала обнаружить фактический Memory store/API |
+| G340 | В v9 ещё не был определён полный путь импорта решений в общую Project Memory | Не создавать отдельную Solution Card table/enum/queue/service; использовать единый встроенный Memory journal, специфицированный позднее в canonical architecture §§4, 13, 14 и 17; implementation evidence проверять отдельно |
 
 ### 23.2. Поведенческие инварианты v9
 
@@ -1290,7 +1290,7 @@ P50/P90 получены из распределения заданных око
 
 Не включены в расчёт: человеческое ожидание owner approval, очередь/maintenance Kaggle, внешние CI runner delays, PR review latency, фактическое время code changes сверх заданных estimates, повторный цикл при falsified hypothesis, runtime rollout failures и продление monitoring при непрохождении throughput guardrail. Поэтому расчёт — условная planning forecast, а не обещание срока.
 
-Проверяемые runtime gaps остаются прежними: Host → Task Launcher callback, atomicity task/role claim, фактический MAYAK target, реальные concurrency/resource limits и deployed Goal/Incident/Task store. Project Memory read/write path также остаётся UNKNOWN.
+Проверяемые runtime gaps остаются прежними: Host → Task Launcher callback, atomicity task/role claim, фактический MAYAK target, реальные concurrency/resource limits и deployed Goal/Incident/Task store. Архитектура встроенной Project Memory (Kaggle PG/FTS + BGE-M3 + двусторонний WSS) уже определена canonical architecture; её deployed schema/tools/endpoint и end-to-end receipts не подтверждены в этом forecast и должны проверяться как implementation/deployment work, а не как архитектурное UNKNOWN.
 
 ### 29.6. Инварианты моделирования
 
