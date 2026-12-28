@@ -10,16 +10,16 @@
 ---
 
 ## 1. Решение в одном абзаце
-> **Архитектурная модель:** один общий PostgreSQL memory corpus с тремя областями global / project / role; роли свободно читают память друг друга. Отдельно MCP хранит непрерывную связь project/role → preferred Git worktree: следующее окно получает зарегистрированный рабочий checkout роли, а не создаёт новый из-за dirty status. Новые worktrees разрешены, но создаются и регистрируются с явной причиной; переключение, ветвление и вывод из работы — управляемые операции с проверками и receipts. goal_id — lifecycle tag временных project/role memory rows. DevCoveer — bounded thin control/transport only, connected to the single Kaggle PG/BGE plane through a persistent authenticated full-duplex WSS stream (requests and results in both directions); all content/data computation is Kaggle-only (PostgreSQL/pgvector/FTS/BGE/search/ranking/result assembly). Канонический title/body сразу доступен FTS после PG commit; чистые текстовые chunks и BGE-векторы появляются позже через существующую Kaggle BgeQueue. MCP не только выбирает путь, но и объясняет агенту, где работать, что делать, какими инструментами и почему. Завершение цели удаляет только временные memory rows с соответствующим goal_id, но не стирает постоянную role/project memory или незавершённый worktree.
+> **Архитектурная модель:** один общий PostgreSQL memory corpus с тремя областями global / project / role; роли свободно читают память друг друга. Отдельно MCP хранит непрерывную связь project/role → preferred Git worktree: следующее окно получает зарегистрированный рабочий checkout роли, а не создаёт новый из-за dirty status. Новые worktrees разрешены, но создаются и регистрируются с явной причиной; переключение, ветвление и вывод из работы — управляемые операции с проверками и receipts. goal_id — lifecycle tag временных project/role memory rows. DevCoveer — bounded thin control/transport only, reusing the existing RKB DevCoveer ASGI/BgeQueue/WSS runtime; Kaggle opens the authenticated outbound WSS attachment and owns the PostgreSQL 17/pgvector writer, FTS and BGE compute. Goal Memory adds its own typed schema/handlers to that substrate, not a new WSS endpoint, PG service, queue or recovery controller; all content/data computation remains Kaggle-only (PostgreSQL/pgvector/FTS/BGE/search/ranking/result assembly). Канонический title/body сразу доступен FTS после PG commit; чистые текстовые chunks и BGE-векторы появляются позже через существующую Kaggle BgeQueue. MCP не только выбирает путь, но и объясняет агенту, где работать, что делать, какими инструментами и почему. Завершение цели удаляет только временные memory rows с соответствующим goal_id, но не стирает постоянную role/project memory или незавершённый worktree.
 
 
 Нужен общий Goal Memory & Coordination MCP, через который независимые окна ChatGPT/OpenCode/Codex работают над одной длительной целью, не теряя требования, знания, задачи, проблемы, гипотезы, текущее состояние и практическую работу предыдущих окон. Память должна вести себя как общий searchable journal: экземпляр роли читает релевантную историю, работает, затем по ходу добавляет наблюдения, гипотезы, попытки, выводы и ссылки на receipts. Следующий экземпляр продолжает по журналу с последней сохранённой записи; если предыдущее окно умерло, это обычный сценарий, а не незакрытая транзакция или блокер. Главная функция системы — **снизить повторные расследования и потерю рабочего контекста между независимыми окнами**.
 
 Ролевую модель RKB-comments не менять. Существующие Global Driver, PG Steward, FIOO и FQO остаются четырьмя независимыми rotating accountabilities. Инструменты и процедуры не вшиваются в charters ролей: они хранятся как версионируемые execution recipes и capabilities. MCP знает цель, роли, project/goal owner requirements, решения, доказательства, открытые задачи и способы действий; он не подменяет исполнителя и не становится новым Launcher.
 
-**Размещение по RKB-принципу:** DevCoveer хранит только тонкую control/identity/admission authority, компактные request/receipt metadata и короткий raw spool для ещё не применённых durable writes. Он не хранит searchable corpus, chunks, vectors или BGE weights. Один Kaggle writer содержит canonical memory journal в PostgreSQL 17/pgvector, FTS и typed search projections; consistent Dataset snapshots и уже предусмотренный RKB recovery contract обеспечивают долговечность. Нельзя считать scratch текущей Kaggle session долговечным. Конкретный Dataset/remote-seal/restore путь должен совпадать с действующим RKB target, а не проектироваться заново для памяти.
+**Размещение с повторным использованием RKB:** DevCoveer хранит только существующую thin control/identity/admission authority, bounded request/receipt metadata и неприменённый opaque payload в имеющемся durable spool. Kaggle использует уже существующий managed PostgreSQL 17/pgvector writer, WSS worker/controller, BgeQueue и Dataset recovery lifecycle. Для Goal Memory добавляется изолированная схема goal_memory с собственными typed migrations и ограниченными PG grants; доменные таблицы rkb_v4 не переиспользуются. Восстановление, checkpoint, version pin и публикация Dataset следуют уже имеющемуся RKB контракту. /kaggle/temp и другие session scratch locations не являются долговременным хранилищем.
 
-MCP не должен быть отдельной новой инфраструктурной империей. Предпочтительный путь — проверить возможность добавить goal/memory capability в существующий DevCoveer MCP/control runtime, а не создавать второй сервер, scheduler, очередь, role registry, watchdog или набор независимых сервисов. Это пока архитектурная гипотеза; совместимость необходимо подтвердить аудитом существующего MCP.
+MCP не должен быть отдельной новой инфраструктурной империей. Принятое решение: переиспользовать существующий RKB DevCoveer ASGI/WSS/BgeQueue/PG-owner/Dataset-recovery substrate и добавить Goal Memory как новый typed producer/handler плюс отдельную schema. Не создавать второй WebSocket endpoint, Kaggle PG daemon, controller, transport queue, scheduler, BGE process или независимый backup path. Domain-level identity/scope checks и SQL migrations Goal Memory остаются отдельными; общий transport и compute lifecycle — RKB.
 
 ## 2. Что в действительности сломано в RKB-comments
 
@@ -145,7 +145,7 @@ MCP не должен быть отдельной новой инфрастру�
 - существующие auth, identity и admission; project/role keys передаются как контекстные метки, но роль не создаёт ACL и не ограничивает чтение;
 - компактные request IDs, receipt metadata и минимальное current control information;
 - короткий bounded raw spool для opaque durable append до remote apply;
-- существующий authenticated outbound WSS как постоянный full-duplex канал: DevCoveer отправляет typed requests, Kaggle возвращает receipts/results/status/flow-control по тому же соединению;
+- существующий RKB WSS channel /bge-worker/channel в DevCoveer ASGI, с outbound attachment со стороны Kaggle worker; не создавать отдельный memory websocket endpoint или собственный wire protocol;
 - только минимальные envelope/protocol checks, необходимые для безопасной маршрутизации и admission; содержимое записи не парсится, не нормализуется, не chunk-ится и не анализируется на DevCoveer;
 - для role-worktree continuity допускаются короткие Git/workspace control operations: проверить repo identity, path addressability, branch/HEAD и компактный status/diff summary. Это управление рабочим пространством, а не вычислительная обработка данных; полные repo scans, builds, tests и тяжёлые процессы не должны превращаться в фоновую нагрузку DevCoveer.
 
@@ -169,42 +169,78 @@ MCP не должен быть отдельной новой инфрастру�
 
 Для persistence используется RKB target: consistent PostgreSQL base/snapshots и подтверждённый continuation/recovery contract. Не создавать Dataset version на каждую запись; checkpoint/backup cadence и remote recovery применяются как в основном RKB storage contract. DevCoveer raw spool — только короткий opaque intake/control buffer, а не corpus, compute staging area или альтернативное долговременное хранилище.
 
-### 4.2.1. Двусторонний WSS transport contract
+### 4.2.1. Нормативное повторное использование RKB WSS/runtime
 
-WSS здесь — не только доставка одностороннего DISPATCH. Это постоянный двусторонний streaming-канал между существующим DevCoveer MCP/control runtime и Kaggle-side controller/PG service. Соединение устанавливается из DevCoveer наружу по существующему authenticated route; поверх одного соединения допускается multiplex нескольких независимых запросов. Это transport для встроенной Project Memory и typed Goal/Task/Incident/Problem операций, а не отдельный Memory server или broker.
+**Здесь не проектируется новый WSS-протокол.** Goal Memory должен встроиться в тот же runtime substrate, на котором RKB уже держит Kaggle PG/BGE worker. Точные донорские контракты и source refs перечислены в §22: RKB [architecture](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/main/docs/architecture.md), [storage](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/main/docs/storage.md), [accepted-source WSS](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/main/docs/testing/accepted-source-wss.md), [target runtime composition](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/main/docs/testing/kaggle-target-runtime-composition.md), [bge_channel.py](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/32690e52db3ea39f9c077d513325a8ca75b27293/src/regional_knowledge/bge_channel.py) и [kaggle_target_runtime.py](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/115e3d9a1b36a0d6200a2ffeeae01b5ec3b78e8d/src/regional_knowledge/kaggle_target_runtime.py).
 
-**Envelope каждого сообщения** содержит как минимум protocol_version, message_type, request_id, stream_seq, operation, sent_at и payload. Для mutating operations request_id одновременно служит стабильной idempotency identity; reconnect или повторная доставка не создаёт новый ключ. Kaggle назначает/возвращает canonical operation и entry IDs и вычисляет content hash после получения payload. DevCoveer не хэширует, не разбирает и не преобразует тело записи.
+#### Физическая топология — без нового endpoint
 
-**Поток DevCoveer → Kaggle** передаёт типизированные запросы memory.append, memory.search, Goal/Task/Incident/Problem/Hypothesis и связанные control operations. Клиент не отправляет произвольный SQL или команды исполнения.
+1. Существующий DevCoveer MCP/ASGI host публикует WSS route /bge-worker/channel через существующий channel_route(queue, ...); BgeQueue остаётся owner run authentication, attachment generation и durable claims, а shared admission/resource accounting остаётся общей точкой допуска.
+2. Kaggle worker сам инициирует **outbound authenticated WSS** на DevCoveer ASGI по HTTPS/443. Не открывать inbound listener в Kaggle, не публиковать PostgreSQL наружу и не ставить перед ним отдельный memory proxy.
+3. Worker начинает с существующего ATTACH (Bearer identity, protocol version, run_id, launch_nonce, runtime_incarnation). ASGI подтверждает attachment через BgeQueue и возвращает WELCOME с текущим connection_generation. READY / READY_ACK разрешают serving только после реальных PG/BGE/runtime probes. Heartbeat, stop/drain и reconnect используют тот же канал.
+4. Переиспользуются существующие generated worker, controller, BgeQueue, ControlSpool/RecoveryJournal, shared admission, result waiter и Dataset checkpoint callbacks. Не создавать Goal Memory-specific socket server, sender loop, durable queue, retry worker или второй BGE controller.
 
-**Поток Kaggle → DevCoveer** возвращает correlated RECEIVED / REMOTE_ACCEPTED / RESULT_PART / RESULT_END / ACK / ERROR / OPERATION_STATUS / FLOW_CONTROL / HEARTBEAT. Каждая часть результата содержит исходный request_id и возрастающий stream_seq; финальный frame явно сообщает terminal state. memory.search может возвращать ограниченные result parts, не требуя удерживать одно окно до передачи всего большого ответа.
+#### Как операции Goal Memory ложатся на существующие классы сообщений
 
-Для memory.append поток отражает независимые стадии, а не один расплывчатый success: локальный pending receipt; remote acceptance; PG commit (Saved, одновременно lexical_ready=true); и отдельное состояние BGE projection (pending/ready/error). BGE не блокирует ACK о canonical PG commit. Для memory.search ответ включает hits, matched_by=lexical|dense|hybrid, freshness и source refs; lexical-only fallback явно маркируется.
+| Операция Goal Memory | Класс RKB transport | Важное правило |
+|---|---|---|
+| memory.search и другие bounded reads | Ephemeral QUERY → QUERY_RESULT | Запрос адресуется request/turn/connection generation, deadline, scope и min_data_seq; он не становится durable queue row, не получает mutation replay и не подтверждает освобождение compute slot. |
+| goal.get/list/review, read-only проверки задач и гипотез | Существующий typed QUERY / read-result path | Результат ограничен; PG/FTS/search/ranking/hydration выполняются в Kaggle read handler. |
+| memory.append | Durable DISPATCH → RESULT → ACK | Типизированная Goal Memory mutation идёт через существующие durable-intent/control/recovery semantics с неизменным request_id/operation key, job_id, claim и database/writer generations. Ей нужен свой allowlisted typed handler; RKB source_command нельзя вызывать как generic memory API, потому что он дополнительно требует source-import owner authority и exact native source seal. |
+| goal/task/problem/hypothesis mutations | Тот же durable DISPATCH → RESULT → ACK класс | Не добавлять отдельный transport для Goal objects. Каждая mutation имеет typed operation, exact preconditions, idempotency identity и domain receipt. |
+| Асинхронный chunking/embedding memory_chunk | Существующая Kaggle BgeQueue и resident BGE worker | Это projection job после canonical PG commit, не второй WSS protocol/queue и не часть условия Saved для исходной записи. |
 
-**Разрыв соединения не равен неизвестному исходу записи.** После reconnect DevCoveer сверяет прежний request_id через operation-status/reconciliation frame. Если canonical PG commit уже состоялся, возвращается тот же entry/operation outcome; если запрос ещё не применён, продолжается доставка того же opaque payload с той же identity. Запрещено повторять append с новым request_id только потому, что потерян ACK. Чтение/search можно повторить как read operation, но оно не подменяет reconciliation для mutation.
+Goal Memory может добавить typed request/result payloads и allowlisted operation handlers, но не новые транспортные классы вроде MEMORY_APPEND_FRAME, MEMORY_SEARCH_FRAME или независимый streaming envelope. Для QUERY расширяется существующий typed query contract; для mutation — уже используемый durable job/claim/control lifecycle. Не принимать произвольное имя Python handler, SQL или tool method из модели/клиента.
 
-**Backpressure и границы:** Kaggle возвращает явные accepted/pending/rejected/resource-wait состояния. DevCoveer удерживает только bounded opaque spool и in-flight metadata; размеры payload, максимальный in-flight count и лимиты буфера задаются конфигурацией после измерения действующего RKB host/runtime, а не придумываются в документе. При заполнении — flow-control/backpressure receipt, без DevCoveer compute fallback, второго broker или горячего polling.
+#### ACK, resource release и reconnect — разные состояния
 
-WSS reconnect/resume, request correlation, idempotency и статусные переходы должны быть проверены fault-injection тестами: разрыв до приёма, после remote acceptance, после PG commit до ACK, во время streamed search result и при Kaggle restart. Все canonical content/search work остаётся в Kaggle PostgreSQL/FTS/BGE; DevCoveer остаётся bounded transport/control plane.
+- QUERY_RESULT завершает ephemeral caller response, но не является durable ACK и сам по себе не освобождает фактический compute resource. Освобождение подтверждается отдельным RESOURCE_RELEASED с exact resource/claim/dispatch generation либо свежим согласованным RESOURCE_STATE/probe. RESOURCE_RELEASED также не доказывает PG commit.
+- Для durable mutation RESULT и RESULT_ACK относятся к доставке и принятию точного outcome; Saved выдаётся только после canonical PG transaction/domain outcome и требуемого remote durability/readback по RKB storage contract. ACK, освобождение compute claim и domain commit не взаимозаменяемы.
+- При reconnect новый connection_generation заменяет attachment и fences старый socket. Старые ephemeral reads отменяются и не переносятся в новую generation. Durable job не создаётся заново: controller восстанавливает прежний job_id/claim/operation identity, сначала reconciles applied/recovery receipt и только затем продолжает доставку/settlement. Потеря ответа после PG commit не даёт права отправлять второй append с новым idempotency key.
+- Cancelled/late QUERY result не переносится в новый turn/connection. Compute debt освобождается только по exact release или свежему aggregate idle proof; heartbeat, QUERY_RESULT, socket close и STOP сами по себе не служат release/terminal доказательством.
+- Используются существующие bounded sender queue, frame-size checks, in-flight credits, deadlines, reconnect budget/backoff и flow-control. RKB code currently has type-specific frame caps and a bounded send queue; их конкретные числа — implementation defaults RKB, не автоматические Goal Memory limits. Для Goal Memory выбрать payload cap/admission weight после измерения типичных journal entries и совместной нагрузки; large payloads передавать существующим bounded byte/reference path, не гигантским JSON frame.
 
+#### PostgreSQL — тот же Kaggle-owned runtime, отдельная схема Goal Memory
+
+1. Переиспользовать RKB OwnedDatabase/TargetRuntime lifecycle: стабильный owned Kaggle run/slug; explicit database_generation и writer_generation; exact pinned native/dependency/schema bundle; private Unix socket; non-root numeric PostgreSQL service identity; no public PG listener. Bootstrap/admin authority используется только для init/migrations/maintenance.
+2. Базовый вариант — **тот же managed PostgreSQL instance/database**, а не второй PostgreSQL daemon/cluster. Существующая доменная схема RKB rkb_v4 не расширяется Memory-таблицами. Создать собственную схему goal_memory с memory_entry, memory_chunk, memory_source_ref и собственными ordered SQL migrations. Отдельные минимальные grants/roles для Goal Memory read и write изолируют эту схему; rkb_reader/rkb_writer не получают неявного доступа к новым таблицам, а Goal Memory runtime не получает superuser.
+3. memory.search использует свой bounded read pool/handler; durable mutations — ограниченный writer path. Модель не передаёт SQL и не может менять schema/migrations. Schema revision и runtime readiness Goal Memory добавляются в typed target/readiness contract и сверяются с database_generation/writer_generation; не принимается arbitrary PGDATA и не допускается самостоятельный второй writer.
+4. Отдельный database внутри того же managed cluster допустим только при измеренной необходимости в isolation/ACL/resource blast-radius. Отдельный Kaggle PG cluster/Kernel/Writer не является baseline и требует отдельного обоснования по capacity и recovery, а не создаётся по умолчанию.
+
+#### BGE и durable persistence — тот же RKB lifecycle
+
+- Использовать ту же закреплённую BGE-M3 revision, размерность/normalization и tokenizer input contract из §§13.5/17; один resident encoder на Kaggle.
+- После memory_entry + memory_source_ref commit существующая FTS projection сразу доступна. Существующая BgeQueue принимает Goal Memory typed indexing job под теми же global permits, search reserve и fairness, что book/story producers. Она заполняет goal_memory.memory_chunk; новый encoder, локальный DevCoveer embedding или собственная очередь памяти запрещены.
+- memory.search исполняет FTS и dense search на Kaggle и возвращает только bounded ranked hits/excerpts/source refs. Не отправлять query/document vectors назад на DevCoveer; там остаётся только routing и presentation.
+- Canonical persistence следует RKB Dataset-primary contract: consistent physical PG base + нужный WAL/indexes, verified manifest/cursor, exact Dataset version pin, replay/reconciliation, fenced promotion/restore и независимая backup политика. Живой PGDATA нельзя копировать обычным cp; /kaggle/temp является session scratch, а не источником истины.
+- RKB document defaults — control checkpoint 15 минут, changed PG base примерно каждые 4 часа и независимая Yandex backup раз в неделю. Их можно принять для общего runtime только после проверки, что Goal Memory write volume, retention и recovery point вписываются в те же budgets. Не заводить отдельный memory snapshot cadence или Dataset GC; если используется общий PG base, он должен включать goal_memory schema и её applied migration/recovery cursor.
+
+#### Что переиспользуется, а что добавляется
+
+**Переиспользуемое без повторного проектирования:** WSS /bge-worker/channel, ATTACH/WELCOME/READY generation lifecycle, BgeQueue, shared admission/resource probes, bounded sender/outbound buffering, ControlSpool/RecoveryJournal, durable job/claim/RESULT_ACK, Kaggle worker bootstrap, owned PostgreSQL, read/write pool pattern, BGE model/tokenizer, Dataset snapshot/publish/restore/GC.
+
+**Новая предметная работа Goal Memory:** typed memory.append and memory.search operations; dedicated goal_memory schema and ordered migrations; Goal Memory access/scoping checks; typed query/mutation handlers; search filters/global-project-role projection; evidence/source refs; producer registration in existing BgeQueue; schema/readiness integration and end-to-end acceptance.
+Это расширение существующего substrate, не новая инфраструктура.
+### 4.3. Асинхронная запись, которая не теряется
 ### 4.3. Асинхронная запись, которая не теряется
 
-memory.append — это durable mutation, не ephemeral QUERY и не best-effort telemetry. Агент отправляет запись и получает быстрый receipt, после чего продолжает свою работу; ожидание Kaggle, PostgreSQL и BGE не входит в critical path модели.
+memory.append — это durable mutation, не ephemeral QUERY и не best-effort telemetry. Агент отправляет запись и получает быстрый receipt, после чего продолжает работу; окно не ждёт BGE vectorization. Для транспорта используется существующий RKB durable request lifecycle: DISPATCH → RESULT → RESULT_ACK, тот же authenticated attachment, job_id/claim, request_id/operation key и поколение БД/writer. Goal Memory получает отдельный allowlisted typed mutation handler, но не отдельную очередь или protocol.
 
-Путь использует существующий RKB durable request pipeline:
-1. DevCoveer выполняет только минимальную проверку transport envelope, назначает request ID/idempotency identity и помещает opaque raw bytes в существующий bounded spool; он не вычисляет content hash и не преобразует body.
-2. Существующий controller доставляет DISPATCH через authenticated WSS в Kaggle. Повторная доставка использует тот же request identity, не создавая дубль.
-3. Kaggle writer валидирует и обрабатывает содержимое, вычисляет canonical payload hash и делает INSERT + COMMIT в canonical PG. Это момент, когда запись становится доступна lexical search.
-4. PG/controller возвращает точный RESULT/ACK по существующему durability contract. Локальный receipt со статусом pending не выдаётся за финальное Saved: RKB различает локальное получение, remotely confirmed intent и domain commit с проверенным outcome.
-5. Если Kaggle session временно недоступна, принятый durable request сохраняется и продолжается существующим механизмом; агентское окно не держится открытым и не опрашивает очередь в цикле.
+1. DevCoveer выполняет текущий identity/admission check и регистрирует durable intent в существующем ControlSpool/RecoveryJournal. Opaque payload остаётся ограниченным и адресуемым тем же idempotency key; generic read QUERY не может создавать durable append.
+2. Существующий controller отправляет DISPATCH по /bge-worker/channel в аутентифицированное Kaggle attachment. Retry/reconnect сохраняет исходные request/job/claim/operation identities; неизвестный outcome сначала reconciles, а не получает новый ключ.
+3. Kaggle Goal Memory handler валидирует typed input и scope, проверяет current database_generation/writer_generation и выполняет одну PG transaction: goal_memory.memory_entry + все memory_source_ref + applied/idempotency receipt. request_key UNIQUE и payload_sha256 защищают от дубля и конфликта одинакового ключа с изменённым payload. PG commit делает title/body немедленно видимыми через FTS.
+4. Durable job возвращает typed RESULT; controller подтверждает remote durable intent/outcome по RKB RecoveryJournal/Dataset-tail contract. Только после точного PG commit + применимого remote persistence/readback разрешён финальный Saved/RESULT_ACK. Локальный pending или RESULT до settlement не называются Saved.
+5. Если WSS оборвался после PG commit, тот же operation key/job/claim reconciles к существующему applied receipt и тому же entry ID. Handler не выполняет второй INSERT и не запускает повторную BGE обработку принятой записи.
 
-Гарантия означает отсутствие silent drop и возможность довести каждый принятый durable append до точного PG outcome/receipt после восстановления. Финальный Saved выставляется только по уже принятому в RKB контракту удалённого подтверждения и domain commit. Это не означает, что короткий локальный pending receipt уже равен durable acceptance. Не строить для памяти второй broker, retry worker или новый spool.
+Chunking/embedding — отдельная асинхронная проекция в существующей BgeQueue после PG commit. Её задержка/ошибка меняет только BGE projection status (pending/ready/error), но не откатывает FTS visibility и не блокирует ACK о canonical domain commit в пределах установленного RKB durability contract. RESULT_ACK, RESOURCE_RELEASED и domain Saved — разные состояния.
+
+Гарантия означает отсутствие silent drop, effectively-once domain mutation через стабильный operation identity и восстановление точного outcome после reconnect/restore. Не строить для памяти второй broker, queue, retry worker, spool или persistence protocol.
 
 ### 4.4. Лексический индекс сразу, вектор — позже
 
 Первичный PG INSERT сразу создаёт searchable lexical record/tsvector; GIN и scope indexes обновляются в рамках обычного PG index maintenance. После commit запись уже находится через memory.search без ожидания BGE.
 
-Затем существующий Kaggle BgeQueue/controller асинхронно ставит материал записи на chunking и document embedding. Один resident BGE-M3 process обслуживает memory jobs вместе с существующими RKB producers под общим CPU/resource budget и search reserve. Результат вектора добавляется в typed memory search projection. Когда он появился, hybrid retrieval начинает учитывать этот chunk; до этого lexical retrieval остаётся полноценным доступным путём.
+Затем существующая RKB Kaggle BgeQueue/controller асинхронно ставит Goal Memory producer job на chunking и document embedding. Используется тот же resident BGE-M3 process, model/tokenizer pin, shared admission, CPU/resource permits и search reserve, что у RKB book/story producers. Результат записывается только в goal_memory.memory_chunk; hybrid retrieval начинает учитывать chunk после readback готовой projection. До этого lexical retrieval остаётся полноценным доступным путём. Не создавать вторую очередь или второй model process.
 
 Новый BGE job не является условием успешной записи. Его задержка, capacity wait или временная недоступность модели не откладывают INSERT, lexical visibility и другие роли/цели.
 
@@ -931,13 +967,13 @@ goal.bootstrap остаётся точкой входа: короткая выж
 
 ### 13.2. Асинхронный append и гарантия
 
-memory.append не является best-effort telemetry. DevCoveer делает только transport admission, opaque spool и receipt; все content validation/transformation/hash, canonical PG write и индексные вычисления выполняются на Kaggle. Ответ модели не ждёт domain DB commit и не ждёт векторизации. Существующий controller сохраняет payload/request identity, доставляет его в Kaggle и обеспечивает replay/reconciliation по текущему RKB контракту.
+memory.append использует существующий durable DISPATCH/RESULT/RESULT_ACK класс RKB; memory.search использует ephemeral QUERY/QUERY_RESULT. Эти типы нельзя смешивать: read QUERY не сохраняется в durable queue, не получает remote seal и не replay после reconnect. DevCoveer делает существующий transport admission, idempotency binding и bounded opaque spool; content validation/transformation/hash, canonical PG write и FTS/search вычисления выполняются на Kaggle.
 
-Полученный локально pending receipt означает «принято control plane к обработке», но не должен называться Saved. Remote-confirmed accepted и PG-committed Saved остаются отдельными точными фактами, как в RKB. Агент не обязан дожидаться Saved: он продолжает работу; controller доводит запись до ACK без удержания окна. При повторной доставке тот же request identity не создаёт дубликат.
+Полученный локально pending receipt означает «принято control plane к обработке», но не Saved. Remote-confirmed accepted intent, PG transaction commit, verified domain outcome, sender RESULT_ACK и compute RESOURCE_RELEASED — разные факты. Контроллер подтверждает exact intent/outcome по существующему RKB ControlSpool/RecoveryJournal и Dataset durability contract. Агент не обязан ждать BGE; при reconnect тот же request/job/claim reconciles с тем же PG entry, а не создаёт новый append.
 
-После PG commit lexical search видит запись сразу. BGE embedding выполняется отдельной отложенной работой; его очередь или ошибка не меняет результат append и не блокирует последующие записи.
+После PG commit canonical goal_memory.memory_entry сразу видна FTS. BgeQueue асинхронно создаёт memory_chunk в рамках общей RKB admission/fairness. Его pending/error не делает PG write неуспешной и не блокирует lexical search.
 
-Ответ memory.append показывает, что именно записано и где оно теперь доступно: pending / remote-confirmed accepted / PG Saved; после PG Saved — lexical_ready=true; состояние BGE (pending/ready/error) отдельно. Возвращаются entry ID, scope, role keys, goal tag и короткий сохранённый текст. Нельзя называть pending значением Saved. Не выполнять дополнительный memory.search автоматически после каждого append: это увеличивает операции, не добавляя гарантии.
+Ответ memory.append показывает operation/entry ID, scope, role keys, goal tag и точный persistence stage: pending, remote-confirmed intent, PG/domain Saved и отдельно BGE projection pending/ready/error. memory.search показывает matched_by=lexical|dense|hybrid, freshness и source refs. Не выполнять отдельный memory.search автоматически после каждого append: это не требуется для гарантии.
 
 ### 13.3. Три scope без ролевых ограничений
 
@@ -1001,13 +1037,13 @@ A withdrawal proposal is an append-only request, not a mutation of the requireme
 
 ## 14. Минимальная реляционная модель PostgreSQL
 
-Основной принцип: обычный текст отдельно, метаданные отдельно, embedding отдельно от канонической записи. Не упаковывать всю память в json/jsonb. В core schema нет обязательного metadata JSONB; нестандартные детали внешнего инструмента остаются в owning receipt/source system, а память хранит короткий вывод и typed references.
+Основной принцип: использовать тот же managed Kaggle PostgreSQL instance, которым владеет RKB OwnedDatabase/TargetRuntime, но держать все Goal Memory tables в отдельной схеме goal_memory, не в RKB domain schema rkb_v4. У схемы собственные ordered SQL migrations и минимальные goal_memory_reader/goal_memory_writer grants; bootstrap/admin не доступен обычным запросам. Базовый вариант — тот же PG cluster/database и тот же Dataset recovery boundary, не второй PostgreSQL service. Обычный текст отдельно, метаданные отдельно, embedding отдельно от канонической записи; не упаковывать всю память в json/jsonb. Нестандартные детали внешнего инструмента остаются в owning receipt/source system, а память хранит короткий вывод и typed references.
 
 ### 14.1. Каноническая запись — memory_entry
 
 Одна строка — одна законченная или частичная мысль, finding, procedure, decision, attempt или результат. body — обычный человекочитаемый текст (plain text/Markdown), не JSON-сериализация объекта. title — короткий смысловой заголовок.
 
-Основные поля:
+Основные поля в goal_memory.memory_entry:
 - id UUID PRIMARY KEY — внутренний ID записи;
 - request_key TEXT UNIQUE NOT NULL — idempotency key исходного durable append; повтор с тем же payload возвращает ту же запись, тот же key с другим payload даёт conflict/UNKNOWN, не overwrite;
 - payload_sha256 TEXT NOT NULL — проверка идентичности повторной доставки;
@@ -1030,7 +1066,7 @@ goal_id не используется как scope-фильтр доступа. 
 
 ### 14.2. Производные чанки и векторы — memory_chunk
 
-Отдельная таблица нужна потому, что каноническая запись должна стать доступна FTS сразу, а chunking/BGE происходят позже:
+Отдельная таблица goal_memory.memory_chunk нужна потому, что каноническая запись должна стать доступна FTS сразу, а chunking/BGE происходят позже:
 - id UUID PRIMARY KEY;
 - entry_id UUID REFERENCES memory_entry(id) ON DELETE CASCADE;
 - ordinal INTEGER — порядок чанка внутри записи;
@@ -1044,7 +1080,7 @@ goal_id не используется как scope-фильтр доступа. 
 
 ### 14.3. Ссылки на evidence — memory_source_ref
 
-Ноль или несколько source rows на запись:
+Ноль или несколько source rows в goal_memory.memory_source_ref на запись:
 - entry_id UUID REFERENCES memory_entry(id) ON DELETE CASCADE;
 - source_no SMALLINT;
 - source_kind TEXT (slack, github, provider_receipt, file, operation, etc.);
@@ -1066,17 +1102,21 @@ goal_id не используется как scope-фильтр доступа. 
 
 PostgreSQL поддерживает generated stored tsvector из title/body и GIN для регулярного FTS; поэтому lexical index обновляется обычным PG write и не требует отдельного indexing worker. Запрос применяет ту же search_config, что использовалась для строки: search_tsv @@ websearch_to_tsquery(search_config, :query). Для multilingual corpus конфигурация выбирается из allowlist; simple — безопасный fallback для точных технических имён/идентификаторов, а BGE закрывает перефразирование и межъязыковые совпадения.
 
-Поиск выполняет независимые ветки:
-1. lexical FTS по memory_entry.title/body;
-2. dense retrieval по memory_chunk.embedding, затем подъём chunk result к parent entry_id;
-3. объединение рангов (RRF/текущая RKB fusion), dedupe по memory_entry.id, выдача короткого body excerpt + source refs.
+Поиск идёт как bounded ephemeral QUERY по существующему RKB WSS channel и исполняется в Kaggle worker/read pool. Внутри него выполняются независимые ветки:
+1. lexical FTS по goal_memory.memory_entry.title/body;
+2. dense retrieval по goal_memory.memory_chunk.embedding, затем подъём chunk result к parent entry_id;
+3. объединение рангов текущей RKB fusion/RRF, dedupe по memory entry ID, выдача короткого body excerpt + source refs.
+
+Ответ возвращается как bounded QUERY_RESULT; query vector и dense embedding не возвращаются на DevCoveer. QUERY_RESULT не является durable receipt и не освобождает compute claim; точный RESOURCE_RELEASED/probe path остаётся обязанностью общего admission controller.
 
 FTS не должен предварительно отбирать строки для dense ветки. Metadata filters (global/current project/all project roles/optional role_keys/goal_id/time) применяются в SQL, не добавляются к тексту embedding. На небольшом корпусе можно начать с exact pgvector search — у него полный recall; HNSW вводить только при подтверждённой необходимости по latency/объёму. Если используется approximate HNSW, фильтрация после ANN scan может дать меньше результатов, чем LIMIT; нужно включить поддерживаемые версией iterative scans либо overfetch + exact rerank и измерять recall. Не создавать HNSW index на каждую роль или project.
 
 ### 14.5. Пример DDL (форма, не production migration)
 
 ```sql
-CREATE TABLE memory_entry (
+CREATE SCHEMA IF NOT EXISTS goal_memory;
+
+CREATE TABLE goal_memory.memory_entry (
     id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     request_key     text NOT NULL UNIQUE,
     payload_sha256  text NOT NULL,
@@ -1106,20 +1146,20 @@ CREATE TABLE memory_entry (
 );
 
 CREATE INDEX memory_entry_fts_gin
-    ON memory_entry USING gin (search_tsv);
+    ON goal_memory.memory_entry USING gin (search_tsv);
 CREATE INDEX memory_entry_project_time
-    ON memory_entry (project_id, created_at DESC)
+    ON goal_memory.memory_entry (project_id, created_at DESC)
     WHERE project_id IS NOT NULL;
 CREATE INDEX memory_entry_goal_cleanup
-    ON memory_entry (goal_id)
+    ON goal_memory.memory_entry (goal_id)
     WHERE goal_id IS NOT NULL;
 CREATE INDEX memory_entry_role_keys_gin
-    ON memory_entry USING gin (role_keys)
+    ON goal_memory.memory_entry USING gin (role_keys)
     WHERE scope = 'role';
 
-CREATE TABLE memory_chunk (
+CREATE TABLE goal_memory.memory_chunk (
     id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    entry_id            uuid NOT NULL REFERENCES memory_entry(id) ON DELETE CASCADE,
+    entry_id            uuid NOT NULL REFERENCES goal_memory.memory_entry(id) ON DELETE CASCADE,
     ordinal             integer NOT NULL,
     chunk_text          text NOT NULL,
     token_count         integer NOT NULL,
@@ -1129,8 +1169,8 @@ CREATE TABLE memory_chunk (
     UNIQUE (entry_id, ordinal)
 );
 
-CREATE TABLE memory_source_ref (
-    entry_id     uuid NOT NULL REFERENCES memory_entry(id) ON DELETE CASCADE,
+CREATE TABLE goal_memory.memory_source_ref (
+    entry_id     uuid NOT NULL REFERENCES goal_memory.memory_entry(id) ON DELETE CASCADE,
     source_no    smallint NOT NULL,
     source_kind  text NOT NULL,
     source_uri   text NOT NULL,
@@ -1418,24 +1458,24 @@ Owner requirements регистрируются отдельно в authoritativ
 
 ## 21. Неопределённости, требующие следующего исследования
 
-1. В какой точке текущего DevCoveer MCP/control surface добавить memory.append и memory.search, используя существующие tool/ASGI/WSS/Direct Ops mechanics?
-2. Какой именно RKB durable DISPATCH/RESULT/ACK + remote-seal route сейчас установлен и подтверждён для нового класса memory append? Не принимать design docs за deployed acceptance.
-3. Какой canonical Kaggle writer/run и Dataset recovery version фактически активны; соответствует ли live PG установленному PG17/pgvector contract?
-4. Может ли существующая BgeQueue/controller принять ещё один typed memory producer без отдельной очереди; какие producer APIs и resource permits уже доступны?
-5. Как текущие RKB chunk/search projections и retention/GC относятся к memory-specific rows/chunks/vectors; как BgeQueue безопасно пропускает задания для удалённой parent entry без orphan projections?
-6. Какие source connectors нужны для наполнения global memory, чтобы не копировать уже канонические docs/skills и сохранить exact source refs?
-7. Какой memory gold set и warm latency/recall нужен для проверки FTS-first и hybrid retrieval на реальных вопросах разных ролей?
-8. Какие реальные DevCoveer/workspace APIs уже перечисляют и открывают worktrees; как получить host/runtime identity и доказать, что следующий window имеет path access? Есть ли существующий worktree inventory/role binding, который можно переиспользовать?
-9. Какие текущие DevCoveer CPU/RSS/disk/network limits и baseline относятся к control/transport path; какие измеримые ceilings допустимы без влияния на соседние workload? Подтвердить, что search/content compute и любой model/data-processing workload полностью вынесены на Kaggle.
-10. Где находятся canonical project/goal requirement stores в текущем runtime, как MCP add/list подключится к ним без дублирования, и как проверяется authenticated owner principal для withdrawal/supersession decision?
-11. Какой точный device_id соответствует MAYAK, и как текущая host integration связывает task.create/task-complete event с chatgpt_start(prompt, device_id, request_id) без ручного копирования и без другого launcher?
-12. Где сейчас живёт existing work_item/task registry и какие minimal поля/relations можно добавить без отдельной БД или второго backlog?
-13. Как task.start согласуется с existing role claim/active holder и какое событие role relinquish уже доступно для повторного dispatch ready tasks?
-14. Какие поля и запросы текущего work_item register уже поддерживают типы, priority, role, state/readiness и пагинацию; где минимально расширить их для task.next и task.list без второго хранилища?
-15. Какую protocol revision и какие MCP clients реально используют; передают ли они server/discover.instructions, tool descriptions и outputSchema в model context? Проверить behavior question bank для ChatGPT/OpenCode/Codex до и после изменения descriptions.
+1. Добавить Goal Memory typed operations в существующий DevCoveer MCP/ASGI и текущий RKB WSS route /bge-worker/channel; проверить tool registration и exact deployment wiring. Новый socket endpoint не проектировать.
+2. Зарегистрировать memory.search в существующем typed ephemeral QUERY/read path, не меняя семантику QUERY_RESULT, cancellation, deadlines и resource release.
+3. Зарегистрировать memory.append и остальные mutations как отдельный allowlisted Goal Memory durable command kind в существующем ControlSpool/RecoveryJournal/DISPATCH/RESULT/RESULT_ACK lifecycle; не переиспользовать RKB source_command вопреки его source-owner preconditions.
+4. Добавить schema goal_memory, ordered migration pin и отдельные минимальные DB grants в existing OwnedDatabase/TargetRuntime; подтвердить, что Dataset snapshot, applied cursor, WAL/replay и restore включают эту схему.
+5. Подключить Goal Memory chunk producer к существующей BgeQueue/shared admission и проверить fairness/search reserve при одновременной RKB book/story нагрузке. Новый encoder/process/queue запрещены.
+6. Зафиксировать точный live Kaggle run, provider version, database_generation, writer_generation, Dataset version и restore/readiness receipts для общей PG среды; source tree и локальные ASGI tests сами по себе не заменяют эти runtime receipts.
+7. Добавить end-to-end tests на существующем ASGI/worker peer: ATTACH/WELCOME generation, QUERY roundtrip, durable append settlement, RESULT_ACK против RESOURCE_RELEASED, reconnect/lost ACK, claim fencing, Dataset restore и BGE lag.
+8. Для production acceptance отдельно проверить deployed Kaggle target, реальные PG read/write, FTS immediately after commit, eventual BGE semantic hit и blind retrieval из другого agent window; сохранить operation/request/session IDs и exact source refs.
+9. Определить Gold query set, scope/identity boundary tests, latency/recall и contribution to shared BGE resource budget; limits RKB frames/spool не копировать в Goal Memory без нагрузки/size measurement.
+10. Какие source connectors нужны для наполнения global memory, чтобы не копировать уже канонические docs/skills и сохранить exact source refs?
+11. Где canonical project/goal requirement stores и как MCP add/list подключится к ним без дублирования; как authenticated owner principal ограничивает withdrawal/supersession?
+12. Какой точный device_id соответствует MAYAK и как текущая host integration связывает task.create/task-state events с существующим chatgpt_start(..., request_id)?
+13. Где живёт existing task/work_item register и какие minimal fields/relations можно добавить без отдельной БД или второго backlog?
+14. Как task.start согласуется с existing role claim/active holder и какое событие role relinquish уже доступно для повторного dispatch?
+15. Какую protocol revision и какие MCP clients реально используют; проверить tool/schema visibility и behavior question bank для ChatGPT/OpenCode/Codex.
 
-Следующий этап — read-only аудит фактических реализаций DevCoveer и RKB Kaggle. Только после него решать, какие минимальные существующие producers/adapters нужно подключить. Не поднимать второй server/queue и не менять production RKB на основании одного архитектурного документа.
-
+Следующий этап — точечная integration работа поверх прочитанного RKB donor substrate: typed handlers + отдельная goal_memory schema + source-backed acceptance. Не разрабатывать второй WSS, PG controller, queue, BGE worker, scheduler или backup service.
+## 22. Источники и связанные документы
 ## 22. Источники и связанные документы
 
 ### RKB-comments
@@ -1453,6 +1493,27 @@ Owner requirements регистрируются отдельно в authoritativ
 - [RKB PG/OpenCode Lab contract](https://github.com/onedayonemasterpiece/rkb-comment/blob/chatgpt/restore-kaggle-control-plane-20261222/docs/operations/RKB_PG_OPENCODE_LAB.md)
 - [Kaggle warm debugging skill](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/2fe836d741b45c821fbc4ebca245c6e269e0855f/.agents/skills/kaggle-warm-debugging/SKILL.md)
 
+### RKB runtime implementation reused (not a greenfield protocol)
+
+**Normative architecture and persistence**
+- [RKB architecture: one Kaggle PG/BGE writer, outbound WSS, request classes, generations and resource control](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/05ee41f8c0c6166508230d99fa1ebd6ae2ea1a46/docs/architecture.md)
+- [RKB storage: Dataset-primary PG base/WAL, remote durability, ACK and recovery](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/c7bf1a40635662f354b9c57da52bbfce3883ea94/docs/storage.md)
+- [Accepted durable work on the existing WSS channel](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/9b7f8fb5f7328104df6d768e58c37e424539a239/docs/testing/accepted-source-wss.md)
+- [Kaggle target runtime composition and owned PG preparation](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/df6afe5a4baf808978f12ad53c85cb2dcea59292/docs/testing/kaggle-target-runtime-composition.md)
+
+**Implementation pins inspected**
+- [WSS ASGI channel route and frame/claim handling — bge_channel.py](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/32690e52db3ea39f9c077d513325a8ca75b27293/src/regional_knowledge/bge_channel.py)
+- [BgeQueue — bge_queue.py](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/cbbc879c562c3629b3d9b88e92236bbdc75cddfd/src/regional_knowledge/bge_queue.py)
+- [Kaggle PG/BGE TargetRuntime — kaggle_target_runtime.py](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/115e3d9a1b36a0d6200a2ffeeae01b5ec3b78e8d/src/regional_knowledge/kaggle_target_runtime.py)
+- [Owned non-root PostgreSQL — kaggle_owned_pg.py](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/ffa4921e3b9ea23574f5eacab1ffb03d0c23bc2c/src/regional_knowledge/kaggle_owned_pg.py)
+- [Dataset checkpoint/publisher and recovery code — kaggle_dataset_checkpoint.py](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/80fa327a0b8330ab024943d7892c27c5fd7ce9d1/src/regional_knowledge/kaggle_dataset_checkpoint.py)
+
+**Source tests**
+- [Generated WSS worker and actual local ASGI channel tests](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/c88ad196fc6deb46fdfb073c93327a3e8a9df9f5/tests/test_bge_wss_worker.py)
+- [QUERY/WELCOME/READY/QUERY_RESULT/resource-release roundtrip](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/5d8f6158b3a375926f3834bad3d905a8197476cc/tests/test_kaggle_query_roundtrip.py)
+- [Accepted source command WSS/reconnect/receipt verification](https://github.com/onedayonemasterpiece/regional-knowledge-base/blob/b00bcc5a4b2e8a1227b2e601a302e75560b226b2/tests/test_source_history_wss.py)
+
+These test files cover real local ASGI/WSS wiring with deterministic peers and synthetic/stubbed dependencies; they are implementation/test evidence, not by themselves a fresh external Kaggle provider/TLS/restore acceptance receipt. For Goal Memory, retain this exact distinction: reusing the source-backed runtime is decided; the new typed handlers/schema still need their own integrated and production readback.
 ### Existing idea-hub design to reuse
 - [LADENO: asynchronous tasks, operational memory and continuations](ladeno-asynchronous-task-memory-and-agent-continuations-2026-08-29.md)
 - [Cross-project live operating model](cross-project-live-operating-model.md)
