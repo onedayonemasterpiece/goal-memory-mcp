@@ -2,7 +2,7 @@
 ## Архитектура памяти, целей и координации для длительных multi-agent проектов
 
 **Дата:** 27 декабря 2026  
-**Последнее обновление:** 28 декабря 2026  
+**Последнее обновление:** 29 декабря 2026  
 **Статус:** исследовательский проект; архитектурное предложение, не реализация  
 **Пилотный кейс:** RKB-comments  
 **Ветка:** `chatgpt/goal-memory-coordination-mcp-20261227`
@@ -221,7 +221,6 @@ Goal Memory может добавить typed request/result payloads и allowli
 
 **Новая предметная работа Goal Memory:** typed memory.append and memory.search operations; dedicated goal_memory schema and ordered migrations; Goal Memory access/scoping checks; typed query/mutation handlers; search filters/global-project-role projection; evidence/source refs; producer registration in existing BgeQueue; schema/readiness integration and end-to-end acceptance.
 Это расширение существующего substrate, не новая инфраструктура.
-### 4.3. Асинхронная запись, которая не теряется
 ### 4.3. Асинхронная запись, которая не теряется
 
 memory.append — это durable mutation, не ephemeral QUERY и не best-effort telemetry. Агент отправляет запись и получает быстрый receipt, после чего продолжает работу; окно не ждёт BGE vectorization. Для транспорта используется существующий RKB durable request lifecycle: DISPATCH → RESULT → RESULT_ACK, тот же authenticated attachment, job_id/claim, request_id/operation key и поколение БД/writer. Goal Memory получает отдельный allowlisted typed mutation handler, но не отдельную очередь или protocol.
@@ -1186,6 +1185,8 @@ CREATE INDEX memory_chunk_embedding_hnsw
 
 HNSW DDL здесь условный. До read-only аудита действующей версии pgvector и существующих RKB индексов нельзя считать его обязательной новой миграцией или создавать ещё один индекс автоматически. Три таблицы — это не три журнала: одна canonical table и две rebuildable/relational supporting structures. Никакого JSONB как контейнера всей записи, отдельной memory DB, FTS mirror или per-role/per-project vector index.
 
+**Граница этой DDL:** здесь описаны только canonical searchable memory journal и его две supporting tables. Это не полная схема Goal/Task/Incident/Problem/Hypothesis и не доказательство, что эти реестры уже находятся в конкретных таблицах `goal_memory`. Их typed API и lifecycle заданы в §§6, 9–13 и 26–42, но точное physical mapping должно переиспользовать существующий canonical work_item/owner/control store, если он найден. До миграции надо установить: exact owner tables/schema, revisions, relations/FKs, project/tenant binding, transaction boundaries и то, что все записи/receipts входят в тот же Dataset recovery boundary. `memory_entry` нельзя использовать вместо Task/Incident/Problem records, а второй backlog нельзя создавать ради заполнения пробела.
+
 ## 15. Как MCP должен понимать, чему доверять
 
 ### 15.1. Source of truth зависит от вопроса
@@ -1309,8 +1310,6 @@ Gold set собирается из фактических запросов к п
 ### Риск 2. «Всё тяжёлое надо переносить на DevCoveer»
 
 Нет. DevCoveer — не вычислительный хост и не резервный compute node: только auth/identity/admission, opaque transport, компактные receipts и существующий bounded raw spool. Все content/data compute операции, включая SQL/FTS search, parsing/normalization, hashes, chunking, embeddings, model inference, scoring/ranking/fusion и result assembly, выполняются только на Kaggle. При недоступности Kaggle — pending/backpressure по существующему контракту, не локальный fallback. Короткие Git/worktree metadata checks допустимы только как control operations. Никаких DevCoveer-side model, corpus, duplicate index или compute workers.
-
-### Риск 3. «Если tools доступны, модель их использует»
 
 ### Риск 3. «Если tools доступны, модель их использует»
 
@@ -1470,7 +1469,7 @@ Owner requirements регистрируются отдельно в authoritativ
 10. Какие source connectors нужны для наполнения global memory, чтобы не копировать уже канонические docs/skills и сохранить exact source refs?
 11. Где canonical project/goal requirement stores и как MCP add/list подключится к ним без дублирования; как authenticated owner principal ограничивает withdrawal/supersession?
 12. Какой точный device_id соответствует MAYAK и как текущая host integration связывает task.create/task-state events с существующим chatgpt_start(..., request_id)?
-13. Где живёт existing task/work_item register и какие minimal fields/relations можно добавить без отдельной БД или второго backlog?
+13. Где находятся exact canonical tables/schema для Goal, Task/work_item, Incident, Problem, Hypothesis и owner requirements; какие из них уже authoritative, как связаны revisions/FKs/project identity, какие minimal fields можно расширить, и входят ли они вместе с applied receipts в Dataset recovery? Переиспользовать существующий work_item/owner/control store; не выводить physical mapping из memory_entry DDL и не создавать второй backlog?
 14. Как task.start согласуется с existing role claim/active holder и какое событие role relinquish уже доступно для повторного dispatch?
 15. Какую protocol revision и какие MCP clients реально используют; проверить tool/schema visibility и behavior question bank для ChatGPT/OpenCode/Codex.
 
