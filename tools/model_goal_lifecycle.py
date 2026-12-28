@@ -2454,6 +2454,12 @@ def simulate_incident_window_flow(
     task_window_starts = 0
     unexpected_deaths = 0
     phase_results: list[dict[str, object]] = []
+    forecast_phases = [tasks for _, tasks in phases] + [{"T7": effort["T7"]}]
+    max_parallel_task_lanes = max(
+        len({lanes[task_id] for task_id in phase_tasks})
+        for phase_tasks in forecast_phases
+    )
+    max_child_windows_in_flight = min(worker_slots, max_parallel_task_lanes)
 
     # The first periodic Goal window must successfully bootstrap and issue the first task launch.
     while rng.random() < controller_failure_probability:
@@ -2535,11 +2541,14 @@ def simulate_incident_window_flow(
         "total_window_starts": coordinator_window_starts + task_window_starts,
         "unexpected_task_window_deaths": unexpected_deaths,
         "worker_slots": worker_slots,
+        "max_parallel_task_lanes": max_parallel_task_lanes,
+        "max_child_windows_in_flight": max_child_windows_in_flight,
         "avg_coordinator_windows_in_flight": round(
             ((window_min + window_max) / 2.0) / cadence_minutes, 2
         ),
         "max_coordinator_windows_in_flight": math.ceil(window_max / cadence_minutes),
-        "max_total_active_windows": worker_slots + math.ceil(window_max / cadence_minutes),
+        "max_total_active_windows": max_child_windows_in_flight
+            + math.ceil(window_max / cadence_minutes),
         "phase_results": phase_results,
     }
 
@@ -2606,6 +2615,8 @@ def summarize_incident_window_flow(trials: int = 2000) -> list[dict[str, object]
             "p50_total_windows": round(p50("total_window_starts")),
             "p90_total_windows": round(p90("total_window_starts")),
             "p50_unexpected_deaths": round(p50("unexpected_task_window_deaths")),
+            "max_parallel_task_lanes": round(p90("max_parallel_task_lanes")),
+            "max_child_windows_in_flight": round(p90("max_child_windows_in_flight")),
             "avg_coordinator_windows_in_flight": round(
                 p50("avg_coordinator_windows_in_flight"), 2
             ),
@@ -2630,11 +2641,11 @@ def incident_window_flow_checks() -> None:
         window_min=20.0,
         window_max=20.0,
     )
-    assert optimistic["elapsed_minutes"] == 270.0
+    assert optimistic["elapsed_minutes"] == 315.0
     assert optimistic["task_window_starts"] == 21
-    assert optimistic["coordinator_window_starts"] == 27
-    assert optimistic["total_window_starts"] == 48
-    checks.append("window forecast counts periodic Goal windows, task execution windows and the post-incident review")
+    assert optimistic["coordinator_window_starts"] == 32
+    assert optimistic["total_window_starts"] == 53
+    checks.append("window forecast counts coordinator starts, child attempts, role-lane limits and the post-incident review")
 
     periodic_only = simulate_incident_window_flow(
         worker_slots=4,
