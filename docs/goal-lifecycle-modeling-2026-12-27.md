@@ -1195,7 +1195,7 @@ goal.bootstrap and current owner requirements
 | Task Register | 6 задач; T0 reconciliation первой, затем T1–T4 независимы, T5 зависит от них |
 | Следующий Task unit после смерти окна | RECONCILE:native-read:0d10035e-96fa-4833-b08a-67a98f6e5fbd:592 |
 
-Focused Python harness выполнил 12 assertions интегрированного сценария успешно. Это design-model PASS, не production runtime PASS; полный запуск исходного модуля и проверка deployed MCP остаются UNKNOWN.
+Focused Python harness выполнил все assertions интегрированного сценария успешно. Это design-model PASS, не production runtime PASS; полный запуск исходного модуля и проверка deployed MCP остаются UNKNOWN.
 
 ### 28.2. Что уточнилось в архитектуре
 
