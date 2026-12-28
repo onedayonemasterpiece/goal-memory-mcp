@@ -2617,9 +2617,9 @@ def rkb_successful_closure_gate_checks() -> None:
         "productive_import_streams", "streams per 10 minutes",
         22, "at_least", 2,
     )
-    goal.verified_criteria = set(goal.criteria)
+    goal.verified_criteria = set(goal.criteria) - {"C-review"}
     goal.record_metric(22, "receipt://verified-22-productive-streams", now)
-    assert goal.achieved(now)
+    assert not goal.achieved(now)
 
     incident = Incident(
         "inc_simulated_successful_closure",
@@ -2651,8 +2651,14 @@ def rkb_successful_closure_gate_checks() -> None:
         incident.incident_id,
         "An underlying root cause still needs its own non-reproduction proof.",
     )
+    goal.incident_refs = {incident.incident_id}
+    goal.problem_refs = {problem.problem_id}
+    incident.problem_refs = [problem.problem_id]
     assert problem.status == "open"
-    assert incident.status == "closed" and goal.achieved(now)
+    assert incident.status == "closed"
+    assert not goal.achieved(now)
+    goal.verified_criteria.add("C-review")
+    assert goal.achieved(now)
     problem.resolve(
         "receipt://exact-root-cause-correction",
         "receipt://independent-non-reproduction-window",
