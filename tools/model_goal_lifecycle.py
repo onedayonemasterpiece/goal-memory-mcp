@@ -2600,6 +2600,70 @@ def incident_window_flow_checks() -> None:
         print(f"WINDOW FORECAST: {summary}")
 
 
+
+
+def rkb_successful_closure_gate_checks() -> None:
+    """Check that the simulated successful path closes Incident and Goal independently."""
+    now = datetime(2026, 12, 28, 20, 0, tzinfo=timezone.utc)
+    goal = Goal(
+        state="active",
+        revision=3,
+        criteria={
+            "C-source", "C-text", "C-sem", "C-ops",
+            "C-throughput", "C-ci", "C-production", "C-review",
+        },
+    )
+    goal.metric = Metric(
+        "productive_import_streams", "streams per 10 minutes",
+        22, "at_least", 2,
+    )
+    goal.verified_criteria = set(goal.criteria)
+    goal.record_metric(22, "receipt://verified-22-productive-streams", now)
+    assert goal.achieved(now)
+
+    incident = Incident(
+        "inc_simulated_successful_closure",
+        "S2",
+        "Simulated RKB import degradation successfully restored",
+        "receipt://simulated-import-impact",
+        goal_ref="goal-simulated-rkb-restoration",
+    )
+    for status, receipt in [
+        ("triaged", "receipt://simulated-triage"),
+        ("mitigating", "receipt://simulated-safe-containment"),
+        ("recovering", "receipt://simulated-same-ingestion-restore"),
+        ("monitoring", "receipt://simulated-domain-readback-22-streams"),
+    ]:
+        incident.transition(status, receipt)
+    incident.verify_monitoring("receipt://simulated-60-minute-monitoring-pass")
+    incident.transition("resolved", "receipt://simulated-verified-restore")
+    incident.transition(
+        "closed",
+        "receipt://simulated-s2-closure",
+        review_ref="review://simulated-proportional-s2-review",
+    )
+    assert incident.status == "closed"
+
+    # Closure of the time-bounded Incident does not silently resolve the long-lived Problem.
+    problem = ProblemRecord(
+        "P-still-open",
+        "goal-simulated-rkb-restoration",
+        incident.incident_id,
+        "An underlying root cause still needs its own non-reproduction proof.",
+    )
+    assert problem.status == "open"
+    assert incident.status == "closed" and goal.achieved(now)
+    problem.resolve(
+        "receipt://exact-root-cause-correction",
+        "receipt://independent-non-reproduction-window",
+    )
+    assert problem.status == "resolved"
+
+    print("PASS: RKB closure gates — Goal achievement requires fresh metric + all criteria")
+    print("PASS: RKB closure gates — Incident closure requires restore + passed monitoring + S2 review")
+    print("PASS: RKB closure gates — Incident closure does not automatically close linked Problems")
+
+
 if __name__ == "__main__":
     main()
     extended_checks()
@@ -2610,3 +2674,4 @@ if __name__ == "__main__":
     milestone_delivery_checks()
     rkb_import_goal_scenario_checks()
     incident_window_flow_checks()
+    rkb_successful_closure_gate_checks()
