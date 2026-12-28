@@ -1916,11 +1916,16 @@ def rkb_import_goal_scenario_checks() -> None:
             "Import remains below the required productive throughput across Mayak and Frigate pools",
         ),
     }
-    # The specific orphaned write is resolved by the shipped backend correction and production readback.
-    problems["P-orphan"].resolve(
-        "github://regional-knowledge-base/commit/1c56408a9b492077394f17c280c0bdc6c39a7a59",
-        "owner-report://2026-12-28-production-readback-cleared-pending-and-confirmed-page-progress",
-    )
+    # The backend commit is a candidate correction, but no exact non-reproduction receipt
+    # is part of this scenario input. Therefore the linked Problem must remain open.
+    try:
+        problems["P-orphan"].resolve(
+            "github://regional-knowledge-base/commit/1c56408a9b492077394f17c280c0bdc6c39a7a59",
+            "",
+        )
+        raise AssertionError("a code commit alone incorrectly resolved the Problem")
+    except ValueError:
+        pass
     goal.problem_refs = set(problems)
     import_incident.problem_refs = list(problems)
 
@@ -1955,9 +1960,8 @@ def rkb_import_goal_scenario_checks() -> None:
     for problem in problems.values():
         assert problem.goal_ref == goal_ref
         assert problem.incident_id == import_incident.incident_id
-    assert problems["P-orphan"].status == "resolved"
-    assert all(problems[key].status == "open" for key in ("P-source", "P-payload", "P-sem", "P-throughput"))
-    checks.append("one verified root-cause fix resolves only its Problem; four distinct Problems remain open")
+    assert all(problem.status == "open" for problem in problems.values())
+    checks.append("a candidate code fix does not close a Problem without production non-reproduction evidence; all five remain open")
 
     # Native read boundary: unavailable at cursor 592 is not EOF; explicit EOF is a separate receipt.
     assert classify_native_page_result(592, 592, "unavailable") == "UNAVAILABLE"
