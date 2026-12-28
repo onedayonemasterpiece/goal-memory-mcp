@@ -2544,11 +2544,11 @@ def incident_window_flow_checks() -> None:
         window_min=20.0,
         window_max=20.0,
     )
-    assert optimistic["elapsed_minutes"] == 255.0
-    assert optimistic["task_window_starts"] == 20
-    assert optimistic["coordinator_window_starts"] == 26
-    assert optimistic["total_window_starts"] == 46
-    checks.append("window forecast separates 26 periodic Goal windows from 20 task execution windows")
+    assert optimistic["elapsed_minutes"] == 270.0
+    assert optimistic["task_window_starts"] == 21
+    assert optimistic["coordinator_window_starts"] == 27
+    assert optimistic["total_window_starts"] == 48
+    checks.append("window forecast counts periodic Goal windows, task execution windows and the post-incident review")
 
     periodic_only = simulate_incident_window_flow(
         worker_slots=4,
