@@ -4,8 +4,8 @@ title: "Моделирование жизненного цикла ЦЕЛЬ ↔ 
 document_kind: evolving_architecture_model_and_scenario_catalog
 status: active_model_not_runtime_specification
 created_at: "2026-12-27"
-updated_at: "2026-12-28"
-model_version: 18
+updated_at: "2026-12-29"
+model_version: 19
 architecture_ref: docs/goal-memory-coordination-mcp-2026-12-27.md
 simulation_script: tools/model_goal_lifecycle.py
 ---
@@ -1441,3 +1441,69 @@ Goal Memory's integrated acceptance must additionally prove:
 - exact Dataset snapshot/restore/replay contains Goal Memory rows, migrations and applied cursor.
 
 **Итог v18:** архитектурное решение по PG/Kaggle/WSS не UNKNOWN. Переиспользуется конкретный RKB runtime; предметная интеграция Goal Memory — typed handlers, own schema, producer registration, readiness and production acceptance.
+
+
+## 32. Проверка согласованности архитектуры и модели — v19
+
+**Цель проверки:** установить, описывают ли canonical architecture и lifecycle model одну систему и можно ли переходить к следующему реальному сквозному примеру без того, чтобы модель незаметно подменяла архитектуру упрощённой версией.
+
+**Версии, сверенные в этом аудите:** architecture `docs/goal-memory-coordination-mcp-2026-12-27.md` на `main` (blob `de6f41d64931b95130ffceca439cd5c94791abb6`); lifecycle model — текущий документ, version 19; executable harness — `tools/model_goal_lifecycle.py` (blob `64b83cc85742f097918bdbd54709a4050c4e24ae`). При изменении любого из этих источников crosswalk нужно обновлять.
+
+### 32.1. Crosswalk: одна система, разные уровни доказательства
+
+| Область системы | Canonical architecture | Где это отражено в модели | Текущая глубина проверки |
+|---|---|---|---|
+| Goal, measurable outcome, revisions, metric freshness and criteria | §§9, 20 | §§1–2, 28–29; `Goal`, `Metric` и acceptance assertions | EXECUTABLE MODEL — goal activation, metric, freshness and achievement gates |
+| Owner requirements, MUST/SHOULD/MAY, owner-only decisions | §§6, 15, 32, 40 | §§3–4, 18; `Directive`, `AuthGrant`, `OwnerActionAuthority` | EXECUTABLE/PARTIAL — authority rules are checked; exact live owner-register storage and host principal remain runtime work |
+| Task Register, priorities, task types, DAG, review and acceptance | §§11, 13, 48, 52 | §§5–7, 20–29; `Task`, validators, `task_next`, completion and milestone checks | EXECUTABLE/PARTIAL — core readiness/dependency/criteria logic is modeled; not every MCP tool/schema/pagination contract is implemented |
+| Incident, Problem, Hypothesis and separate closure gates | §§26, 31, 34, 37, 39, 42 | §§11, 14, 18, 26–29, 60–61; RKB scenario and closure checks | EXECUTABLE MODEL — typed lifecycle and successful/unsuccessful closure branches are checked in the focused model |
+| Authorization, consequential actions, UNKNOWN outcomes, idempotency, deadlocks and loops | §§31–39 | §§14–18; `AuthGrant`, `RemoteOperation`, `LogicalRequestIdentity`, wait-cycle and retry guards | EXECUTABLE/PARTIAL — representative invariants exist; each real provider adapter still needs its own native receipts |
+| Role claims, attempts, checkpoints, death and successor recovery | §§10–11, 42 | §§19, 29, 60.8–60.9; `DurableTaskRun`, role-lane window simulator and recovery-priority check | EXECUTABLE/PARTIAL — role lanes are provisional scenario inputs, not verified live role IDs/capacity |
+| Preferred role worktree, dirty-tree continuity and local-change handoff | §§10.2, 11.1–11.3, 20 | A few narrative references in earlier cases; no dedicated lifecycle scenario in v19 | ARCHITECTURE ONLY / MODEL GAP — the Python harness has no worktree binding, dirty-tree, addressability or handoff model |
+| Existing Task Launcher, MAYAK dispatch, overlapping coordinator windows and event continuation | §§11.6, 42, 60.8–60.9 | §§19, 29, 60.8–60.9; Monte Carlo estimates and same-task successor checks | EXECUTABLE FORECAST / INTEGRATION UNKNOWN — direct host callback, exact MAYAK device ID, atomic host dispatch and measured limits are not proven |
+| Project Memory scopes, memory.append/search, FTS/BGE and cross-project reuse | §§4.1–4.7, 5, 7–8, 13.2–13.7, 14, 17, 56–59 | §§22–25, 30 and G414–G421; G422–G431 adds the RKB substrate mapping | DOCUMENTED SCENARIOS ONLY — no executable memory search/append, FTS/BGE ranking, scope filtering or solution-retrieval simulation in `model_goal_lifecycle.py` |
+| Kaggle PostgreSQL, WSS, durable transport and Dataset recovery | §4.2.1, §§13–14, 17 | §31 and G422–G431; exact RKB source/code/test pins | SOURCE-INSPECTED / GOAL INTEGRATION PENDING — RKB donor tests exist, but no Goal Memory WSS/PG/restore test or live receipt exists |
+| Typed storage of Goal/Task/Incident/Problem/Hypothesis | §§6, 9–14, 26–42 define operations and lifecycle semantics | Python uses in-memory model objects; §31 assumes typed handlers and schema | DESIGN GAP — §14 DDL describes only memory_entry/chunk/source_ref, not the physical mapping of all domain registers to existing or new PG tables |
+| Milestones, real debug runs, blockers and evidence-backed convergence | §§48–54 | §§21–29 and RKB case study; milestone/blocker/hypothesis functions | EXECUTABLE/PARTIAL — delivery graph and run-first decisions are checked; external Kaggle/CI/provider execution remains a separate evidence layer |
+
+### 32.2. Что согласовано и не требует нового архитектурного объекта
+
+1. Одна обычная Goal объединяет продуктовую работу и operational remediation; Incident и Problem имеют разные lifecycle; Hypothesis falsifiable; Task не равна execution window; Attempt/native operation/checkpoint — отдельные сущности.
+2. Task Register остаётся единственным backlog. Зависимости — простой acyclic all-of DAG; роль имеет одного активного holder; смерть окна не закрывает Task и не доказывает отсутствие внешнего side effect.
+3. Существующий Task Launcher — единственный механизм новых окон. Coordinator и child execution windows считаются отдельно; event-driven продолжение предпочтительно, периодический Goal window остаётся safe fallback после reconcile.
+4. Memory — встроенный project/global/role journal, а не новый внешний сервис. RKB Kaggle PG/WSS/BgeQueue/Dataset lifecycle переиспользуется; canonical FTS visibility наступает после PG commit, BGE projection асинхронна.
+5. Evidence монотонно: `QUERY_RESULT`, `RESULT_ACK`, `RESOURCE_RELEASED`, PG commit, remote durable receipt, Incident resolution, Problem resolution и Goal achievement — разные доказательства; ни одно не подменяет другое.
+6. Ни архитектура, ни модель не требуют второго scheduler, dispatcher, broker, role lock manager, memory server, PostgreSQL daemon, WSS endpoint или BGE worker.
+
+### 32.3. Реальные расхождения и точные пробелы
+
+**A. Модель не исполняет все архитектурные слои.** `tools/model_goal_lifecycle.py` содержит исполняемые проверки Goal/Task/Incident/Problem/Hypothesis, authorization/idempotency/deadlock и window scheduling. В нём нет реализаций или тестов `memory.append`, `memory.search`, WSS frames/generations, PostgreSQL transactions, Dataset restore, BgeQueue fairness или worktree operations. G422–G431 — сценарный crosswalk в Markdown, не Python tests. Нельзя называть эти сценарии `PASS` для Goal Memory runtime.
+
+**B. Worktree continuity задана архитектурой, но слабо смоделирована.** Следующий пример должен включить тот же role-bound checkout в двух независимых окнах, dirty/staged/untracked state, потерю доступности host path, handoff и запрет auto-clean/create. Это проверит, является ли worktree частью устойчивого multi-agent operating model, а не побочной подсказкой.
+
+**C. Physical mapping доменных реестров не закрыт DDL.** §14 architecture описывает `memory_entry`, `memory_chunk`, `memory_source_ref`, но не фиксирует exact PG tables/schema для Goal/Task/Incident/Problem/Hypothesis и owner requirements. Это не означает, что нужен второй store: сначала надо найти текущие authoritative work_item/owner/control tables и привязать их к тому же Dataset recovery boundary. До этого schema mapping остаётся явным design/implementation UNKNOWN.
+
+**D. Роли и host wiring требуют runtime-grounding.** Forecast использует provisional role labels/lanes и what-if worker slots. Exact role IDs, active claims, MAYAK device_id, host callback `task.create/unblock/complete/relinquish → existing Launcher`, actual concurrency and resource permits остаются UNKNOWN. Модель сравнивает event-driven и periodic-only режимы, но не доказывает наличие callback.
+
+**E. Memory search/reuse ещё не проверено на реальном query set.** Архитектура задаёт lexical/dense/hybrid path, provenance и scope semantics; модель пока не содержит реального gold set, Recall@K, cross-language retrieval, blind cross-window use или измерения BGE lag/fairness. Следующий кейс должен проверить не только «hit найден», но и то, что новое окно выбрало пригодное решение, проверило preconditions и действительно сократило повторное расследование.
+
+### 32.4. Достаточность vision перед следующим реальным примером
+
+**Вывод аудита:** концептуальный multi-agent каркас достаточно полный, чтобы переходить к следующему реальному сквозному сценарию. Архитектура и модель в основном описывают одну систему: domain lifecycle, evidence gates, роли, задачи, окна, incident/problem closure и reuse существующего RKB infrastructure не противоречат друг другу. Новых верхнеуровневых сущностей или инфраструктурных сервисов сейчас не требуется.
+
+Но считать vision полностью доказанным рано. В следующем моделировании надо намеренно проверить три недомоделированных слоя: (1) role-bound worktree continuity; (2) Goal Memory append/search на уже существующем RKB WSS/PG/BgeQueue/Dataset substrate; (3) точную physical mapping существующих Goal/Task/Incident/Problem/Hypothesis/owner registers. Отдельно проверить host→MAYAK callback и атомарный claim, но не подменять отсутствие runtime evidence новым scheduler.
+
+### 32.5. Рекомендуемый следующий реальный сценарий
+
+Использовать не абстрактный CRUD пример, а реальную текущую инженерную работу: **подключение Goal Memory `memory.append`/`memory.search` к существующему RKB Kaggle PG + WSS runtime**. Это одновременно проверяет component reuse, multi-agent coordination и memory value.
+
+Сценарный маршрут для следующего прогона:
+1. Bootstrap существующей Goal, applicable owner requirements, Task/Problem/Hypothesis state, role claim и preferred worktree; отметить, какие physical stores и runtime refs ещё не прочитаны.
+2. Двумя независимыми окнами проверить cross-window handoff: первое находит и сохраняет RKB source-backed procedure, второе продолжает с тем же registered worktree и dirty state, не повторяя discovery.
+3. Component discovery находит exact RKB ASGI/WSS/TargetRuntime/OwnedDatabase/BgeQueue/PG recovery components; архитектурная Task фиксирует что переиспользуем, что остаётся отдельной `goal_memory` schema, и что нужно расширить.
+4. Task DAG раскладывает typed QUERY handler (`memory.search`), durable command handler (`memory.append`), Goal Memory schema/migrations/DB grants, BgeQueue producer, integration/fault tests и review/verification. READY tasks распределяются только по реально свободным role/claim lanes.
+5. Внести fault injection: overlap coordinator windows; duplicate Launcher request; death до/после PG commit; потеря WSS до/после `RESULT`; reconnect с новым `connection_generation`; старый executor пытается сделать side effect; `QUERY_RESULT` приходит до `RESOURCE_RELEASED`; BGE backlog; exact Dataset restore; direct event callback отсутствует.
+6. Проверить acceptance: durable append с тем же operation identity после lost ACK; PG commit + immediate FTS readback; поздний BGE ready; blind semantic search из второго окна с exact source refs; same-role worktree/claim continuation; task completion по evidence; goal/incident/problem closure не схлопываются.
+7. В каждом месте отделить executable simulation, local ASGI integration test и real Kaggle provider/PG/Dataset receipt. `UNKNOWN` остаётся, пока соответствующий источник не дал exact readback.
+
+**Критерий достаточности vision:** после этого прогона новая архитектурная сущность вводится только при воспроизводимом сценарии, который нельзя выразить существующими Goal/Task/Incident/Problem/Hypothesis/Attempt/role claim/Launcher/Memory records. Если проблема решается точным расширением existing handler/schema/contract, новой инфраструктуры не добавлять.
