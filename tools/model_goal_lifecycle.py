@@ -2544,6 +2544,15 @@ def summarize_incident_window_flow(trials: int = 2000) -> list[dict[str, object]
             "p50_total_windows": round(p50("total_window_starts")),
             "p90_total_windows": round(p90("total_window_starts")),
             "p50_unexpected_deaths": round(p50("unexpected_task_window_deaths")),
+            "avg_coordinator_windows_in_flight": round(
+                p50("avg_coordinator_windows_in_flight"), 2
+            ),
+            "max_coordinator_windows_in_flight": round(
+                p90("max_coordinator_windows_in_flight")
+            ),
+            "max_total_active_windows": round(
+                p90("max_total_active_windows")
+            ),
         })
     return summaries
 
