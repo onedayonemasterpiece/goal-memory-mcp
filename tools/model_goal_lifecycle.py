@@ -2326,7 +2326,12 @@ def _run_window_phase(
         launched = False
         for worker_id in list(free_workers):
             eligible = [
-                (ready_item[0], ready_item[1], index, ready_item[2])
+                (
+                    max(ready_item[0], lane_available_at[lanes[ready_item[2]]]),
+                    ready_item[1],
+                    index,
+                    ready_item[2],
+                )
                 for index, ready_item in enumerate(ready)
                 if ready_item[0] <= now + 1e-9
                 and lane_available_at[lanes[ready_item[2]]] <= now + 1e-9
