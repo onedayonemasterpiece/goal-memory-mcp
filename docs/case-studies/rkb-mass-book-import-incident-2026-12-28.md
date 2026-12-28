@@ -228,7 +228,7 @@ Acceptance criteria:
 
 1. Одна обычная Goal связывает development/remediation outcome с несколькими Incidents и Problems; специальный IncidentGoal не нужен.
 2. OOM и import Incidents остаются разными объектами.
-3. Один конкретный Problem по orphaned NOT_SENT write разрешается после fix + production readback; четыре другие Problems остаются open.
+3. Для orphaned NOT_SENT write известен кандидат backend fix commit 1c56408, но exact production non-reproduction receipt в исходных данных не представлен. Поэтому Problem остаётся open; все пять Problems остаются неразрешёнными в модели.
 4. native_original_page_unavailable на cursor 592 не принимается за EOF. Явный EOF и invalid cursor — другие результаты.
 5. SEM correction сохраняет исходный TEXT receipt и пять chunk IDs; pending SEM не меняет TEXT.
 6. Повтор NOT_SENT возможен только для исходного request identity и fingerprint; RUNNING operation не повторяется вслепую.
@@ -236,7 +236,7 @@ Acceptance criteria:
 8. Текущий срез 8/22 не позволяет Goal стать achieved или Incident перейти в resolved.
 9. DAG выбирает reconciliation первой задачей и оставляет source/payload/SEM/throughput отдельными направлениями работы.
 
-Состояние прогона: goal=active; throughput=8/22 streams/10m; import Incident recovering; Problems 1/5 resolved; next Task T1; next unit — RECONCILE:native-read:0d10035e-96fa-4833-b08a-67a98f6e5fbd:592.
+Состояние прогона: goal=active; throughput=8/22 streams/10m; import Incident recovering; Problems 0/5 verified resolved; next Task T1; next unit — RECONCILE:native-read:0d10035e-96fa-4833-b08a-67a98f6e5fbd:592.
 
 Кодовая история симулятора:
 - первоначальное добавление интегрированного сценария — commit 9dcd5c94ee77483837623c3d8c0eb2b7ea7066b8;
@@ -313,3 +313,10 @@ P90 total starts: 48, 69, 78 and 81 соответственно. В Base-мод
 Ни для этого не нужен второй scheduler, очередь, Worker Registry, Incident Manager или retry service. Периодическое Goal window остаётся уже заданной точкой восстановления; event-driven dispatch использует тот же Task Launcher.
 
 **Статус проверки:** прогноз был рассчитан в focused Python harness и его исполняемый сценарий/Monte Carlo estimator добавлены в tools/model_goal_lifecycle.py. Полный запуск всего 2 500-line project script из project checkout в этой сессии отдельно не подтверждался; production integrations и реальная статистика окон остаются UNKNOWN.
+
+
+### 61.11. Коррекция статуса Problem в моделировании
+
+Предыдущий вариант §61.9 засчитал orphaned NOT_SENT Problem как resolved, опираясь на commit 1c56408 и placeholder readback reference. Это было недоказанно: source commit подтверждает наличие backend correction, но сам по себе не доказывает production non-reproduction для конкретной native operation. Placeholder reference не является реальным receipt.
+
+Исправленная модель оставляет все пять Problems open, пока у каждого нет точного fix evidence и non-reproduction/domain evidence. Commit 1c56408 остаётся candidate-fix reference для P-orphan; T0 должен перепроверить exact current ingestion/operation state. Таким образом, текущее корректное модельное состояние — 0/5 verified resolved, а не 1/5. Это correction к предыдущему тексту, а не изменение реального RKB incident.
