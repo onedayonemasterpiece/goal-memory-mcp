@@ -106,6 +106,10 @@ def validate_task(goal: Goal, task: Task, tasks: dict[str, Task]) -> None:
         raise ValueError("priority is required and must be P0..P3")
     if not task.dependencies <= tasks.keys():
         raise ValueError("unknown dependency reference")
+    if not task.incident_refs <= goal.incident_refs:
+        raise ValueError("task references an Incident not linked to this Goal")
+    if not task.problem_refs <= goal.problem_refs:
+        raise ValueError("task references a Problem not linked to this Goal")
 
 
 def has_dependency_cycle(tasks: dict[str, Task]) -> bool:
@@ -2038,6 +2042,14 @@ def rkb_import_goal_scenario_checks() -> None:
     )
     for task in tasks.values():
         validate_task(goal, task, tasks)
+        for problem_ref in task.problem_refs:
+            problems[problem_ref].task_refs.add(task.task_id)
+    assert all(
+        problem.incident_id in goal.incident_refs
+        and problem.goal_ref == goal_ref
+        and problem.problem_id in goal.problem_refs
+        for problem in problems.values()
+    )
     assert not has_dependency_cycle(tasks)
     assert task_next(goal, tasks).task_id == "T0"
     task_complete(tasks["T0"], {"C-ops": "evidence://fresh-ingestion-and-operation-reconciliation"})
