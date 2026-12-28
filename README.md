@@ -50,4 +50,4 @@ The source branch is retained as provenance/history only. **All ongoing Goal Mem
 
 ## Evidence boundary
 
-The design documents describe a proposed architecture. They do not prove that the production MCP tools, durable Memory read/write path, runtime stores, or direct Task Launcher callback are deployed. Such claims require source inspection and current runtime receipts.
+The design documents specify the built-in Project Memory architecture: canonical PostgreSQL/pgvector and FTS on Kaggle, BGE-M3 semantic projections, and a bidirectional authenticated WSS request/result stream through DevCoveer. The documents do not by themselves prove production deployment, registered tool availability, live WSS connectivity, PG/FTS/BGE receipts, runtime stores, or the direct Task Launcher callback; those are implementation and deployment checks, not unresolved architecture choices.
