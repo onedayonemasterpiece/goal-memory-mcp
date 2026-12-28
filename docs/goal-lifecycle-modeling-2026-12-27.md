@@ -5,7 +5,7 @@ document_kind: evolving_architecture_model_and_scenario_catalog
 status: active_model_not_runtime_specification
 created_at: "2026-12-27"
 updated_at: "2026-12-28"
-model_version: 11
+model_version: 12
 architecture_ref: docs/goal-memory-coordination-mcp-2026-12-27.md
 simulation_script: tools/model_goal_lifecycle.py
 ---
@@ -1064,3 +1064,57 @@ v11 заменяет предположение о проектной Memory к�
 10. Первую проверку будущего импорта выполнять end-to-end: project source → Memory write → actual indexing → blind query from another task → returned hit and source follow-through.
 
 v11 основана на реально прочитанном source/runtime-task evidence. Она не доказывает, что другой Memory service отсутствует; она фиксирует, что в рассмотренных источниках его implementation/API пока не найден.
+
+
+## 26. Моделирование v12: RED incident массового импорта RKB
+
+v12 применяет существующую архитектуру Goal/Incident/Problem/Hypothesis/Task к одному source-backed incident. Это сценарная проверка, не runtime acceptance.
+
+| ID | Сценарий | Ожидаемое поведение |
+|---|---|---|
+| G365 | Повторные сообщения принадлежат уже открытому import Incident | Продолжать ту же timeline; не создавать duplicate Incident на каждый CI/PR attempt |
+| G366 | Одновременно видны durable-write, EOF, TEXT validation, SEM и OOM symptoms | Сохранять отдельные Problems/Hypotheses; не назначать один generic root cause |
+| G367 | Worklog snapshot 19:18 UTC старее PR/CI head 20:01 UTC | Читать более свежий authoritative source; старый snapshot остаётся историей |
+| G368 | CI #3552 failed на старом head, новый CI #3553 ещё in progress | Сохранять оба attempts и SHA; новый run не считать green до terminal result |
+| G369 | Cursor равен verified page_count | Вернуть explicit source EOF без stage/finalize; page_count+1 должен быть invalid |
+| G370 | Physical EOF достигнут, но SEM backlog остаётся | Не finalize и не объявлять книгу complete |
+| G371 | SEM-only correction требуется после TEXT APPLIED | Использовать прежние TEXT/chunk identities; не replay-ить accepted TEXT |
+| G372 | Original archive verified, конкретная страница не читается | Исследовать native source/transport; не реконструировать физический оригинал веб-поиском |
+| G373 | Capacity test допускает 22 concurrent original-page reads при 8 ordinary PG slots | Засчитывать как read-path capacity, не как 22 productive import streams |
+| G374 | PR merged, production runtime всё ещё на старом SHA | Incident остаётся recovering; требуется exact deployed SHA и production readback |
+| G375 | Runtime SHA обновлён, но productive throughput ниже 22 | Incident остаётся open; проверить оба пула и более длинное окно |
+| G376 | Отдельный OOM Incident открыт параллельно | Связать incidents, но закрывать каждый по собственным impact/restore receipts |
+| G377 | CI/operation result UNKNOWN после потерянного ответа | Reconcile по exact native identity; не повторять side effect и не создавать новую ingestion |
+| G378 | S2 impact восстановлен, prevention tasks ещё открыты | Incident можно закрыть после restore/review; Goal/Problem остаются открытыми, если их criteria не выполнены |
+
+### 26.1. End-to-end expected sequence
+
+~~~text
+goal.bootstrap and current owner requirements
+→ relevant memory/search and exact incident/worklog refs
+→ fresh PR, CI, provider and production readback
+→ goal.review; distinct Problems and falsifiable Hypotheses
+→ existing Task DAG, role claims and bound worktree
+→ bounded code/test attempt and native execution receipts
+→ required CI terminal result
+→ guarded deploy and exact runtime SHA
+→ same-ingestion EOF, TEXT, SEM and retrieval checks
+→ 22 productive streams by pool plus stability window
+→ incident review, resolved and closed
+→ linked Problem resolution and Goal achievement independently
+~~~
+
+### 26.2. Design invariants
+
+1. Repeated CI failure neither closes the Incident nor satisfies a Goal criterion.
+2. New PR head never erases previous failed attempts.
+3. PR green/merge is not production restoration.
+4. Correct deployed SHA is insufficient while production reproducer/packet/SEM issues continue.
+5. EOF, TEXT APPLIED, SEM complete and finalized remain distinct.
+6. Accepted page content is never replayed merely to repair SEM.
+7. 22 capacity claims are not substituted for 22 productive streams.
+8. OOM Incident is not cascade-closed with import Incident.
+9. Successor windows resume from durable task checkpoint and exact receipts.
+10. No new queue, dispatcher, lease, retry loop, state, database or Incident service is introduced.
+
+**Evidence boundary:** the generic offline simulator still models generic incident lifecycle only. The RKB cross-system sequence is scenario-reviewed, not executed through deployed Goal MCP, host callback, Task Launcher or production RKB. Runtime acceptance requires their exact receipts.

@@ -28,6 +28,10 @@ The initial transfer is a project-file migration, not a merge of idea-hub histor
 - `tools/model_goal_lifecycle.py` — offline, in-memory design simulator; not a production MCP service.
 - `continuations/goal-memory-coordination-mcp/WORKING_MEMORY.md` — append-only research findings, owner corrections, evidence and continuation notes.
 
+## Current case study
+
+- [RKB mass book-import incident — goal-to-production lifecycle](docs/case-studies/rkb-mass-book-import-incident-2026-12-28.md)
+
 ## Evidence boundary
 
 The design documents describe a proposed architecture. They do not prove that the production MCP tools, durable Memory read/write path, runtime stores, or direct Task Launcher callback are deployed. Such claims require source inspection and current runtime receipts.

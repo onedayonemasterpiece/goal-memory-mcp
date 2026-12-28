@@ -741,3 +741,24 @@ Do not build another general Task Supervisor. Add goal-centric memory, role coor
 - Lifecycle model v11 / G357–G364 encodes the evidence and unknowns.
 
 **No project Memory entries were imported or created. No runtime, catalog YAML, services, databases or tool code were modified in this audit. Only idea-hub architecture/model/worklog docs were changed.**
+
+
+## Entry 0033 — 2026-12-28 — RKB import incident case study and repository transfer
+
+**Canonical project identity correction:**
+- The project is Goal Memory & Coordination MCP, not LADENO.
+- Canonical repository is https://github.com/onedayonemasterpiece/goal-memory-mcp; default branch main.
+- The initial project package was transferred from idea-hub branch chatgpt/goal-memory-coordination-mcp-20261227, source HEAD 78e64e41aad601628d56c6386f5c355e6c3ff03e.
+- Exact four source blobs were copied unchanged: canonical architecture, lifecycle model, offline simulator and this working memory. Source branch is preserved as provenance; no LADENO paths or files were imported.
+- New repo initial transfer commit: 842dc314b3feb932299ca82253de0f372264d8d7.
+
+**RKB case-study addition:**
+- Added architecture §60 and lifecycle model v12 / G365–G378 using RKB import Incident inc_1f6a2a96d6532556259f36a1 and separate OOM Incident inc_5f4e10379e99c863e550f9d6.
+- Model distinguishes durable write, original-page EOF/lifecycle, TEXT packet coverage, SEM-only correction, throughput and resource availability as separate problem boundaries.
+- PR #991 head b2aa4975caa7e77e6434d6bf4f06e8d3db560b5c was open/unmerged at evidence read; prior CI #3552 failed on old head, latest CI #3553 was still running pytest for Python 3.12/3.13, while metadata workflow #1559 succeeded. No deployment claim.
+- Production 19:22 snapshot had 7 productive streams versus target 22, 11 APPLIED TEXT pages and 6 SEM batches in 600 seconds. A 22-way native read capacity test is not equivalent to 22 productive streams.
+- Stale 19:18 ingestion statuses require fresh book_ingest(status) before action. Preserve exact existing ingestion IDs and accepted TEXT; no replay, new ingestion, cursor skip or premature finalize.
+- Goal/Incident/Problem/Task lifecycle and MAYAK Launcher reuse the existing design. Host callback, deployed record store and real Memory write/search path remain UNKNOWN.
+- No production code, RKB database, Kaggle runtime, Task Launcher or DevCoveer runtime was changed during this case-study modelling.
+
+**Repository migration boundary:** this project now continues in goal-memory-mcp/main. idea-hub remains an intact source/provenance repository and its old branch is not deleted. Future project changes should target the dedicated repository, not LADENO and not idea-hub main.
