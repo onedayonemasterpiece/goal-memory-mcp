@@ -3340,7 +3340,7 @@ Linked Problems разрешаются по собственным root-cause cr
 - **Coordinator windows:** автоматические окна Goal, которые приходят с cadence проекта (в этом RKB-сценарии — один старт каждые 10 минут). Они делают bootstrap/review, сверяют Incident/Task/attempt receipts, dispatch-ят READY задачи и восстанавливают работу после неожиданной смерти исполнителя.
 - **Task-execution windows:** отдельные окна, запущенные существующим ChatGPT Task Launcher для конкретной Task/attempt. Одно Task может потребовать несколько таких окон; каждое получает bounded execution slice, а не новую копию задачи.
 
-Окно исполнителя живёт ориентировочно 5–20 минут. При штатном завершении/релинквише сохраняет checkpoint и отдаёт Task; следующая попытка может быть запущена event-driven через существующий Launcher. При неожиданной смерти committed progress и native operation identity сохраняются; следующий автоматический Goal window сверяет holder/launcher/operation receipt, выполняет reconcile и продолжает ту же Task. Task не переходит в terminal failed.
+Окно исполнителя живёт ориентировочно 5–20 минут. При штатном завершении/релинквише сохраняет checkpoint и отдаёт Task; следующая попытка может быть запущена event-driven через существующий Launcher. При неожиданной смерти committed progress и native operation identity сохраняются; следующий автоматический Goal window сверяет holder/launcher/operation receipt, выполняет reconcile и продолжает ту же Task. Пока interrupted Task не reconciled и не получила безопасный successor attempt, та же responsible_role не выдаётся другой задаче. После освобождения role claim сначала возобновляется прерванная Task, а не выбирается более новая задача той же роли. Task не переходит в terminal failed. Это правило использует текущие Task/role claim, не отдельную роль-очередь.
 
 **Необходимая семантика dispatch:**
 
@@ -3363,6 +3363,10 @@ goal.review может вычислять прогноз как read-only projec
 
 **Важный runtime gap:** архитектура описывает dispatch по task events, но фактическая host-связка DevCoveer MCP → существующий chatgpt_start(MAYAK, request_id) пока не подтверждена. Если связь отсутствует и каждое продолжение ждёт следующий 10-minute coordinator window, ожидаемая задержка заметно растёт. Это надо проверить и подключить в существующем Host/Task Launcher, а не строить второй dispatcher.
 
+ 
+
+Модель также проверяет recovery priority внутри существующей role claim: после смерти окна same-role work не должно обгонять прерванную Task. Следующий holder сначала reconciles её exact attempt/operation и продолжает её; только после безопасного перехода lane может принять другую Task той же роли. Это не требует отдельной role queue или lock manager.
+
 ### 60.9. Что моделирование требует от будущей реализации
 
 | Способность | Уже предусмотрено дизайном | Что необходимо подтвердить/доработать |
@@ -3370,7 +3374,7 @@ goal.review может вычислять прогноз как read-only projec
 | Incident / Problem / Hypothesis | Разные typed entities, один Incident связан с несколькими Problems, hypotheses проверяемы | Runtime store/tools, immutable timeline и evidence-gated transitions |
 | Task planning | Один Task Register, priorities, dependencies, goal/problem/incident links | Реальная атомарность task.start/role claim и сохранение attempt receipts |
 | Multi-agent dispatch | Native Task Launcher, idempotent request IDs и dispatch-ready tasks | Рабочий host callback на create/unblock/complete/relinquish, фактический MAYAK target и error/reconcile path |
-| Window death | Durable Task/checkpoints, Attempt отдельно от Task, operation reconciliation | Доказать, что successor может продолжить точную Task/worktree и не повторить unknown side effect |
+| Window death | Durable Task/checkpoints, Attempt отдельно от Task, operation reconciliation | Доказать exact successor recovery, приоритет interrupted Task в том же role claim lane и fencing stale executor до нового side effect |
 | Time/window forecast | В старом дизайне не был исполняемым расчётом | Optional Task effort estimates + derived P50/P90 projection в goal.review |
 | Concurrency/resources | Role claims и provider resource permits | Измерить реальные launcher limits, доступные независимые роли и resource contention; не выводить их из числа активных окон |
 | Incident closure | Restore readback, monitoring и S2 review | Реальные production metrics, заданное monitoring window и evidence для Incident + Problem + Goal отдельно |
