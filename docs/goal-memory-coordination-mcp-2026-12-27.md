@@ -198,7 +198,7 @@ Goal Memory может добавить typed request/result payloads и allowli
 - Для durable mutation RESULT и RESULT_ACK относятся к доставке и принятию точного outcome; Saved выдаётся только после canonical PG transaction/domain outcome и требуемого remote durability/readback по RKB storage contract. ACK, освобождение compute claim и domain commit не взаимозаменяемы.
 - При reconnect новый connection_generation заменяет attachment и fences старый socket. Старые ephemeral reads отменяются и не переносятся в новую generation. Durable job не создаётся заново: controller восстанавливает прежний job_id/claim/operation identity, сначала reconciles applied/recovery receipt и только затем продолжает доставку/settlement. Потеря ответа после PG commit не даёт права отправлять второй append с новым idempotency key.
 - Cancelled/late QUERY result не переносится в новый turn/connection. Compute debt освобождается только по exact release или свежему aggregate idle proof; heartbeat, QUERY_RESULT, socket close и STOP сами по себе не служат release/terminal доказательством.
-- Используются существующие bounded sender queue, frame-size checks, in-flight credits, deadlines, reconnect budget/backoff и flow-control. RKB code currently has type-specific frame caps and a bounded send queue; их конкретные числа — implementation defaults RKB, не автоматические Goal Memory limits. Для Goal Memory выбрать payload cap/admission weight после измерения типичных journal entries и совместной нагрузки; large payloads передавать существующим bounded byte/reference path, не гигантским JSON frame.
+- Используются существующие bounded sender queue, frame-size checks, in-flight credits, deadlines, reconnect budget/backoff и flow-control. Код RKB содержит type-specific frame caps и bounded send queue; их конкретные числа — implementation defaults RKB, не автоматические Goal Memory limits. Для Goal Memory выбрать payload cap/admission weight после измерения типичных journal entries и совместной нагрузки; large payloads передавать существующим bounded byte/reference path, не гигантским JSON frame.
 
 #### PostgreSQL — тот же Kaggle-owned runtime, отдельная схема Goal Memory
 
@@ -1094,11 +1094,11 @@ goal_id не используется как scope-фильтр доступа. 
 ### 14.4. Индексы и поисковый путь
 
 Минимальный набор:
-- GIN(memory_entry.search_tsv) для FTS;
-- B-tree (project_id, created_at DESC) для project/role timeline;
-- partial B-tree (goal_id) для cleanup;
-- GIN (role_keys) только для явно запрошенного role narrowing;
-- memory_chunk vector index — только по фактической необходимости/совместно с текущим RKB pgvector pattern, а не один индекс на каждую роль или проект.
+- GIN(goal_memory.memory_entry.search_tsv) для FTS;
+- B-tree (project_id, created_at DESC) на goal_memory.memory_entry для project/role timeline;
+- partial B-tree (goal_id) на goal_memory.memory_entry для cleanup;
+- GIN(role_keys) на goal_memory.memory_entry только для явно запрошенного role narrowing;
+- vector index на goal_memory.memory_chunk — только по фактической необходимости/совместно с текущим RKB pgvector pattern, а не один индекс на каждую роль или проект.
 
 PostgreSQL поддерживает generated stored tsvector из title/body и GIN для регулярного FTS; поэтому lexical index обновляется обычным PG write и не требует отдельного indexing worker. Запрос применяет ту же search_config, что использовалась для строки: search_tsv @@ websearch_to_tsquery(search_config, :query). Для multilingual corpus конфигурация выбирается из allowlist; simple — безопасный fallback для точных технических имён/идентификаторов, а BGE закрывает перефразирование и межъязыковые совпадения.
 
@@ -1181,7 +1181,7 @@ CREATE TABLE goal_memory.memory_source_ref (
 
 -- Optional only after corpus-size/latency measurements justify ANN:
 CREATE INDEX memory_chunk_embedding_hnsw
-    ON memory_chunk USING hnsw (embedding vector_cosine_ops);
+    ON goal_memory.memory_chunk USING hnsw (embedding vector_cosine_ops);
 ```
 
 HNSW DDL здесь условный. До read-only аудита действующей версии pgvector и существующих RKB индексов нельзя считать его обязательной новой миграцией или создавать ещё один индекс автоматически. Три таблицы — это не три журнала: одна canonical table и две rebuildable/relational supporting structures. Никакого JSONB как контейнера всей записи, отдельной memory DB, FTS mirror или per-role/per-project vector index.
@@ -1476,7 +1476,6 @@ Owner requirements регистрируются отдельно в authoritativ
 
 Следующий этап — точечная integration работа поверх прочитанного RKB donor substrate: typed handlers + отдельная goal_memory schema + source-backed acceptance. Не разрабатывать второй WSS, PG controller, queue, BGE worker, scheduler или backup service.
 ## 22. Источники и связанные документы
-## 22. Источники и связанные документы
 
 ### RKB-comments
 - [Canonical Slack coordination thread](https://mira-projects.slack.com/archives/C0C8RT9JB2P/p1798199123337329)
@@ -1697,7 +1696,7 @@ BGE-M3 используется не как новый инфраструкту�
 
 ### Контроль границ
 
-Это архитектурное упрощение, а не заявление о внедрённом runtime. Код DevCoveer не менялся, БД не создавалась, task launcher integration, MAYAK device_id, latency и host resource usage ещё не проверены. Конкретный worktree inventory/host adapter и физическая адресуемость role-bound paths пока не проверены. Прочитаны RKB README/AGENTS, architecture.md, storage.md, bge-kaggle.md, bge-kaggle-only.md и automatic-indexing.md. Они задают target contract и предупреждают, что документация сама по себе не доказывает live deployment. До реализации read-only аудит должен подтвердить exact deployed DevCoveer mutation route, Kaggle writer/PG version/Dataset recovery, current BgeQueue producer API, task register/control store, host-to-launcher dispatch integration, exact MAYAK device_id и фактические CPU/RSS/disk/network baselines/limits DevCoveer. Если existing mechanism покрывает часть задачи, соответствующую новую часть следует удалить.
+Это архитектурное упрощение, а не заявление о внедрённом Goal Memory runtime. Код Goal Memory MCP и её PG schema ещё не созданы; tool registration, MAYAK dispatch, production memory operations, latency и host usage не проверены. Read-only RKB source audit теперь дополнительно подтвердил конкретные донорские точки: /bge-worker/channel через channel_route, ATTACH/WELCOME/READY generation lifecycle, QUERY/QUERY_RESULT, durable DISPATCH/RESULT/RESULT_ACK, RESOURCE_RELEASED/resource probes, BgeQueue, ControlSpool/RecoveryJournal, OwnedDatabase/TargetRuntime и Dataset checkpoint/recovery. Это source-level evidence, а не live Goal Memory deployment receipt. Осталось проверить актуальный Kaggle run/provider version/Dataset pin, подключить typed Memory handlers и goal_memory migrations к уже существующему runtime, проверить BgeQueue producer/admission, task register/control store, host-to-launcher dispatch, exact MAYAK device_id и реальные resource baselines/limits. Если существующий механизм уже покрывает часть задачи, соответствующую новую часть не создавать.
 
 ### Итог
 
@@ -3074,13 +3073,13 @@ Skill прочитан с canonical main: codex-devcoveer-mcp/skills/devserver-s
 
 Найденный DevCoveer cross-project reuse layer — не эта Memory. Он представляет собой небольшой статический Git YAML каталог из восьми навигационных capability-карточек. Он может подсказать модели, в какой проект посмотреть, но не является корпусом подробных project solution narratives и не импортирует туда исходники/эксплуатационный опыт. Его нельзя считать местом назначения предлагаемого импорта.
 
-Фактическое хранилище проектной Memory, его API записи/поиска, индексация и область видимости в ходе этого аудита пока не установлены. Ранее описанные memory_entry, memory.append, global/project/role scopes и PostgreSQL/FTS/BGE Memory API не были подтверждены просмотренными исходниками; это были преждевременные предположения. До обнаружения реального write/read path нельзя проектировать импорт под выдуманный API или объявлять его частью существующей системы.
+**Историческая граница аудита:** на момент подготовки §57 (до v18) просмотренные тогда DevCoveer/RKB runtime sources не доказывали, что Goal Memory уже имеет собственные зарегистрированные tools, таблицы и production write/read path. Этот вывод относился к состоянию реализации, а не к невозможности построить Memory на RKB. После прямого чтения действующего RKB main решение зафиксировано в §§4.2.1, 13–14 и §22: встроенная Project Memory использует существующий Kaggle-owned PostgreSQL, WSS channel, ControlSpool/RecoveryJournal, BgeQueue и Dataset recovery; свои typed handlers и schema goal_memory добавляются к ним. Поэтому старое «точка назначения не установлена» не является текущим архитектурным UNKNOWN.
 
-Поэтому здесь разделены две части:
-- подтверждённая DevCoveer reuse navigation, уже доступная моделям в некоторых execution paths;
-- предлагаемое наполнение реальной проектной Memory, куда ещё предстоит найти правильную точку записи и retrieval path.
+Здесь по-прежнему разделяются две части:
+- DevCoveer reuse navigation — небольшой статический каталог, который помогает найти донорские проекты, но не является памятью;
+- наполнение встроенной Project Memory эксплуатационно проверенными решениями через memory.append и дальнейший поиск через memory.search.
 
-Содержательная модель решения ниже остаётся полезной как описание того, что извлекать из проектов. Но конкретное место хранения, формат полей, chunking и механизм записи не фиксируются, пока не изучены настоящие интерфейсы Memory.
+Содержательная модель решения ниже описывает, что извлекать из проектов и сохранять с provenance. Конкретный transport/storage уже выбран; остаётся реализация typed operations, schema migrations, producer registration и end-to-end acceptance.
 
 ### 57.1. Что считать достойным фиксации
 
@@ -3300,7 +3299,7 @@ codex-devcoveer-mcp/docs/cross-project-reuse.md описывает Phase 1 им�
 
 Аудит существующих DevCoveer/RKB runtime sources не нашёл доказательства, что именно этот проектный MCP уже развёрнут с зарегистрированными tools и подключённым Kaggle endpoint. Это implementation/deployment evidence gap, не архитектурное UNKNOWN и не повод искать другой Memory service. Reuse catalog остаётся discovery-навигацией к источникам и не является corpus, write API или search index.
 
-Следующая инженерная работа — реализовать/подключить этот уже спроектированный путь, затем выполнить end-to-end доказательство: source project → memory.append → WSS request/result correlation → canonical PG commit → immediate FTS readback → asynchronous BGE ready → blind semantic memory.search из другого окна с возвратом exact source refs. Для append отдельно проверить lost-ACK-after-commit и reconnect с тем же idempotency key.
+Следующая инженерная работа — добавить Goal Memory typed handler/producer к существующему RKB runtime, затем выполнить end-to-end доказательство: source project → memory.append через durable DISPATCH/RESULT/RESULT_ACK → canonical PG commit → immediate FTS readback → asynchronous BgeQueue/BGE ready → blind semantic memory.search через ephemeral QUERY из другого окна с возвратом exact source refs. Для append отдельно проверить lost-ACK-after-commit и reconnect с тем же idempotency key/claim.
 
 
 ## 60. Сквозной кейс: восстановление массового импорта RKB через Goal Memory & Coordination MCP
@@ -3457,7 +3456,7 @@ goal.review может вычислять прогноз как read-only projec
 | Time/window forecast | В старом дизайне не был исполняемым расчётом | Optional Task effort estimates + derived P50/P90 projection в goal.review |
 | Concurrency/resources | Role claims и provider resource permits | Измерить реальные launcher limits, доступные независимые роли и resource contention; не выводить их из числа активных окон |
 | Incident closure | Restore readback, monitoring и S2 review | Реальные production metrics, заданное monitoring window и evidence для Incident + Problem + Goal отдельно |
-| Cross-window knowledge | Встроенная Project Memory спроектирована: Kaggle PG/pgvector + FTS, BGE-M3 и full-duplex WSS transport | Подтвердить реализацию, tool registration, Kaggle endpoint, reconnect/idempotency и end-to-end receipts; это implementation/deployment gates, не архитектурное UNKNOWN |
+| Cross-window knowledge | Встроенная Project Memory использует RKB Kaggle PG/pgvector + FTS, существующий /bge-worker/channel, BgeQueue и Dataset recovery | Подтвердить Goal Memory typed handlers/schema, привязку к тому же live runtime, reconnect/idempotency и end-to-end receipts; это implementation/deployment gates, не архитектурное UNKNOWN |
 
 Таким образом, основной архитектурный каркас уже содержит почти весь incident lifecycle. Главный пробел не в отсутствии IncidentGoal, а в end-to-end исполнении: надёжный dispatch из Task Register, продолжение после смерти окон, concurrency controls и измеримый прогноз объёма окон/времени. Данные функции используют существующие Goal/Task/Incident/Problem/Attempt/Launcher механизмы; отдельные scheduler, queue, worker registry или incident service не требуются.
 
