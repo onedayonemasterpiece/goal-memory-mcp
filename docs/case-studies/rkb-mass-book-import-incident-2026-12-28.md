@@ -323,3 +323,16 @@ P90 total starts: 48, 69, 78 and 81 соответственно. В Base-мод
 
 
 Добавлена отдельная проверка успешного closure branch: Goal не достигается по metric 22/22, пока не закрыт обязательный review criterion; Incident не переходит в resolved без полного monitoring window; S2 closure включает review. Linked Problem остаётся open до собственного non-reproduction evidence. Это проверяет независимость трёх lifecycle и не приписывает реальному RKB отсутствующие receipts.
+
+
+### 61.12. Что подтверждает success-branch модели
+
+В симулятор добавлен отдельный условный success-branch. Он не меняет исходный текущий state 8/22, а проверяет, какие доказательства потребуются, чтобы будущая система корректно завершила работу:
+
+- даже при свежем throughput 22/22 Goal остаётся active, пока обязательный review criterion не подтверждён;
+- Incident не может перейти в resolved без production restore readback и успешного monitoring window;
+- в этом смоделированном S2 пути proportional review предшествует Incident closed;
+- закрытие Incident не закрывает автоматически связанный Problem;
+- Problem закрывается отдельно только после evidence исправления причины и non-reproduction.
+
+Это важно для multi-agent orchestration: один агент может довести production restore, другой — выполнить review, а связанная Problem может оставаться открытой и получить отдельную prevention task. Состояния не схлопываются в один общий статус «всё готово».
