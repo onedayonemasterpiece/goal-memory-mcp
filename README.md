@@ -1,0 +1,33 @@
+# Goal Memory & Coordination MCP
+
+**This is the dedicated repository for Goal Memory & Coordination MCP. It is not LADENO.**
+
+Goal Memory & Coordination MCP is a separate project focused on durable goal context, shared and role-scoped working memory, owner requirements, task/role coordination, incident/problem/hypothesis lifecycles, and evidence-backed progress toward measurable outcomes.
+
+## Canonical project identity
+
+- Repository: https://github.com/onedayonemasterpiece/goal-memory-mcp
+- Default branch: main
+- Project name: Goal Memory & Coordination MCP
+- Do not conflate this project with LADENO or move its work into LADENO paths.
+
+## Initial source provenance
+
+The initial research/design package was developed in the following branch of idea-hub:
+
+- Source repository: https://github.com/onedayonemasterpiece/idea-hub
+- Source branch: `chatgpt/goal-memory-coordination-mcp-20261227`
+- Source commit at transfer: `78e64e41aad601628d56c6386f5c355e6c3ff03e`
+
+The initial transfer is a project-file migration, not a merge of idea-hub history. Only the four project-specific artifacts from that branch are imported; unrelated idea-hub files and LADENO documents are excluded. The source branch remains preserved until the new repository contents are verified.
+
+## Project files
+
+- `docs/goal-memory-coordination-mcp-2026-12-27.md` — canonical architecture and design.
+- `docs/goal-lifecycle-modeling-2026-12-27.md` — evolving lifecycle/scenario model and design checks.
+- `tools/model_goal_lifecycle.py` — offline, in-memory design simulator; not a production MCP service.
+- `continuations/goal-memory-coordination-mcp/WORKING_MEMORY.md` — append-only research findings, owner corrections, evidence and continuation notes.
+
+## Evidence boundary
+
+The design documents describe a proposed architecture. They do not prove that the production MCP tools, durable Memory read/write path, runtime stores, or direct Task Launcher callback are deployed. Such claims require source inspection and current runtime receipts.
