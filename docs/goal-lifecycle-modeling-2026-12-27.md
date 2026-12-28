@@ -1192,7 +1192,7 @@ goal.bootstrap and current owner requirements
 | Goal | active, 8/22 streams per 10m, не achieved |
 | Import Incident | recovering, не resolved |
 | Problems | 0 verified resolved / 5 total; all 5 open (correction in §29.7) |
-| Task Register | 6 задач; T0 reconciliation первой, затем T1–T4 независимы, T5 зависит от них |
+| Task Register | v14 historical snapshot: 6 задач; current v16 forecast: 8 задач T0–T7, T1/T2 share backend lane, T3/T4 are separate lanes |
 | Следующий Task unit после смерти окна | RECONCILE:native-read:0d10035e-96fa-4833-b08a-67a98f6e5fbd:592 |
 
 Focused Python harness выполнил все assertions интегрированного сценария успешно. Это design-model PASS, не production runtime PASS; полный запуск исходного модуля и проверка deployed MCP остаются UNKNOWN.
@@ -1340,7 +1340,7 @@ P50/P90 получены из распределения заданных око
 
 ### 29.9. Уточнение оценки по role/claim lanes и recovery priority
 
-В первой версии forecast четыре READY задачи T1–T4 считались четырьмя независимыми исполнителями. Но T1 и T2 в самом Task Register назначены одному responsible role — RKB backend. По архитектурному правилу один role holder не должен одновременно получить два child windows. Поэтому модель v15.1 использует task lane из responsible_role: T1 и T2 последовательно используют backend lane; T3 и T4 идут параллельно в ingestion и performance lanes.
+В первой версии forecast четыре READY задачи T1–T4 считались четырьмя независимыми исполнителями. Но T1 и T2 в самом Task Register назначены одному responsible role — RKB backend. По архитектурному правилу один role holder не должен одновременно получить два child windows. Поэтому модель v16 использует task lane из responsible_role: T1 и T2 последовательно используют backend lane; T3 и T4 идут параллельно в ingestion и performance lanes.
 
 Это увеличило wall-clock forecast, хотя число child windows почти не изменилось:
 - Base event-driven: P50 5.49 ч / 69 starts; P90 5.85 ч / 73 starts.
