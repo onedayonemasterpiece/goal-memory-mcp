@@ -1308,3 +1308,10 @@ P50/P90 получены из распределения заданных око
 | G409 | Task estimates неизвестны или runtime slots не подтверждены | Forecast показывает UNKNOWN/range и assumptions, не выдаёт точную гарантию | PASS — design requirement |
 
 **Итог v15:** архитектуре не нужна вторая Goal или отдельный Incident orchestrator. Требуется полноценная реализация уже описанных Task/Incident/Attempt/Launcher связей плюс новый read-only execution forecast в goal.review и optional estimates на обычных Tasks. Самый ценный integration test — доказать event-driven continuation и safe takeover; модель показывает, что ожидание только периодического окна существенно удлиняет multi-agent incident closure.
+
+
+### 29.7. Коррекция предыдущей отметки Problem resolution
+
+В v14 / §28.1 был записан результат 1 resolved / 5 total для Problems. Повторная проверка provenance выявила, что это завышение: commit 1c56408 подтверждает candidate backend correction, но placeholder production readback reference не является реальным receipt и не доказывает non-reproduction конкретной native operation.
+
+Исправленный executable scenario не закрывает P-orphan только по commit. Все пять Problems остаются open, пока для каждой нет exact root-cause fix и production non-reproduction/domain evidence. Текущее корректное модельное состояние — **0/5 verified resolved**. Это исправление проектного моделирования, не изменение статуса реального RKB incident.
