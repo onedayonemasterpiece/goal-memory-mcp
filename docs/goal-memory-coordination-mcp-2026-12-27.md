@@ -10,7 +10,7 @@
 ---
 
 ## 1. Решение в одном абзаце
-> **Архитектурная модель:** один общий PostgreSQL memory corpus с тремя областями global / project / role; роли свободно читают память друг друга. Отдельно MCP хранит непрерывную связь project/role → preferred Git worktree: следующее окно получает зарегистрированный рабочий checkout роли, а не создаёт новый из-за dirty status. Новые worktrees разрешены, но создаются и регистрируются с явной причиной; переключение, ветвление и вывод из работы — управляемые операции с проверками и receipts. goal_id — lifecycle tag временных project/role memory rows. DevCoveer — bounded thin control/transport only; all content/data computation is Kaggle-only (PostgreSQL/pgvector/FTS/BGE/search/ranking/result assembly). Канонический title/body сразу доступен FTS после PG commit; чистые текстовые chunks и BGE-векторы появляются позже через существующую Kaggle BgeQueue. MCP не только выбирает путь, но и объясняет агенту, где работать, что делать, какими инструментами и почему. Завершение цели удаляет только временные memory rows с соответствующим goal_id, но не стирает постоянную role/project memory или незавершённый worktree.
+> **Архитектурная модель:** один общий PostgreSQL memory corpus с тремя областями global / project / role; роли свободно читают память друг друга. Отдельно MCP хранит непрерывную связь project/role → preferred Git worktree: следующее окно получает зарегистрированный рабочий checkout роли, а не создаёт новый из-за dirty status. Новые worktrees разрешены, но создаются и регистрируются с явной причиной; переключение, ветвление и вывод из работы — управляемые операции с проверками и receipts. goal_id — lifecycle tag временных project/role memory rows. DevCoveer — bounded thin control/transport only, connected to the single Kaggle PG/BGE plane through a persistent authenticated full-duplex WSS stream (requests and results in both directions); all content/data computation is Kaggle-only (PostgreSQL/pgvector/FTS/BGE/search/ranking/result assembly). Канонический title/body сразу доступен FTS после PG commit; чистые текстовые chunks и BGE-векторы появляются позже через существующую Kaggle BgeQueue. MCP не только выбирает путь, но и объясняет агенту, где работать, что делать, какими инструментами и почему. Завершение цели удаляет только временные memory rows с соответствующим goal_id, но не стирает постоянную role/project memory или незавершённый worktree.
 
 
 Нужен общий Goal Memory & Coordination MCP, через который независимые окна ChatGPT/OpenCode/Codex работают над одной длительной целью, не теряя требования, знания, задачи, проблемы, гипотезы, текущее состояние и практическую работу предыдущих окон. Память должна вести себя как общий searchable journal: экземпляр роли читает релевантную историю, работает, затем по ходу добавляет наблюдения, гипотезы, попытки, выводы и ссылки на receipts. Следующий экземпляр продолжает по журналу с последней сохранённой записи; если предыдущее окно умерло, это обычный сценарий, а не незакрытая транзакция или блокер. Главная функция системы — **снизить повторные расследования и потерю рабочего контекста между независимыми окнами**.
@@ -145,7 +145,7 @@ MCP не должен быть отдельной новой инфрастру�
 - существующие auth, identity и admission; project/role keys передаются как контекстные метки, но роль не создаёт ACL и не ограничивает чтение;
 - компактные request IDs, receipt metadata и минимальное current control information;
 - короткий bounded raw spool для opaque durable append до remote apply;
-- существующий authenticated outbound WSS и durable DISPATCH/RESULT/ACK lifecycle;
+- существующий authenticated outbound WSS как постоянный full-duplex канал: DevCoveer отправляет typed requests, Kaggle возвращает receipts/results/status/flow-control по тому же соединению;
 - только минимальные envelope/protocol checks, необходимые для безопасной маршрутизации и admission; содержимое записи не парсится, не нормализуется, не chunk-ится и не анализируется на DevCoveer;
 - для role-worktree continuity допускаются короткие Git/workspace control operations: проверить repo identity, path addressability, branch/HEAD и компактный status/diff summary. Это управление рабочим пространством, а не вычислительная обработка данных; полные repo scans, builds, tests и тяжёлые процессы не должны превращаться в фоновую нагрузку DevCoveer.
 
@@ -168,6 +168,24 @@ MCP не должен быть отдельной новой инфрастру�
 Для DevCoveer должны быть заданы и проверены измеримые resource ceilings: CPU time/utilization, resident memory, spool bytes/disk I/O, network I/O и длительность control operation. Конкретные численные лимиты нельзя выдумывать: их нужно снять с текущего runtime и согласовать с уже существующими host limits в read-only аудите. До такого измерения требование — только bounded control work, без отдельной фоновой вычислительной нагрузки.
 
 Для persistence используется RKB target: consistent PostgreSQL base/snapshots и подтверждённый continuation/recovery contract. Не создавать Dataset version на каждую запись; checkpoint/backup cadence и remote recovery применяются как в основном RKB storage contract. DevCoveer raw spool — только короткий opaque intake/control buffer, а не corpus, compute staging area или альтернативное долговременное хранилище.
+
+### 4.2.1. Двусторонний WSS transport contract
+
+WSS здесь — не только доставка одностороннего DISPATCH. Это постоянный двусторонний streaming-канал между существующим DevCoveer MCP/control runtime и Kaggle-side controller/PG service. Соединение устанавливается из DevCoveer наружу по существующему authenticated route; поверх одного соединения допускается multiplex нескольких независимых запросов. Это transport для встроенной Project Memory и typed Goal/Task/Incident/Problem операций, а не отдельный Memory server или broker.
+
+**Envelope каждого сообщения** содержит как минимум protocol_version, message_type, request_id, stream_seq, operation, sent_at и payload. Для mutating operations request_id одновременно служит стабильной idempotency identity; reconnect или повторная доставка не создаёт новый ключ. Kaggle назначает/возвращает canonical operation и entry IDs и вычисляет content hash после получения payload. DevCoveer не хэширует, не разбирает и не преобразует тело записи.
+
+**Поток DevCoveer → Kaggle** передаёт типизированные запросы memory.append, memory.search, Goal/Task/Incident/Problem/Hypothesis и связанные control operations. Клиент не отправляет произвольный SQL или команды исполнения.
+
+**Поток Kaggle → DevCoveer** возвращает correlated RECEIVED / REMOTE_ACCEPTED / RESULT_PART / RESULT_END / ACK / ERROR / OPERATION_STATUS / FLOW_CONTROL / HEARTBEAT. Каждая часть результата содержит исходный request_id и возрастающий stream_seq; финальный frame явно сообщает terminal state. memory.search может возвращать ограниченные result parts, не требуя удерживать одно окно до передачи всего большого ответа.
+
+Для memory.append поток отражает независимые стадии, а не один расплывчатый success: локальный pending receipt; remote acceptance; PG commit (Saved, одновременно lexical_ready=true); и отдельное состояние BGE projection (pending/ready/error). BGE не блокирует ACK о canonical PG commit. Для memory.search ответ включает hits, matched_by=lexical|dense|hybrid, freshness и source refs; lexical-only fallback явно маркируется.
+
+**Разрыв соединения не равен неизвестному исходу записи.** После reconnect DevCoveer сверяет прежний request_id через operation-status/reconciliation frame. Если canonical PG commit уже состоялся, возвращается тот же entry/operation outcome; если запрос ещё не применён, продолжается доставка того же opaque payload с той же identity. Запрещено повторять append с новым request_id только потому, что потерян ACK. Чтение/search можно повторить как read operation, но оно не подменяет reconciliation для mutation.
+
+**Backpressure и границы:** Kaggle возвращает явные accepted/pending/rejected/resource-wait состояния. DevCoveer удерживает только bounded opaque spool и in-flight metadata; размеры payload, максимальный in-flight count и лимиты буфера задаются конфигурацией после измерения действующего RKB host/runtime, а не придумываются в документе. При заполнении — flow-control/backpressure receipt, без DevCoveer compute fallback, второго broker или горячего polling.
+
+WSS reconnect/resume, request correlation, idempotency и статусные переходы должны быть проверены fault-injection тестами: разрыв до приёма, после remote acceptance, после PG commit до ACK, во время streamed search result и при Kaggle restart. Все canonical content/search work остаётся в Kaggle PostgreSQL/FTS/BGE; DevCoveer остаётся bounded transport/control plane.
 
 ### 4.3. Асинхронная запись, которая не теряется
 
@@ -3176,9 +3194,9 @@ codex-devcoveer-mcp/docs/cross-project-reuse.md описывает Phase 1 им�
 3. Не путать тип донора с proven state. shared_library / product_service / reusable_pattern / extraction_candidate говорят, что за объект, а не что он сейчас установлен, обслуживается и принят у каждого consumer. Это уже разделено в quality_inventory.
 4. Сохранять не только happy path. Реальные решения полезны вместе с owns/excludes, consumer boundaries, failure modes, incident refs и эксплуатационными ограничениями.
 5. OPQ-06/07/09 не равны memory import. Это backlog по рефакторингу и переиспользованию code patterns, а не наполнению searchable project memory.
-6. Точка назначения ещё не установлена. Предыдущие упоминания memory_entry/memory.append, project/global/role scopes и FTS/BGE Memory API не подтверждены прочитанными исходниками. Не реализовывать импорт, пока не найден настоящий Memory read/write path.
+6. Точка назначения на уровне архитектуры определена: proven project solutions импортируются в встроенную Project Memory этого MCP через memory.append; canonical corpus и поиск размещены в Kaggle PostgreSQL, а транспорт — двусторонний authenticated WSS. memory_entry, memory.append, scope-модель и FTS/BGE являются проектными контрактами из §§4, 13, 14 и 17, а не утверждением о уже развёрнутых production tools/migrations.
 
-Главный вывод: reuse catalog доказывает, что у DevCoveer есть небольшой навигационный слой, но не доказывает наличие или автоматическое пополнение той проектной Memory, о которой просит владелец. Предмет следующей работы — найти реальное хранилище и импортировать в него лучшие эксплуатируемые решения из существующих проектов, используя catalog только как один из указателей на доноров.
+Главный вывод: reuse catalog — небольшой навигационный слой и источник кандидатов-доноров, но не сама Project Memory и не механизм её автоматического пополнения. Следующая работа — наполнить и проверить предусмотренную архитектурой память source-backed, эксплуатационно проверенными решениями: source project → memory.append → PG commit/FTS visibility → async BGE projection → blind memory.search из другого окна. Искать отдельный внешний Memory service не требуется.
 
 ## 59. Реальное использование и пополнение DevCoveer reuse catalog: аудит 28.12.2026
 
@@ -3217,11 +3235,11 @@ codex-devcoveer-mcp/docs/cross-project-reuse.md описывает Phase 1 им�
 
 ### 59.4. Граница с запросом владельца
 
-Нужный владельцу механизм — импорт доказавших работоспособность project solutions в реальную проектную Memory, чтобы будущая модель могла находить их по описанию своей задачи. DevCoveer reuse catalog может помочь discovery на этапе выбора доноров, но не является местом назначения этого импорта.
+Нужный владельцу механизм — встроенная Project Memory как часть Goal Memory & Coordination MCP, а не отдельный внешний сервис. Её архитектурный контракт уже определён: один canonical journal в Kaggle PostgreSQL 17/pgvector; DevCoveer выполняет bounded auth/admission/transport; запросы и результаты идут в обе стороны по persistent authenticated WSS; PG commit сразу обеспечивает lexical/FTS visibility; существующая Kaggle BgeQueue асинхронно создаёт chunks и BGE-M3 vectors; memory.search выполняет lexical/dense/hybrid retrieval и result assembly на Kaggle. Схема и MCP contracts описаны в §§4, 13, 14 и 17.
 
-До реализации необходимо установить конкретный Memory service/project, его реальные read/write APIs, scopes/ACL, semantic/lexical retrieval и chunking behavior. Аудит RKB и DevCoveer исходников в этой итерации не подтвердил ранее предположенные имена memory_entry или memory.append; эти API names поэтому сняты как неподтверждённые. Это не доказывает, что проектной Memory нет в другом сервисе или репозитории — только то, что её фактическая точка записи пока не найдена.
+Аудит существующих DevCoveer/RKB runtime sources не нашёл доказательства, что именно этот проектный MCP уже развёрнут с зарегистрированными tools и подключённым Kaggle endpoint. Это implementation/deployment evidence gap, не архитектурное UNKNOWN и не повод искать другой Memory service. Reuse catalog остаётся discovery-навигацией к источникам и не является corpus, write API или search index.
 
-Следующий инженерный шаг: найти и прочитать настоящий Memory read/write path; затем импортировать небольшое число реальных, source-backed, эксплуатационно проверенных решений из уже исследованных проектов и проверить их поиском из другой задачи. Не начинать с дополнительной схемы каталога или авто-importer service.
+Следующая инженерная работа — реализовать/подключить этот уже спроектированный путь, затем выполнить end-to-end доказательство: source project → memory.append → WSS request/result correlation → canonical PG commit → immediate FTS readback → asynchronous BGE ready → blind semantic memory.search из другого окна с возвратом exact source refs. Для append отдельно проверить lost-ACK-after-commit и reconnect с тем же idempotency key.
 
 
 ## 60. Сквозной кейс: восстановление массового импорта RKB через Goal Memory & Coordination MCP
@@ -3378,7 +3396,7 @@ goal.review может вычислять прогноз как read-only projec
 | Time/window forecast | В старом дизайне не был исполняемым расчётом | Optional Task effort estimates + derived P50/P90 projection в goal.review |
 | Concurrency/resources | Role claims и provider resource permits | Измерить реальные launcher limits, доступные независимые роли и resource contention; не выводить их из числа активных окон |
 | Incident closure | Restore readback, monitoring и S2 review | Реальные production metrics, заданное monitoring window и evidence для Incident + Problem + Goal отдельно |
-| Cross-window knowledge | Memory journal/search/append как target contract | Реальный deployed Project Memory read/write/search path остаётся UNKNOWN |
+| Cross-window knowledge | Встроенная Project Memory спроектирована: Kaggle PG/pgvector + FTS, BGE-M3 и full-duplex WSS transport | Подтвердить реализацию, tool registration, Kaggle endpoint, reconnect/idempotency и end-to-end receipts; это implementation/deployment gates, не архитектурное UNKNOWN |
 
 Таким образом, основной архитектурный каркас уже содержит почти весь incident lifecycle. Главный пробел не в отсутствии IncidentGoal, а в end-to-end исполнении: надёжный dispatch из Task Register, продолжение после смерти окон, concurrency controls и измеримый прогноз объёма окон/времени. Данные функции используют существующие Goal/Task/Incident/Problem/Attempt/Launcher механизмы; отдельные scheduler, queue, worker registry или incident service не требуются.
 
