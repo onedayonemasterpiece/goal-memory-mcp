@@ -282,14 +282,14 @@ T1–T4 выполняются независимо после T0; T5 ожида
 
 #### Результаты симуляции
 
-Параметры: 2 000 прогонов на сценарий, window lifetime 5–20 минут, checkpoint каждые 2 минуты, cadence 10 минут. Процент внезапной смерти executor/coordinator — what-if input, не наблюдённая статистика.
+Параметры: 2 000 прогонов на сценарий, window lifetime 5–20 минут, checkpoint каждые 2 минуты, cadence 10 минут. Процент внезапной смерти executor/coordinator — what-if input, не наблюдённая статистика. Среднее число одновременно живых coordinator windows — 1.25 при равномерном lifetime 5–20 минут; максимум два. При четырёх child slots верхняя суммарная нагрузка составляет до шести живых окон, при двух — до четырёх. Это theoretical cap, не измеренная Launcher capacity.
 
-| Сценарий | P50 до Incident closed | P90 | P50 child Task windows | P50 periodic Goal windows | P50 всех стартов |
+| Сценарий | P50 до Incident closed | P90 | P50 child Task windows | P50 periodic Goal windows | P50 всех стартов | Overlap coordinator | Верхняя одновременная нагрузка |
 |---|---:|---:|---:|---:|---:|
-| Optimistic: 4 workers, 20-minute windows, no deaths | 4.50 ч | 4.50 ч | 21 | 27 | 48 |
-| Base: 4 workers, 10% unexpected death/missed cycle, event-driven | 4.76 ч | 5.10 ч | 35 | 29 | 64 |
-| Conservative: 2 workers, 20% unexpected death/missed cycle, event-driven | 5.81 ч | 6.38 ч | 37 | 35 | 73 |
-| Base, but every continuation waits for the next 10-minute coordinator | 6.57 ч | 7.11 ч | 35 | 40 | 75 |
+| Optimistic: 4 workers, 20-minute windows, no deaths | 4.50 ч | 4.50 ч | 21 | 27 | 48 | 2 | до 6 |
+| Base: 4 workers, 10% unexpected death/missed cycle, event-driven | 4.76 ч | 5.10 ч | 35 | 29 | 64 | 1.25 avg; max 2 | до 6 |
+| Conservative: 2 workers, 20% unexpected death/missed cycle, event-driven | 5.81 ч | 6.38 ч | 37 | 35 | 73 | 1.25 avg; max 2 | до 4 |
+| Base, but every continuation waits for the next 10-minute coordinator | 6.57 ч | 7.11 ч | 35 | 40 | 75 | 1.25 avg; max 2 | до 6 |
 
 P90 total starts: 48, 69, 78 and 81 соответственно. В Base-модели медианно теряются три task windows из-за неожиданной смерти; в conservative — шесть. Сами death probabilities — сценарные параметры. Реальный risk rate необходимо будет вычислять по истории окон.
 
@@ -320,3 +320,6 @@ P90 total starts: 48, 69, 78 and 81 соответственно. В Base-мод
 Предыдущий вариант §61.9 засчитал orphaned NOT_SENT Problem как resolved, опираясь на commit 1c56408 и placeholder readback reference. Это было недоказанно: source commit подтверждает наличие backend correction, но сам по себе не доказывает production non-reproduction для конкретной native operation. Placeholder reference не является реальным receipt.
 
 Исправленная модель оставляет все пять Problems open, пока у каждого нет точного fix evidence и non-reproduction/domain evidence. Commit 1c56408 остаётся candidate-fix reference для P-orphan; T0 должен перепроверить exact current ingestion/operation state. Таким образом, текущее корректное модельное состояние — 0/5 verified resolved, а не 1/5. Это correction к предыдущему тексту, а не изменение реального RKB incident.
+
+
+Добавлена отдельная проверка успешного closure branch: Goal не достигается по metric 22/22, пока не закрыт обязательный review criterion; Incident не переходит в resolved без полного monitoring window; S2 closure включает review. Linked Problem остаётся open до собственного non-reproduction evidence. Это проверяет независимость трёх lifecycle и не приписывает реальному RKB отсутствующие receipts.
