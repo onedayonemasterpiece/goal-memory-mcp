@@ -25,7 +25,7 @@ The initial transfer is a project-file migration, not a merge of idea-hub histor
 
 - `docs/goal-memory-coordination-mcp-2026-12-27.md` — canonical architecture and design.
 - `docs/goal-lifecycle-modeling-2026-12-27.md` — evolving lifecycle/scenario model and design checks.
-- `tools/model_goal_lifecycle.py` — offline, in-memory design simulator; not a production MCP service.
+- `tools/model_goal_lifecycle.py` — offline, in-memory simulator for shared Goal/Task/Incident/Problem/attempt flows, including the RKB incident-remediation scenario; not a production MCP service.
 - `continuations/goal-memory-coordination-mcp/WORKING_MEMORY.md` — append-only research findings, owner corrections, evidence and continuation notes.
 
 ## Current case study
