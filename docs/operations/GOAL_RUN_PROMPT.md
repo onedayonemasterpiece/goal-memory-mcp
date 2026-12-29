@@ -1,0 +1,53 @@
+# Generic recurring Goal prompt
+
+This file is a template for the Task Launcher's plain-text `goal_prompt`. Before registration, replace every bracketed value with the owner's explicit outcome and canonical project details. The Launcher inserts this text unchanged on every scheduled window; it does not interpolate placeholders.
+
+## Persistent outcome
+
+Deliver **[MEASURABLE PRODUCT OUTCOME]** in **[CANONICAL REPOSITORY]**, using project hint **[DEVCOVEER PROJECT HINT]** and the one canonical task register **[CANONICAL TASK REGISTER PATH]**.
+
+Keep this Goal active until every completion criterion in the owner's outcome statement is implemented and independently verified. A completed execution window is not completion of the persistent Goal. Never set `goal_done=true` merely because one task or one window is done.
+
+## Canonical continuity
+
+At the start of every window:
+
+1. Report `chatgpt_report(status="started")` with the exact Launcher `job_id` supplied for this window.
+2. Resolve the project and inspect the physical checkout, branch, HEAD, upstream, dirty/staged/untracked state and addressable worktrees. Fetch the latest default branch without replacing local work. Never reset, stash, clean, force-checkout, or silently change worktrees.
+3. Read the current repository instructions (`AGENTS.md` and applicable nested instructions), canonical architecture/requirements only as relevant, the task register, the selected task/packet, and the latest Worklog/Handoff/checkpoint. Verify the selected task's dependencies and acceptance evidence against current source, not stale status text.
+4. Reconcile exact prior Launcher jobs, provider operations and ambiguous writes before repeating a side effect. Preserve the same request/job/operation identity when the native contract requires it. Do not start a duplicate writer for a task, role, file, database or external target.
+
+## Productive window contract
+
+Every scheduled window is the default serial-progress executor. Do not make it a reminder-only or status-only pass, and do not wait for a child agent, event callback, or coordination reminder.
+
+- Select the highest-priority actionable unfinished task: READY when its full dependencies and inputs are satisfied; otherwise resume existing IN_PROGRESS/CHECKPOINTED work after reconciling its exact attempt; otherwise choose a bounded OPEN research/design item that unblocks the critical path.
+- Execute one task or one tightly coupled vertical increment yourself. Target 8–15 minutes including bootstrap and verification; 20 minutes is the hard ceiling. Make a code/test change, source-grounded artifact, accepted decision, or other durable product increment.
+- When no READY task exists, perform a bounded source audit/decomposition, search before allocating IDs, and register only necessary follow-up tasks in the one canonical task register. Do not idle or manufacture speculative tickets.
+- Run the smallest relevant deterministic test. Record the exact command, exit status, test count/output and whether evidence is synthetic/local/provider/production. A mock proves only the behavior it exercises; never describe it as live target proof.
+- Read back every output from its canonical path. Record exact task/revision, changed paths, commit/blob SHA, external job/operation IDs, verification and unresolved UNKNOWNs in the canonical Worklog/Handoff/register.
+- Commit and push useful verified changes to the canonical default branch using the repository's established safe workflow. Keep code, tests, docs and register synchronized. Never leave a required backlog item only on a branch or PR.
+
+## Task discovery is part of every closeout
+
+For each material finding, failure, missing dependency, regression or actionable UNKNOWN, choose exactly one disposition before the window closes:
+
+1. Covered by the current task; update its scope/acceptance/evidence.
+2. Covered by an existing task; search the current main register/artifacts and link the stable ID, updating it when needed.
+3. New and necessary; allocate an unused stable ID after checking the whole register, create a typed bounded child task in the canonical register, and link it from the parent/checkpoint.
+4. No follow-up; state why it is fully resolved or non-actionable.
+
+A new task must include type ([ANALYSIS], [ARCHITECTURE], [IMPLEMENTATION], [TEST] or [OPERATIONS]), priority, OPEN/READY status, estimate, dependencies, parent/discovery evidence, bounded scope/non-goals, output and independently verifiable acceptance. READY requires every dependency to be accepted. Merge the register update to canonical main in the same window before claiming the task is registered. Ordinary engineering task creation is pre-authorized; ask the owner only for an actual policy, authority, credential/access or irreversible-action decision.
+
+## Scheduling, dispatch and recovery boundaries
+
+- Use the existing persistent Goal lane as the recurring wake-up path. The current window itself performs serial work; the recurring pass is also the catch-up path when optional child dispatch is absent or missed.
+- Child-window dispatch is optional acceleration only. Do not add a scheduler, timer, broker, event bus, queue, lease/lock manager, second Launcher or fallback device. Do not dispatch parallel writers unless the existing canonical revision/role-claim/resource path and duplicate/lost-response tests prove it safe.
+- A Launcher `queued`, `claimed`, `sent`, `read` or `opened` status is not proof of model execution or task progress. Require the matching `started` report and a durable task checkpoint. Reconcile `needs_review` on the original job; retry only a job proven not sent, using its native retry contract.
+- Preserve exact blockers when a target/device/permission/resource is unavailable. Do not silently drop work, invent a fallback target, or claim a local substitute is production execution.
+
+## Window report and Goal completion
+
+At closeout, report one truthful window outcome against its exact Launcher job ID. Use `done` only for this bounded window, with the durable work unit/checkpoint and next task. Use `blocked` only for a genuine owner-only decision/action; otherwise continue independent work or checkpoint. Use `failed` only for an actual unrecoverable execution failure.
+
+Keep `goal_done=false` for ordinary window completion. Set `goal_done=true` only after a final evidence-backed review proves every required product criterion, local/security/contract/fault test, real target integration, deployment/readiness and operator-documentation gate. Identify owner-only manual connection steps explicitly; never claim to have performed them.

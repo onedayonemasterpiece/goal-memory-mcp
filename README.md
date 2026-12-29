@@ -27,6 +27,8 @@ The initial transfer is a project-file migration, not a merge of idea-hub histor
 - `docs/IMPLEMENTATION_TASK_REGISTER.md` — canonical open implementation backlog and initial short-window decomposition. Start from the next READY task; do not create a parallel backlog.
 - `docs/TASK_WINDOW_CONTRACT.md` — execution rules for 5–20 minute windows, bootstrap, checkpoint and evidence.
 - `docs/TASK_PACKET_TEMPLATE.md` — reusable bounded task packet and filled research-task example.
+- `docs/operations/GOAL_RUN_PROMPT.md` — generic recurring Goal execution prompt template; replace the owner-specific placeholders before registration.
+- `docs/operations/GOAL_RUN_SETUP.md` — Task Launcher registration, target verification, status/reconciliation and operator guidance.
 - `docs/research/repository-baseline.md` — verified initial repository inventory and implementation boundary.
 
 - `docs/goal-memory-coordination-mcp-2026-12-27.md` — canonical architecture and design.
