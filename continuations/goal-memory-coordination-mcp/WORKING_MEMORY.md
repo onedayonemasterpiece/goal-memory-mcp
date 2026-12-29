@@ -900,3 +900,23 @@ The Goal Memory PostgreSQL ownership correction described in Entry 0039 is now p
 - `docs/research/rkb-bgequeue-admission.md` remains an unrelated untracked worktree file; its content/author/status was not inspected and it was preserved, not staged or committed.
 
 The earlier Entry 0039 “Next action: publish…” is now satisfied by PR #5 and superseded by this receipt. Next: reconcile the pre-existing GM-0006 artifact/status before selecting new BgeQueue audit work; do not create a duplicate writer. GM-0014 remains OPEN, the overall Goal remains incomplete.
+
+
+## Entry 0041 — 2026-12-29 — GM-0006 BgeQueue/admission audit accepted
+
+**Launcher:** job `76a68f68-c5f8-4d85-92b0-9802d98c8417`; `chatgpt_report` will close this window as `done`, with `goal_done=false`.
+
+**Canonical checkpoint:** this window began on `main` at `fb58caf01deaaf2cc3b2823e5ce489fed6cc1e12`. During the window the independent owner-correction work was merged through PR #5 to `469e3c360fc05114f078e3e02e3967ba4564d6f0`, then its Worklog merge receipt was published to `main` at `5d8f331e793318dacc03031fb08e9de69705f359`. The GM-0006 artifact below was created by this Launcher job, not an unknown pre-existing file: Direct Ops operation `op_3fd2e6e3eb6c13d70829876d`, receipt `cd75ddbf2bf4b11025d562cb`, status `ok`.
+
+**GM-0006 result:** accepted as a bounded source-pattern audit. Artifact: `docs/research/rkb-bgequeue-admission.md`, SHA-256 `14b19927eff342edb541f2638e26e58a61a483827c7e4feb99c5820383bd3f2d`. Donor is `onedayonemasterpiece/regional-knowledge-base` `main` pinned at `0330455890973d446295d96180c8175ac4aa793f`. The report records exact source and test blob SHAs; RKB-owned BgeQueue vs ephemeral SharedReadAdmission; typed actor/fairness boundaries; separate durable RESULT_ACK and actual RESOURCE_RELEASED debts; connection-generation-fenced release/reconnect probes; one resident pinned BGE-M3 encoder across same-process socket reconnect; ambiguous provider submission retention and safe retry boundary. RKB resources are technical patterns only. Goal Memory retains its separately owned PG/runtime and must not use the RKB queue, WSS, worker, PG or Dataset.
+
+**Canonical publication receipts:**
+- `docs/IMPLEMENTATION_TASK_REGISTER.md`: GM-0006 changed from READY to ACCEPTED; §5 next P0 READY is GM-0007; GM-0014 inputs now include the exact GM-0006 report SHA. GitHub commit `f7740b17cff72bacdc06ea529cf46111cf60addb`.
+- `docs/research/rkb-bgequeue-admission.md`: created on canonical `main` in commit `b7487f7e460bd99710cd1287f43c93a3944ee8f1`. Its source SHA-256 is `14b19927eff342edb541f2638e26e58a61a483827c7e4feb99c5820383bd3f2d`.
+- This Entry 0041 records the reconciled authorship/status for the artifact that Entry 0039/0040 had conservatively labelled an unrelated untracked file before this Launcher job's create receipt was known.
+
+**Test and live boundary:** no donor tests were executed in this research window; test files are inventoried only, and several explicitly use synthetic fixtures. No Kaggle notebook, Dataset, live provider, PG instance, actual BGE model or production worker was invoked. No Goal Memory implementation test, deployment or live acceptance is claimed. This is not product completion.
+
+**Task-discovery disposition:** all findings are covered by existing canonical tasks: GM-0014 architecture; GM-0015 runtime adapter; GM-0016/GM-0501/GM-0502 local contract/fault/ACK/reconnect tests; GM-0104 memory flow; GM-0307 Goal Memory-owned indexing/admission; GM-0506 measured Goal Memory throughput/fairness. No additional task ID was created because no materially distinct implementation or test requirement falls outside these scopes. The independent DB/deployment correction remains tracked by GM-0014, GM-0109, GM-0205/0206 and GM-0503.
+
+**Next task:** GM-0007 (P0) RKB Dataset/PG recovery pattern audit. Re-read canonical main and current packet in its next window. Keep GM-0014 OPEN and the overall Goal incomplete.
