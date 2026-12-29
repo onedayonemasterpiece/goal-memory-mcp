@@ -949,7 +949,7 @@ The earlier Entry 0039 “Next action: publish…” is now satisfied by PR #5 a
 
 **Selected task:** GM-0008, P0 READY, next in canonical main after GM-0007 acceptance. Bounded read-only inspection of live Task Launcher contracts and current Goal/device/job state; no Launcher or host implementation was changed.
 
-**GM-0008 result:** accepted audit artifact `docs/research/launcher-integration.md`, 10,229 bytes, SHA-256 `59039fc9073b4379aed32ce47bfa0d5310f45814e70bed719df40720b202a4d7`. It distinguishes the live registry/device/job observations from connector contracts and unverified host integration.
+**GM-0008 result:** accepted audit artifact `docs/research/launcher-integration.md`, 12,242 bytes, SHA-256 `59039fc9073b4379aed32ce47bfa0d5310f45814e70bed719df40720b202a4d7`. It distinguishes the live registry/device/job observations from connector contracts and unverified host integration.
 
 **Current live readbacks:**
 - Goal registry: `goal-memory-mcp`, enabled/active, 20-minute interval, device `desktop`, lane `main`, run_count 6, latest job `c79b5307-c0b1-4073-9b30-1457c92fb772`, next launch `2026-12-29T02:26:34.294Z`, no recorded enqueue error.
@@ -966,6 +966,6 @@ The earlier Entry 0039 “Next action: publish…” is now satisfied by PR #5 a
 
 **Tests and external acceptance boundary:** no code test applies to this read-only connector/runtime contract audit. No unit/contract/fault/load test was run; no child dispatch, callback, Kaggle, PostgreSQL, BGE, deployment or manual ChatGPT MCP connection was invoked. These remain unaccepted and separate.
 
-**Canonical publication:** report created by `op_61462af93930e38c608c3528`; installed-bridge source section added by `op_f211d44251976c7221517df5`. Register acceptance and queue update by `op_650c5b597624f07af96557d4`; report-SHA synchronization by `op_7e02e96ef2ae17144317e981`. The original three-file commit `68cd42d73ec39c66967bed14218de64cf92a6500` is on PR #9; this source-receipt addendum is being committed to the same PR branch. Current report SHA-256 `59039fc9073b4379aed32ce47bfa0d5310f45814e70bed719df40720b202a4d7`; current register SHA-256 `769d8efefa09bbf1da0a8391f4c165932ca3862bd5e08220bb198852ffc8516b`. Worklog source receipt appended by `op_9d814ac389910c4ee969962a`. Each changed file was read back before publication.
+**Canonical publication:** report created by `op_61462af93930e38c608c3528`; installed-bridge source section added by `op_f211d44251976c7221517df5`. Register acceptance and queue update by `op_650c5b597624f07af96557d4`; report-SHA synchronization by `op_7e02e96ef2ae17144317e981`. PR #9 contains commit `68cd42d73ec39c66967bed14218de64cf92a6500` plus source-receipt follow-up `1a954dc4d91a0f4590a9b8fc5fdd5f0357492c42`; the PR was squash-merged to canonical `main` at `2db6d8605b8f0af1379a9476b0443678fd498bbb` (`2026-12-29T02:19:19Z`). Current report SHA-256 `59039fc9073b4379aed32ce47bfa0d5310f45814e70bed719df40720b202a4d7`; current register SHA-256 `769d8efefa09bbf1da0a8391f4c165932ca3862bd5e08220bb198852ffc8516b`. Worklog source receipt appended by `op_9d814ac389910c4ee969962a`. Each changed file was read back before publication.
 
 **Next task:** GM-0009 P0 READY — canonical Goal/Task/Incident/Problem/Hypothesis/owner-requirement store discovery. Keep GM-0014 OPEN and the overall product goal active/incomplete; `goal_done=false`.
