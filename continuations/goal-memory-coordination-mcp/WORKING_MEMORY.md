@@ -1491,3 +1491,19 @@ Following Entry 0065's pending local sync note, the sole tool-addressable checko
 **Automatic discovery and disposition:** Re-audited the current register's OPEN rows against each task's complete AND-dependency set. GM-0201 is ACCEPTED. Existing tasks GM-0202, GM-0205, GM-0408, GM-0210, GM-0406 and GM-0526 were changed to READY because their listed dependencies are all ACCEPTED; the one canonical READY section was updated to show the six exact IDs in priority order. No new task is warranted by this package slice: configuration/error behavior is already GM-0202, MCP transport is GM-0203, application/runtime composition is GM-0015, and later packaging/run documentation remains covered by GM-0508/0514. No duplicate package task or infrastructure is needed.
 
 **Remaining UNKNOWNs:** No Goal Memory MCP application, validated config/auth path, PG migration/instance, durable memory/tool implementation, Kaggle-owned execution/read/write/restore, target deploy/readiness or ChatGPT manual connection was exercised. Those gates remain assigned to existing GM tasks. Goal remains active and incomplete (`goal_done=false`).
+
+## Entry 0070 — 2026-12-29 — GM-0201 canonical publication receipt
+
+**Source commit:** `35a00362da7f9b529c76ee589a109246fedd3e48` on `chatgpt/gm0201-package-skeleton-20261229`, parent `be95308aef16ffce999a39fec873d3099686dc13`. The branch was pushed and GitHub compare against `main` reported exactly one commit ahead, zero behind, with six intended files.
+
+**Pull request:** [#55](https://github.com/onedayonemasterpiece/goal-memory-mcp/pull/55), title `GM-0201: add installable Python package skeleton`, base `main`, exact head SHA `35a00362da7f9b529c76ee589a109246fedd3e48`. GitHub readback showed PR closed/merged at `2026-12-29T10:24:27Z`; merge API returned `merged=true`, canonical commit `434f1425872fa1a7fa1ab47031c165818ec2084e`.
+
+**Canonical main verification:** GitHub branch API returned `main` SHA `434f1425872fa1a7fa1ab47031c165818ec2084e`. Its tree is `4761f45bbc543d9bc4ddc0d4f71352f95c51ec67`; its only parent is `be95308aef16ffce999a39fec873d3099686dc13`. GitHub commit verification reported `verified=true`. The task register contains GM-0201 ACCEPTED, its four artifact hashes, passing test job, source commit, PR and canonical merge SHA. The six-file diff was read back; no unrelated files were included.
+
+**CI evidence:** GitHub combined commit status returned an empty status list and the repository branch response showed protection disabled with no required status checks. No CI workflow/check PASS is claimed. The only test PASS remains the isolated local package install/import smoke test recorded in Entry 0069.
+
+**Local continuity:** fetched current `origin/main` with Direct Ops operation `op_878f589c8a05dd6a3fe99125`; guarded `git_switch_ff` operation `op_8c3d0e14ff771e867a07b2ff` moved the sole `/home/dev/projects/goal-memory-mcp` checkout from source branch/head `35a00362da7f9b529c76ee589a109246fedd3e48` to `main` at `434f1425872fa1a7fa1ab47031c165818ec2084e`. Fresh remote readback and local tracking ref both equal that SHA; local tree is clean, upstream `origin/main`, ahead=0, behind=0, and no staged/unstaged/untracked paths.
+
+**Next execution:** the highest-priority READY item is GM-0202 (P0 configuration and error contracts); GM-0205 and GM-0408 are also P0 READY. GM-0210, GM-0406 and GM-0526 are P1 READY. GM-0201 is ACCEPTED, not product completion.
+
+**Goal state:** `goal_done=false`. There is still no MCP application/server, PostgreSQL migration or live data path, Kaggle target execution, deployed endpoint/readiness, real restore acceptance or owner-completed ChatGPT connection.
