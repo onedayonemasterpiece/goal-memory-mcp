@@ -91,7 +91,7 @@ class MigrationFrontier:
 
     @property
     def complete(self) -> bool:
-        return self.current_version == self.expected_version
+        return self.expected_version > 0 and self.current_version == self.expected_version
 
 
 class MigrationTransaction(Protocol):

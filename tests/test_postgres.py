@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from dataclasses import replace
+import hashlib
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -16,8 +19,10 @@ from goal_memory_mcp.config import Settings
 from goal_memory_mcp.postgres import (
     RuntimeIdentity,
     RuntimeIdentityMismatchError,
+    PostgreSQLTargetMismatchError,
     initialize_or_verify_runtime_identity,
 )
+from goal_memory_mcp.migrations import MigrationDriftError
 
 
 class FakeCursor:
@@ -42,6 +47,32 @@ class FakeCursor:
 
     def __exit__(self, exc_type, exc, traceback) -> None:
         return None
+
+
+class ScriptedAttestationCursor(FakeCursor):
+    """Synthetic query responses for one runtime-attestation transaction."""
+
+    def __init__(self, server_facts, identity_rows, migration_rows) -> None:
+        super().__init__()
+        self.server_facts = [dict(server_facts)]
+        self.identity_rows = [dict(row) for row in identity_rows]
+        self.migration_rows = [dict(row) for row in migration_rows]
+        self.current_statement = ""
+
+    def execute(
+        self, statement: str, parameters: tuple[object, ...] = ()
+    ) -> None:
+        super().execute(statement, parameters)
+        self.current_statement = statement
+
+    def fetchall(self):
+        if "current_database()" in self.current_statement:
+            return [dict(row) for row in self.server_facts]
+        if "FROM goal_memory.runtime_identity" in self.current_statement:
+            return [dict(row) for row in self.identity_rows]
+        if "FROM goal_memory.schema_migrations" in self.current_statement:
+            return [dict(row) for row in self.migration_rows]
+        raise AssertionError("unexpected synthetic SQL fetch")
 
 
 class FakeConnection:
@@ -285,6 +316,153 @@ class PsycopgMigrationDatabaseTests(unittest.TestCase):
         error = PostgreSQLUnavailableError()
         self.assertEqual(error.code, "postgres_unavailable")
         self.assertNotIn("password", error.message.lower())
+
+
+class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
+    @contextmanager
+    def runtime_fixture(
+        self,
+        *,
+        server_overrides=None,
+        identity_overrides=None,
+        migration_checksum_override=None,
+        partial_frontier=False,
+    ):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            data_directory = root / "pgdata"
+            data_directory.mkdir()
+            migration_dir = root / "migrations"
+            migration_dir.mkdir()
+            first_sql = "CREATE TABLE goal_memory.runtime_identity (singleton BOOLEAN PRIMARY KEY);\n"
+            first_bytes = first_sql.encode("utf-8")
+            (migration_dir / "0001_runtime_identity.sql").write_bytes(first_bytes)
+            migration_rows = [
+                {
+                    "version": 1,
+                    "name": "runtime_identity",
+                    "checksum": migration_checksum_override
+                    or hashlib.sha256(first_bytes).hexdigest(),
+                }
+            ]
+            if partial_frontier:
+                second_sql = "CREATE TABLE goal_memory.extra (id BIGINT);\n"
+                (migration_dir / "0002_extra.sql").write_text(
+                    second_sql, encoding="utf-8"
+                )
+
+            settings = replace(
+                synthetic_settings(),
+                pg_data_dir=data_directory,
+                migrations_dir=migration_dir,
+            )
+            server_facts = {
+                "database_name": settings.pg_database,
+                "data_directory": str(data_directory),
+                "server_version_num": "170002",
+            }
+            server_facts.update(server_overrides or {})
+            identity = {
+                "singleton": True,
+                "target_owner": settings.target_owner,
+                "target_id": settings.target_id,
+                "database_generation": settings.database_generation,
+                "writer_generation": settings.writer_generation,
+            }
+            identity.update(identity_overrides or {})
+            pool = FakePool()
+            pool.connection_value.cursor_value = ScriptedAttestationCursor(
+                server_facts,
+                [identity],
+                migration_rows,
+            )
+            yield settings, pool
+
+    def test_attestation_uses_one_read_only_repeatable_read_transaction(self):
+        with self.runtime_fixture() as (settings, pool):
+            result = PsycopgMigrationDatabase(pool).read_runtime_attestation(settings)
+
+            self.assertEqual(result.database_name, settings.pg_database)
+            self.assertEqual(result.data_directory, settings.pg_data_dir.resolve())
+            self.assertEqual(result.postgres_major_version, 17)
+            self.assertEqual(result.runtime_identity.target_id, settings.target_id)
+            self.assertTrue(result.schema_ready)
+
+            executed = pool.connection_value.cursor_value.executed
+            self.assertEqual(
+                executed[0],
+                (
+                    "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY",
+                    (),
+                ),
+            )
+            self.assertEqual(len(executed), 4)
+            self.assertIn("current_database()", executed[1][0])
+            self.assertIn("FROM goal_memory.runtime_identity", executed[2][0])
+            self.assertIn("FROM goal_memory.schema_migrations", executed[3][0])
+            self.assertEqual(pool.acquisitions, 1)
+            self.assertEqual(pool.connection_value.commits, 1)
+            self.assertEqual(pool.connection_value.rollbacks, 0)
+            self.assertEqual(pool.connection_value.releases, 1)
+
+    def test_server_database_directory_and_major_mismatches_fail_closed(self):
+        cases = (
+            {"database_name": "other_database"},
+            {"data_directory": "/var/lib/other-cluster"},
+            {"server_version_num": "160003"},
+        )
+        for overrides in cases:
+            with self.subTest(overrides=overrides):
+                with self.runtime_fixture(server_overrides=overrides) as (
+                    settings,
+                    pool,
+                ):
+                    with self.assertRaises(PostgreSQLTargetMismatchError):
+                        PsycopgMigrationDatabase(pool).read_runtime_attestation(
+                            settings
+                        )
+
+                    executed = pool.connection_value.cursor_value.executed
+                    self.assertEqual(len(executed), 2)
+                    self.assertIn("current_database()", executed[1][0])
+                    self.assertEqual(pool.connection_value.commits, 0)
+                    self.assertEqual(pool.connection_value.rollbacks, 1)
+
+    def test_runtime_identity_mismatch_rolls_back_the_attestation(self):
+        with self.runtime_fixture(
+            identity_overrides={"writer_generation": "stale-writer"}
+        ) as (settings, pool):
+            with self.assertRaises(RuntimeIdentityMismatchError):
+                PsycopgMigrationDatabase(pool).read_runtime_attestation(settings)
+
+            executed = pool.connection_value.cursor_value.executed
+            self.assertEqual(len(executed), 3)
+            self.assertIn("FROM goal_memory.runtime_identity", executed[2][0])
+            self.assertEqual(pool.connection_value.commits, 0)
+            self.assertEqual(pool.connection_value.rollbacks, 1)
+
+    def test_migration_checksum_drift_rolls_back_the_attestation(self):
+        with self.runtime_fixture(
+            migration_checksum_override="0" * 64
+        ) as (settings, pool):
+            with self.assertRaises(MigrationDriftError):
+                PsycopgMigrationDatabase(pool).read_runtime_attestation(settings)
+
+            executed = pool.connection_value.cursor_value.executed
+            self.assertEqual(len(executed), 4)
+            self.assertIn("FROM goal_memory.schema_migrations", executed[3][0])
+            self.assertEqual(pool.connection_value.commits, 0)
+            self.assertEqual(pool.connection_value.rollbacks, 1)
+
+    def test_valid_partial_migration_prefix_is_not_schema_ready(self):
+        with self.runtime_fixture(partial_frontier=True) as (settings, pool):
+            result = PsycopgMigrationDatabase(pool).read_runtime_attestation(settings)
+
+            self.assertEqual(result.migration_frontier.current_version, 1)
+            self.assertEqual(result.migration_frontier.expected_version, 2)
+            self.assertFalse(result.schema_ready)
+            self.assertEqual(pool.connection_value.commits, 1)
+            self.assertEqual(pool.connection_value.rollbacks, 0)
 
 
 if __name__ == "__main__":
