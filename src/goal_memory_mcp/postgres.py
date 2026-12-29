@@ -341,6 +341,21 @@ class PsycopgGenerationBoundDatabase:
                         raise PostgreSQLSchemaNotReadyError()
                     yield tx
 
+    def read_runtime_attestation(self) -> PostgreSQLRuntimeAttestation:
+        """Read target/schema diagnostics from this role-specific pool.
+
+        This intentionally returns an incomplete migration frontier so the
+        caller can report not-ready accurately. The diagnostic transaction is
+        always read-only, including when this object wraps the writer pool.
+        """
+        with self._pool.connection() as connection:
+            with connection.transaction():
+                with connection.cursor() as cursor:
+                    tx = PsycopgMigrationTransaction(cursor)
+                    return attest_postgres_runtime(
+                        tx, self._settings, read_only=True
+                    )
+
     def close(self) -> None:
         """Close this adapter's role-specific pool."""
         self._pool.close()
