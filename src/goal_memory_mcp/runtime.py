@@ -6,7 +6,9 @@ from dataclasses import dataclass
 from typing import Annotated, Any, Protocol
 
 from mcp.server import MCPServer
-from mcp.server.mcpserver import Context
+from mcp.server.auth.middleware.auth_context import get_access_token
+from mcp.server.auth.provider import AccessToken, TokenVerifier
+from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field
 
@@ -71,9 +73,9 @@ class PrincipalResolver(Protocol):
     """Trusted adapter that resolves the authenticated MCP request principal."""
 
     async def resolve_principal(
-        self, context: Context
+        self, access_token: AccessToken
     ) -> AuthenticatedPrincipal | None:
-        """Return the trusted principal or None when the request is unauthenticated."""
+        """Map an SDK-verified access token to a provisioned Goal Memory principal."""
 
 
 class GoalMemoryDatabase(MigrationDatabase, Protocol):
@@ -96,15 +98,20 @@ class RuntimeAdapters:
 
     database: GoalMemoryDatabase
     principal_resolver: PrincipalResolver
+    token_verifier: TokenVerifier
 
 
-def create_server(adapters: RuntimeAdapters) -> MCPServer:
+def create_server(
+    adapters: RuntimeAdapters, *, auth_settings: AuthSettings
+) -> MCPServer:
     """Compose the Goal Memory MCP application with a static tool allowlist."""
     server = MCPServer(
         name="goal-memory-mcp",
         title="Goal Memory MCP",
         description="Goal Memory and Coordination MCP server.",
         version=__version__,
+        token_verifier=adapters.token_verifier,
+        auth=auth_settings,
     )
 
     @server.tool(
@@ -115,7 +122,6 @@ def create_server(adapters: RuntimeAdapters) -> MCPServer:
         ),
     )
     async def goal_bootstrap(
-        ctx: Context,
         goal_id: Annotated[str, Field(min_length=1, max_length=128)],
         known_requirement_revisions: list[KnownRequirementRevision] | None = None,
         task_limit: Annotated[int, Field(ge=1, le=20)] = 12,
@@ -131,8 +137,12 @@ def create_server(adapters: RuntimeAdapters) -> MCPServer:
                 "known_requirement_revisions must have unique requirement_id values."
             ) from None
 
+        access_token = get_access_token()
+        if not isinstance(access_token, AccessToken):
+            raise ToolError(AuthenticationRequiredError().message) from None
+
         try:
-            principal = await adapters.principal_resolver.resolve_principal(ctx)
+            principal = await adapters.principal_resolver.resolve_principal(access_token)
         except Exception:
             raise ToolError(AuthenticationUnavailableError().message) from None
         if (
