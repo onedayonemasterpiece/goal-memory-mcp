@@ -860,7 +860,13 @@ Task считается done только при наличии заявленн
 В этой схеме есть два разных типа запуска, и их нельзя смешивать:
 
 1. **Coordinator wake-up** — периодическое новое окно, которое перечитывает authoritative state, reconciles незавершённые попытки, находит READY tasks и восстанавливает пропущенные dispatch events.
-2. **Task execution window** — дочернее окно для конкретной `task_id/revision/responsible_role`, созданное через существующий `chatgpt_start` с точным MAYAK target и task packet.
+2. **Task execution window** — окно, выполняющее конкретную `task_id/revision/responsible_role`. В параллельном режиме оно может быть дочерним окном через существующий `chatgpt_start` с точным MAYAK target и task packet.
+
+**Критический default для коротких recurring Goals:** периодическое окно само является полноценным исполнителем. В одном 5–20-минутном запуске оно делает bootstrap/reconcile, выбирает одну READY/resumable microtask, получает допустимый claim, выполняет её ограниченный объём, проверяет результат и записывает durable checkpoint. Оно не должно тратить каждый запуск только на status/review или ожидать, пока отдельный child dispatcher когда-нибудь вызовет его. Если callback/child dispatch ещё не реализован, Goal всё равно методично продвигается — по одной принятой задаче за scheduled window. Если задач без зависимостей нет, окно выполняет bounded decomposition/research, чтобы создать следующую обоснованную READY задачу, а не завершается пустым heartbeat.
+
+В multi-lane режиме каждая recurring lane может быть исполнителем своей подходящей role/capability и берёт отдельную READY задачу по действующим claims. Быстрый event-driven callback к отдельному child window — дополнительная оптимизация для независимых параллельных задач; он не является prerequisite для основного serial progress path. Coordinator и executor могут быть логически разделены внутри одной короткой попытки, но не обязаны быть двумя разными чатами на каждом шаге.
+
+При возможном overlap окон одной lane каждый запуск сначала сверяет task/attempt/claim receipts. Он либо безопасно продолжает ту же resumable task, либо берёт другую независимую READY задачу; два окна не пишут один target. Точная overlap-семантика recurring Goal Launcher должна быть проверена отдельно, а не выведена из одного лишь `interval_minutes`.
 
 #### Периодический запуск coordinator
 
