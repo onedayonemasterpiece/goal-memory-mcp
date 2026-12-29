@@ -11,10 +11,16 @@ from mcp.server.auth.provider import AccessToken, TokenVerifier
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field
+from starlette.requests import Request
+from starlette.responses import JSONResponse
 
 from . import __version__
+from .config import Settings
 from .errors import GoalMemoryError
 from .migrations import MigrationDatabase
+
+
+_REGISTERED_TOOL_NAMES = ("goal.bootstrap",)
 
 
 class AuthenticationRequiredError(GoalMemoryError):
@@ -62,6 +68,26 @@ class AuthenticatedPrincipal:
     principal_ref: str
 
 
+@dataclass(frozen=True)
+class RuntimeReadinessSnapshot:
+    """Sanitized live observations supplied by the Goal Memory PG/runtime owner."""
+
+    target_owner: str
+    target_id: str
+    database_name: str
+    database_connected: bool
+    database_generation: str
+    writer_generation: str
+    postgres_major_version: int
+    schema_version: int
+    schema_ready: bool
+    extensions_ready: bool
+    reader_pool_ready: bool
+    writer_pool_ready: bool
+    recovery_ready: bool
+    indexing_worker_ready: bool
+
+
 class KnownRequirementRevision(BaseModel):
     """A comparison hint; it never grants authority or records an acknowledgement."""
 
@@ -91,6 +117,16 @@ class GoalMemoryDatabase(MigrationDatabase, Protocol):
     ) -> Mapping[str, Any]:
         """Read one authorized, bounded, coherent bootstrap projection."""
 
+    async def read_readiness(self) -> RuntimeReadinessSnapshot:
+        """Read live Goal Memory ownership, PG and runtime readiness.
+
+        The owner adapter must verify the configured target/database identity,
+        database and writer generations, PG compatibility, the exact contiguous
+        checksummed Goal Memory schema frontier, required extensions, usable
+        reader/writer pools, completed startup/recovery and worker attachment.
+        Process liveness or an RKB-owned database must never satisfy this contract.
+        """
+
 
 @dataclass(frozen=True)
 class RuntimeAdapters:
@@ -102,7 +138,7 @@ class RuntimeAdapters:
 
 
 def create_server(
-    adapters: RuntimeAdapters, *, auth_settings: AuthSettings
+    adapters: RuntimeAdapters, *, auth_settings: AuthSettings, settings: Settings
 ) -> MCPServer:
     """Compose the Goal Memory MCP application with a static tool allowlist."""
     server = MCPServer(
@@ -115,7 +151,7 @@ def create_server(
     )
 
     @server.tool(
-        name="goal.bootstrap",
+        name=_REGISTERED_TOOL_NAMES[0],
         description=(
             "Read one bounded, authorized Goal and project context from Goal Memory. "
             "The authenticated principal is resolved by the trusted transport adapter."
@@ -167,5 +203,97 @@ def create_server(
         if not isinstance(result, Mapping):
             raise ToolError(SourceUnavailableError().message) from None
         return dict(result)
+
+    @server.custom_route("/health/live", methods=["GET"])
+    async def health_live(request: Request) -> JSONResponse:
+        """Report process liveness only; never depend on the datastore."""
+        return JSONResponse({"status": "live"})
+
+    @server.custom_route("/health/ready", methods=["GET"])
+    async def health_ready(request: Request) -> JSONResponse:
+        """Report whether the owned PG/runtime and fixed tool surface are usable."""
+        try:
+            snapshot = await adapters.database.read_readiness()
+        except Exception:
+            return JSONResponse(
+                {"status": "not_ready", "reason": "database_unavailable"},
+                status_code=503,
+            )
+
+        if not isinstance(snapshot, RuntimeReadinessSnapshot):
+            return JSONResponse(
+                {"status": "not_ready", "reason": "readiness_snapshot_invalid"},
+                status_code=503,
+            )
+
+        text_values = (
+            snapshot.target_owner,
+            snapshot.target_id,
+            snapshot.database_name,
+            snapshot.database_generation,
+            snapshot.writer_generation,
+        )
+        boolean_values = (
+            snapshot.database_connected,
+            snapshot.schema_ready,
+            snapshot.extensions_ready,
+            snapshot.reader_pool_ready,
+            snapshot.writer_pool_ready,
+            snapshot.recovery_ready,
+            snapshot.indexing_worker_ready,
+        )
+        integers_valid = (
+            isinstance(snapshot.postgres_major_version, int)
+            and not isinstance(snapshot.postgres_major_version, bool)
+            and snapshot.postgres_major_version > 0
+            and isinstance(snapshot.schema_version, int)
+            and not isinstance(snapshot.schema_version, bool)
+            and snapshot.schema_version >= 0
+        )
+        if (
+            not all(isinstance(value, str) and value.strip() for value in text_values)
+            or not all(isinstance(value, bool) for value in boolean_values)
+            or not integers_valid
+        ):
+            return JSONResponse(
+                {"status": "not_ready", "reason": "readiness_snapshot_invalid"},
+                status_code=503,
+            )
+
+        checks = {
+            "target_owner_matches": snapshot.target_owner == settings.target_owner,
+            "target_id_matches": snapshot.target_id == settings.target_id,
+            "database_name_matches": snapshot.database_name == settings.pg_database,
+            "database_connected": snapshot.database_connected,
+            "database_generation_matches": (
+                snapshot.database_generation == settings.database_generation
+            ),
+            "writer_generation_matches": (
+                snapshot.writer_generation == settings.writer_generation
+            ),
+            "postgres_major_version_matches": (
+                snapshot.postgres_major_version == settings.pg_major_version
+            ),
+            "schema_ready": snapshot.schema_ready and snapshot.schema_version > 0,
+            "extensions_ready": snapshot.extensions_ready,
+            "reader_pool_ready": snapshot.reader_pool_ready,
+            "writer_pool_ready": snapshot.writer_pool_ready,
+            "recovery_ready": snapshot.recovery_ready,
+            "indexing_worker_ready": snapshot.indexing_worker_ready,
+            "tool_registry_ready": bool(_REGISTERED_TOOL_NAMES),
+        }
+        ready = all(checks.values())
+        return JSONResponse(
+            {
+                "status": "ready" if ready else "not_ready",
+                "database_generation": snapshot.database_generation,
+                "writer_generation": snapshot.writer_generation,
+                "postgres_major_version": snapshot.postgres_major_version,
+                "schema_version": snapshot.schema_version,
+                "registered_tools": list(_REGISTERED_TOOL_NAMES),
+                "checks": checks,
+            },
+            status_code=200 if ready else 503,
+        )
 
     return server
