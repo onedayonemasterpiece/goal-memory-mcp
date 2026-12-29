@@ -762,3 +762,20 @@ Do not build another general Task Supervisor. Add goal-centric memory, role coor
 - No production code, RKB database, Kaggle runtime, Task Launcher or DevCoveer runtime was changed during this case-study modelling.
 
 **Repository migration boundary:** this project now continues in goal-memory-mcp/main. idea-hub remains an intact source/provenance repository and its old branch is not deleted. Future project changes should target the dedicated repository, not LADENO and not idea-hub main.
+
+
+## Entry 0034 — 2026-12-29 — GM-0004 RKB WSS/ASGI transport source audit
+
+**Launcher window:** c0309b8a-6d03-462e-9f80-710b9e7a0994. **Canonical project state at start:** clean goal-memory-mcp/main and origin/main both at 56eb59c6fa82bb37ce01e92b88292c4cc8c7bb88; one tool-addressable worktree at /home/dev/projects/goal-memory-mcp.
+
+**Task:** GM-0004 (P0) accepted as a bounded source audit. Durable artifact: docs/research/rkb-wss-transport.md, 14,353 bytes, SHA-256 9a76d2a0fd8df28c65624b3063710858b3a23857e5c97aebf0dabc23cc9e8a48. Artifact was read back from the canonical worktree.
+
+**Donor evidence:** fresh RKB remote main is b511a4617f79e496f6acb1e042e40a618608564b. Pinned files: bge_channel.py 32690e52db3ea39f9c077d513325a8ca75b27293; server.py 6966159db28dc3f1804801eca97fff5aa7b89432; bge_queue.py cbbc879c562c3629b3d9b88e92236bbdc75cddfd; bge_broker.py 6e48cc7c8d9b7cda9f9f6736bb959ba2d84d11dd; kaggle_protocol.py 2a86ce7f8411925bcf1ee6206cfc793fe642fe23; control_spool.py c68eca58bf2c021bdeaaf47dcf0e0f7a84a63103. The report includes the exact test blob pins and named test cases.
+
+**Accepted finding:** RKB has the /bge-worker/channel authenticated WSS route, ATTACH/WELCOME/READY generation lifecycle, existing BgeQueue claims, ephemeral QUERY semantics, durable DISPATCH/RESULT/RESULT_ACK, separate RESOURCE_RELEASED accounting and reconnect reconciliation. Do not duplicate WSS, queue, worker, sender or recovery authority. There is no supported public cross-repository extension/typed-handler registrar evident in the inspected RKB server path: server bootstrap constructs the route and assigns private _bge_channel_route; channel_route currently exposes read_telemetry and before_stop callbacks; Query is strict operation=knowledge_search with RKB content kinds. Goal Memory memory.search and cross-repo handler binding are therefore not proven and remain UNKNOWN pending the host/package integration audit. No arbitrary handler names or SQL should be sent over this wire.
+
+**Donor checkout preservation:** local regional-knowledge-base checkout was main 2fe836d741b45c821fbc4ebca245c6e269e0855f, local tracking ref 272d70fa01feff666d7d50fbcde56cff85e84235, while fresh remote main was 137 commits ahead at b511a4617f79e496f6acb1e042e40a618608564b. It had tracked edits and numerous untracked runtime files; it was not modified, fetched, reset or used for current-source test execution. Source files were fetched read-only from GitHub main.
+
+**Verification boundary:** artifact readback passed. No code tests were run for this research task. Donor test inventory is source-identified, not executed; no WSS egress, live Kaggle, PG write/read, restore or production Goal Memory handler/deployment acceptance is claimed.
+
+**Next task:** GM-0005 (P0) Kaggle PostgreSQL ownership audit. Then GM-0006 BgeQueue/admission audit. Keep goal incomplete and the recurring lane active.
