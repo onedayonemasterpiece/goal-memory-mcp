@@ -33,7 +33,8 @@ No independent heartbeat, timeout, retry counter, task generation, role lease, s
 |---|---|---|
 | Logical Task | `work_items` | Stable task ID, owning project/Goal, current status and current revision reference. |
 | Task history | `work_item_revisions` | Immutable scope, outcome contribution, inputs, non-goals, dependencies, acceptance criteria, role/capability and provenance for each revision. |
-| Dependencies | `work_item_dependencies` | A scoped, acyclic, all-of DAG. Every prerequisite must be accepted before a dependent Task is READY. |
+| Supporting Goal contributions | `work_item_revision_goal_links` | Immutable supporting-Goal/criterion/contribution references attached to an exact `work_item_revisions` revision; the Task keeps one owning Goal and one stable identity. See GM-0527. |
+| Dependencies | `work_item_dependencies` | One project-wide, acyclic, all-of DAG. Edges may cross Goal associations but must stay within the same project. Every prerequisite must be accepted before a dependent Task is READY. See GM-0527. |
 | Execution attempt | `work_item_attempts` | Append-only attempt identity, exact task revision, responsible role/claim reference, native Launcher job or execution receipt, start/terminal evidence and result classification. |
 | Durable progress | `work_item_checkpoints` | Append-only completed work-unit proof with task/revision, attempt and claim-revision provenance, stable unit identity, artifact/source references and any exact provider-operation references. |
 | Role ownership | `role_claims` | Current holder and claim revision for the relevant Task/write target. It is domain state, not a TTL lease or process lock. |
