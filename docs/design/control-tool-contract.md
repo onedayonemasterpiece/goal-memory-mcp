@@ -99,13 +99,13 @@ Accepts an explicit target state and transition evidence. The allowed lifecycle 
 
 ### `task.create`
 
-Creates a revisioned WorkItem in the single canonical Task Register. Inputs include title/description, project and optional Goal, priority, acceptance criteria, bounded scope/non-goals, dependencies and responsible role/capability. For an active Goal it also records exact `criterion_refs`, `contribution_kind`, a substantive `contribution_rationale` and an observable success signal. The API rejects missing/invalid Goal alignment where that Goal is required; it does not claim semantic value merely because the fields are populated.
+Creates a revisioned WorkItem in the single canonical Task Register. Inputs include title/description, project and optional owning Goal, priority, acceptance criteria, bounded scope/non-goals, dependencies and responsible role/capability. A Task has at most one owning Goal (`goal_id`); it may contribute to other Goals through explicit supporting-Goal references attached to the immutable Task revision (`work_item_revision_goal_links`). Each supporting reference carries its exact Goal criterion refs, contribution kind/rationale and observable success signal. All linked Goals must belong to the same project. A project-scoped Task has no supporting-Goal links. See GM-0527. For an active Goal it also records exact `criterion_refs`, `contribution_kind`, a substantive `contribution_rationale` and an observable success signal. The API rejects missing/invalid Goal alignment where that Goal is required; it does not claim semantic value merely because the fields are populated.
 
-Dependencies form an acyclic all-of graph: every prerequisite must be accepted before the dependent Task is eligible. A dependency cycle is rejected before commit. This does not add a queue; the Task Register is the one authoritative work-item store.
+Dependencies form one project-wide acyclic all-of graph over the canonical Task IDs. Edges may cross Goal associations but must remain inside one project. `task.create` validates the proposed edges against the complete project graph; a cycle is rejected before commit. This does not add a queue or graph service; the Task Register and `work_item_dependencies` remain the sole authorities.
 
 ### `task.revise`
 
-Adds a new immutable revision, using the exact current `expected_revision`, rationale/source refs and changed fields. Changes to scope, acceptance or dependencies preserve prior revisions and trigger readiness re-evaluation. A new owner MUST is applied to future side effects; an already sent external operation is reconciled by its original receipt.
+Adds a new immutable revision, using the exact current `expected_revision`, rationale/source refs and changed fields. Changes to scope, acceptance, owning Goal, supporting-Goal references or dependencies preserve prior revisions and trigger readiness re-evaluation. An ownership transfer is explicit: the new revision changes the owning Goal and states whether the former owning Goal remains as a supporting reference or is removed. Revalidate the complete project-wide dependency graph before commit. A new owner MUST is applied to future side effects; an already sent external operation is reconciled by its original receipt.
 
 ### `task.start`
 
