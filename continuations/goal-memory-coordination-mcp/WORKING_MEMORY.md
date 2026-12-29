@@ -1461,3 +1461,15 @@ Following Entry 0065's pending local sync note, the sole tool-addressable checko
 **Verification boundary:** documentation/design-only acceptance; net production code lines 0. No product unit test applies. No MCP server, PostgreSQL transaction, target authorization, Kaggle execution, BGE retrieval, deployment, backup/restore, production readiness or ChatGPT connection was performed or is claimed. No GitHub CI PASS is implied.
 
 **Next execution:** GM-0201 (P0 READY), minimal installable Python package/module skeleton plus import smoke test; no server or domain logic in that slice. Persistent product Goal remains active and incomplete (`goal_done=false`).
+
+## Entry 0068 — 2026-12-29 — GM-0110 canonical publication receipt
+
+**Source commit:** `06d563950338d06accd338d46b59597b7528c5bb` on `chatgpt/gm0110-architecture-decisions-20261229`; remote branch readback matched the exact source SHA. GitHub compare reported one commit ahead, zero behind, with exactly three intended files.
+
+**Pull request:** [#53](https://github.com/onedayonemasterpiece/goal-memory-mcp/pull/53), title `GM-0110: consolidate accepted architecture decisions`, base `main`, exact head SHA `06d563950338d06accd338d46b59597b7528c5bb`. PR was observed `closed/merged` at `2026-12-29T10:02:43Z`; merge API returned `merged=true` and canonical merge SHA `9f1ce3428a6a9f6f7556564bf301c378678d261e`.
+
+**Canonical main verification:** GitHub `main` branch readback returned `9f1ce3428a6a9f6f7556564bf301c378678d261e`; its commit has source commit `4e80cb7d28f4dc2e11625e979bfb4417bb8902b5` as parent and the three expected tree changes. The canonical merge commit signature was independently reported verified. No GitHub push workflow runs or required status checks were returned; no CI PASS is claimed.
+
+**Local continuity:** after re-reading clean local state and fresh `origin/main`, guarded `git_switch_ff` operation `op_bdeafa857c817a99c4cfe782` moved the sole `/home/dev/projects/goal-memory-mcp` checkout from source branch/head `06d563950338d06accd338d46b59597b7528c5bb` to `main` at `9f1ce3428a6a9f6f7556564bf301c378678d261e`. Post-sync readback showed clean `main`, upstream `origin/main`, ahead=0, behind=0, no staged/unstaged/untracked paths. The local main was then re-read at the same SHA before this receipt-only Worklog update.
+
+**Goal state:** GM-0110 remains ACCEPTED; GM-0201 is READY as the next execution task. This publication receipt does not change the design-only verification boundary or complete the persistent product Goal (`goal_done=false`).
