@@ -860,3 +860,29 @@ Do not build another general Task Supervisor. Add goal-centric memory, role coor
 **Verification boundary:** remote source review and Goal Memory artifact/register readback only. No donor tests were run because the only local donor checkout is dirty/stale; no local Goal Memory code tests apply to this research-only task. No Kaggle or PG runtime was invoked.
 
 **Next task:** GM-0006 (P0) BgeQueue and resource admission audit; then GM-0007 Dataset recovery boundary audit. Keep GM-0014 OPEN and the overall Goal incomplete.
+
+## Entry 0039 — 2026-12-29 — Owner correction: Goal Memory owns a separate PostgreSQL
+
+**Owner correction received:** “Память использует PG, но собственный, а не РКБ. РКБ это технологическая модель рабочая.” This is authoritative and supersedes the shared-RKB-database direction written in the earlier Goal Memory architecture and in the original GM-0005 recommendation.
+
+**Corrected boundary (normative):**
+- Goal Memory owns a separate PostgreSQL instance and its complete lifecycle: deployment/provisioning, process/service identity, private endpoint, database_generation/writer_generation, roles/grants, pools, schema/migration ledger, readiness, durability, backup/snapshots, WAL/replay, restore and recovery.
+- No Goal Memory schema, rows, Goal/Task/control records, migrations, grants, receipts, BGE projections or backup artifacts are placed in RKB's PostgreSQL instance, `rkb_v4`, RKB repository, RKB Kaggle notebook, RKB Dataset or RKB-owned worker/controller.
+- RKB is a working technical model/reference. Its source may guide Goal Memory implementations of generation fencing, private sockets, constrained roles, transactional/checksummed migrations, ACK/reconnect reconciliation, BGE indexing, admission, readiness and backup/restore. These are patterns to adapt and verify in Goal Memory—not shared live infrastructure.
+- Generic DevCoveer platform APIs may be reused only when their generic interface, authority and ownership are independently verified. An RKB-specific route/queue/worker is not a generic platform contract.
+- Kaggle is not made a mandatory target by this correction. If selected later, it must be a separate Goal Memory-owned run/kernel/PG target and its own backup/restore lifecycle, not RKB's notebook or Dataset.
+
+**Canonical artifacts corrected and read back:**
+1. `docs/research/rkb-postgres-runtime.md` — RKB PG explicitly described as reference only; prohibits Goal Memory use of RKB PG/TargetRuntime/roles/schema/route/BgeQueue/Dataset. SHA-256 `df39be6d99a681c0b3f8a8c2b0d30e4f606279d65a324d67bb29cd796e868967`.
+2. `docs/research/rkb-goal-memory-extension-seam.md` — preserved the source finding (no general external registrar) but added an erratum: earlier recommendation to attach Goal Memory to RKB `build_server`/TargetServiceStartup is superseded; GM owns its PG/runtime, RKB seams are examples only. SHA-256 `a2dc75440a84c16715f3129c5ebde3ddf6a80796ab3acf7c4765e18924722544`.
+3. `docs/IMPLEMENTATION_TASK_REGISTER.md` — product rule and GM-0005/0006/0007/0013/0014/0109/0204/0205/0206/0301/0302/0304/0307/0309/0016/0503/0506/0510 scopes now require Goal Memory-owned infrastructure. GM-0014 owns the independent topology decision; GM-0205/0206 own its migrations and grants. GM-0013 now points to its corrected audit SHA. SHA-256 `8114ba8f74211e0421c5b24d3d83b7c2ecbdd21d7b3494e75e75818e5f2282d1`.
+4. `docs/goal-memory-coordination-mcp-2026-12-27.md` — corrected the executive architecture, deployment boundary, PG ownership, protocol/ACK semantics, indexing/admission, phases, acceptance criteria, open questions and historical §57; added normative owner correction §58. SHA-256 `edb997cb8f025bd702438ff89294b19262d0d2e9946197392ba210f8724fd733`.
+5. `README.md` — Evidence boundary now states independent Goal Memory PG/runtime and RKB reference-only; links §58 and the GM-0014 target decision. SHA-256 `289b07896e4b083b627591c68b612a54c4409c9091a72ac482d4f2fac2286039`.
+
+**Task-discovery disposition:** no duplicate tasks were needed. GM-0014 already covers the independent runtime/deployment decision; GM-0205/0206 own DB migrations/grants; GM-0109 own deployment/restore. GM-0005/0006/0007 are source-pattern audits only. These scopes and exact report SHAs are in the single canonical register.
+
+**Verification / side effects:** the five artifacts above were read back and their SHA-256 values verified. Text inspection confirms Goal Memory own PG, target, roles, migrations, backup/restore and indexing/admission; RKB-specific resources are reference-only. No application code, database, schema, Kaggle notebook, Dataset or RKB checkout was changed. No tests or live PG/Kaggle acceptance are claimed for this documentation correction.
+
+**Concurrent workspace preservation:** an untracked `docs/research/rkb-bgequeue-admission.md` appeared in the canonical worktree while these corrections were being made. It was not created, read, edited, staged, deleted or committed by this correction. Its author/status is UNKNOWN; preserve it and reconcile before starting or repeating GM-0006 so there is no duplicate writer.
+
+**Next action:** publish the six in-scope files (five corrected artifacts plus this worklog) into canonical `main`, preserving the separate untracked file. Then inspect/reconcile the existing GM-0006 artifact/status before selecting the next source-pattern task. Keep GM-0014 OPEN until it chooses the actual Goal Memory-owned target/runtime. Keep the overall Goal incomplete.

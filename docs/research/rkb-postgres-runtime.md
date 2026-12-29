@@ -8,11 +8,11 @@
 
 ## Executive finding
 
-RKB already provides one explicit native PostgreSQL owner inside its Kaggle target runtime. Its ownership contract is generation-bound and distinguishes a **new empty database generation** from a **verified initialized/restored database**. The target runtime owns connection pools and the PostgreSQL process only when it created that process; restore uses an existing non-forgeable `VerifiedInitializedDatabase` capability. A second Goal Memory PostgreSQL process/database is neither necessary nor compatible with this ownership model.
+RKB already provides one explicit native PostgreSQL owner inside its own Kaggle target runtime. This report audits that RKB-owned database as a working technical model only. It does **not** make the RKB PostgreSQL instance an owner, host or storage location for Goal Memory. Goal Memory must own a separate PostgreSQL instance and its complete lifecycle: provisioning/start, private endpoint, database/writer generations, roles, pools, migrations, readiness, persistence and restore. No Goal Memory tables, schema, data or migrations are to be added to RKB.
 
-The safe integration direction is to keep Goal Memory's domain data in its own schema in that same owned database, with narrowly scoped grants and migration ownership, and to pass the already selected target/authority through the typed RKB composition seam being decided by GM-0014. Goal Memory must not independently discover a socket, construct a second PG owner, adopt a cluster by path, or accept arbitrary SQL from an MCP/WSS request.
+The useful RKB findings are implementation patterns to adapt inside the Goal Memory project: explicit owner capability, generation fencing, private Unix sockets, constrained read/write roles, readiness probes, restore-before-ready, ordered checksummed migrations and same-generation lost-ACK reconciliation. Goal Memory must implement/own these against its **own** database and target runtime. Do not bind it to RKB's concrete `OwnedPostgres`, `TargetRuntime`, `rkb_v4`, roles, PG socket, Dataset, WSS route or BgeQueue. A generic DevCoveer capability may be reused only if its independent contract and authorization are separately proven; its presence in RKB is not proof.
 
-**Important migration constraint:** the current RKB migration runner is not a ready-made generic schema migration framework. It is intentionally bound to `rkb_v4.schema_migrations`, its baseline-revision map and the RKB SQL prefix. Reusing the existing database owner is supported; reusing that RKB-specific ledger unchanged for a distinct `goal_memory` schema is not established. GM-0014 must settle the ownership boundary, and existing GM-0205 already owns the Goal Memory migration-framework deliverable.
+**Important migration constraint:** the current RKB migration runner is not a Goal Memory migration framework. It is intentionally bound to the RKB-owned `rkb_v4.schema_migrations`, its baseline-revision map and the RKB SQL prefix. Goal Memory must not run its migrations against that database. GM-0205 implements a separate ordered/checksummed migration ledger against the Goal Memory-owned PG instance; GM-0014 settles the independent runtime/deployment boundary.
 
 ## 1. Canonical PostgreSQL owner and mode contract
 
@@ -25,7 +25,7 @@ Pinned source: [`kaggle_owned_pg.py`](https://github.com/onedayonemasterpiece/re
 - `OwnedDatabase.connection()` targets the private Unix socket, not a TCP host. It selects fixed `rkb_reader` or bootstrap identity; the target's separate writer pool uses the established `rkb_writer` identity.
 - `OwnedPostgres` requires an actual `OwnedDatabase` instance. Its fresh-start path refuses an existing cluster or symlink, validates the exact initialization intent and verified artifacts, creates private exclusive directories, initializes the database and starts the owned postmaster on the Unix socket only. Shutdown signals and waits for that exact owned process.
 
-This is an owner capability and configuration contract, not an instruction to Goal Memory to create a database. Goal Memory should receive an already-owned, identity-bound adapter from the RKB composition root.
+This is RKB's owner capability/configuration contract. It is a reference for designing Goal Memory's own equivalent owner boundary; it is not an adapter Goal Memory should receive from the RKB composition root.
 
 ## 2. Target lifecycle, restore and readiness
 
@@ -46,7 +46,7 @@ Pinned source: [`kaggle_database_probe.py`](https://github.com/onedayonemasterpi
 
 The existing bounded read-only native probe reports the configured database generation, maximum applied `schema_migrations.version`, PostgreSQL major version, exact pgvector version and existing read-frontier / projection readiness facts. It fails closed for incompatible native version, malformed state, generation mismatch or unavailable metadata. Its health operation reads the applied and projection sequence and pending state under the same injected acquisition. The probe deliberately does not enumerate the full catalog or prove every ACL; migration code owns schema structure, and grants must be established by the trusted owner path.
 
-This gives Goal Memory a suitable shared-owner/readiness source to consume. It does **not** make a passing local probe equivalent to live Kaggle readiness or authorize Goal Memory to bypass the owner.
+This provides a source-backed example for Goal Memory's own bounded readiness probe. Goal Memory must implement and validate its own probe against its own PG instance; it must not query or depend on RKB's live database.
 
 ## 4. Migration transaction and ambiguity semantics
 
@@ -72,7 +72,7 @@ Pinned source: `kaggle_owned_pg.py` above.
 - Database `PUBLIC` privileges are revoked and the two technical roles receive explicit CONNECT. Migration defaults grant technical writer access only to additive objects owned by the migration path.
 - Target code constructs its writer pool from the same owned database socket and configured target; it does not permit callers to choose arbitrary role names.
 
-These facts demonstrate an existing least-privilege pattern, not a ready-made grant for `goal_memory`. GM-0014/GM-0205 must define which trusted migration principal owns that schema, which runtime principal may read/write its domain records, and how the Goal Memory tool authorization context maps to those roles. Do not grant the RKB content reader broader Goal Memory visibility merely because it already exists.
+These facts demonstrate an RKB-specific least-privilege pattern only. Goal Memory must create and own its own database roles/grants and map its own authenticated MCP principals to them. Do not create a `goal_memory` schema or grants in RKB, and do not reuse `rkb_reader`/`rkb_writer` identities.
 
 ## 6. Relevant test inventory (source-identified, not executed here)
 
@@ -93,19 +93,19 @@ No donor tests were run in this window. The available local RKB checkout is dirt
 
 For GM-0014 and downstream implementation:
 
-- Reuse the one existing target-owned PostgreSQL database and its private socket/connection pools; do not add a Goal Memory PG daemon, second database or independent owner.
-- Keep Goal Memory domain records in its own schema as specified by the product architecture. Treat that schema's migration ledger/grants as a distinct design concern; the existing `rkb_v4` migration runner is not automatically reusable unchanged.
-- Pass the exact target owner, principal/authority, run/runtime identity and database/writer generations through the selected typed RKB composition boundary. Do not allow arbitrary SQL or method names over the current WSS protocol.
-- Preserve the existing migration lock, per-file transaction and ledger-based reconciliation semantics where they fit; do not add a competing retry/repair controller.
+- Goal Memory owns a **separate PostgreSQL instance** and the complete owner/runtime lifecycle. No Goal Memory schema, rows, migrations, roles or writer are placed in RKB's PG instance or repository.
+- Adapt the RKB patterns—generation fencing, private endpoints, restore capabilities, constrained roles, readiness, per-file transactional migrations and same-generation lost-ACK reconciliation—to Goal Memory's own implementation.
+- Treat the concrete RKB `OwnedDatabase`/`TargetRuntime`, `rkb_v4` schema/ledger, RKB WSS route, BgeQueue, BGE worker and Dataset as donor reference, not shared runtime dependencies. Any generic DevCoveer capability requires a separately verified public interface/authority boundary.
+- Implement the Goal Memory migration ledger, grants, backup/restore and readiness for its own PG; preserve the integrity semantics where useful without importing RKB-specific ownership assumptions.
 - Make local fake adapters contract-compatible for unit/fault tests, but label their evidence synthetic.
 
-**UNKNOWN — live target:** this audit did not inspect the currently running Kaggle notebook, its exact source/kernel pin, attached Dataset version, live database/writer generations, current grants, actual Goal Memory schema, PG runtime state, restore/restart behavior or a successful write/read-back. No live Kaggle or PG readiness claim is made. GM-0007 remains the Dataset recovery audit; existing GM-0503 / GM-0510 / GM-0518 cover subsequent restore and append/search evidence. Deployment and production verification remain separate downstream work.
+**UNKNOWN — Goal Memory's own deployment:** this RKB audit cannot establish Goal Memory's PG hosting location, provider/kernel ownership, PG version/extensions, instance sizing, service identity, backup medium/cadence, restore process, live database/writer generations or production readiness. GM-0014 and GM-0109 must choose and specify the Goal Memory-owned target; GM-0007 remains a pattern audit, and GM-0503 / GM-0510 / GM-0518 must prove restore and append/search against Goal Memory's own database. No live Kaggle/PG or deployment acceptance is claimed.
 
-**UNKNOWN — integration extension:** GM-0013 established that no general external package/plugin registrar was found in the inspected RKB/DevCoveer source. The upstream typed composition change, if needed, remains GM-0014's architecture decision and GM-0015's explicit implementation boundary.
+**UNKNOWN — generic host capability:** GM-0013 found no supported general cross-repository package/plugin registrar in the inspected DevCoveer/RKB source. Whether Goal Memory can use any generic DevCoveer host/transport primitive without depending on the RKB product runtime remains for GM-0014 to decide. Do not add Goal Memory adapters, schema or runtime code to the RKB repository; Goal Memory-specific code belongs in `goal-memory-mcp`.
 
 ## 8. Task disposition
 
-GM-0005 is accepted as a **source ownership audit**: the target owner/modes, generation fences, restore capability, role/grant pattern, readiness probe, migration transaction semantics and test inventory are now pinned to the current donor main. It is not live Kaggle acceptance and not a Goal Memory implementation.
+GM-0005 is accepted as a **source-pattern audit of RKB's PostgreSQL ownership model**: the RKB owner modes, generation fences, restore capability, role/grant pattern, readiness probe, migration transaction semantics and test inventory are pinned to donor main. Its findings are design input only; it does not select or supply Goal Memory's database owner, and it is not live Kaggle acceptance or Goal Memory implementation.
 
 No new task is warranted by this audit: the migration-framework gap is already GM-0205; the typed composition decision is GM-0014; Dataset restore evidence is GM-0007/GM-0503; local integration/fault tests are GM-0016/GM-0501; real append/read-back is GM-0510. Update those tasks with this report as input rather than creating duplicate backlog entries.
 
