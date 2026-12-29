@@ -4,6 +4,18 @@
 
 Goal Memory & Coordination MCP is a separate project focused on durable goal context, shared and role-scoped working memory, owner requirements, task/role coordination, incident/problem/hypothesis lifecycles, and evidence-backed progress toward measurable outcomes.
 
+## Runnable MCP shell
+
+Requires Python 3.11 or newer. From the repository root:
+
+```bash
+python -m pip install -e .
+goal-memory-mcp
+# equivalent: python -m goal_memory_mcp
+```
+
+The current protocol shell listens on `http://127.0.0.1:8000/mcp` using MCP Streamable HTTP. This is a local skeleton only: it currently registers no domain tools and does not yet connect authentication or PostgreSQL. It deliberately binds to loopback; do not expose this shell as a deployed service.
+
 ## Canonical project identity
 
 - Repository: https://github.com/onedayonemasterpiece/goal-memory-mcp

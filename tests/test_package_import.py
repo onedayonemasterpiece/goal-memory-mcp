@@ -34,7 +34,6 @@ class PackageInstallSmokeTest(unittest.TestCase):
                     "pip",
                     "install",
                     "--disable-pip-version-check",
-                    "--no-deps",
                     str(PROJECT_ROOT),
                 ],
                 capture_output=True,
