@@ -1507,3 +1507,27 @@ Following Entry 0065's pending local sync note, the sole tool-addressable checko
 **Next execution:** the highest-priority READY item is GM-0202 (P0 configuration and error contracts); GM-0205 and GM-0408 are also P0 READY. GM-0210, GM-0406 and GM-0526 are P1 READY. GM-0201 is ACCEPTED, not product completion.
 
 **Goal state:** `goal_done=false`. There is still no MCP application/server, PostgreSQL migration or live data path, Kaggle target execution, deployed endpoint/readiness, real restore acceptance or owner-completed ChatGPT connection.
+
+## Entry 0071 — 2026-12-29 — GM-0202 configuration and safe-error increment
+
+**Window identity and source state:** Launcher job `38327031-ad06-49fe-b82f-c24d6cdd5e4d`; STARTED receipt was accepted at window entry. Resolved the one physical worktree `/home/dev/projects/goal-memory-mcp`; initial `main` and freshly fetched `origin/main` both equaled `10063067dcb180e680b30cbfe5242649c4a80ce3`, clean before edits. The current task row and all AND-dependencies were re-read from that same main register: GM-0202 READY (P0), dependencies GM-0201 and GM-0011 ACCEPTED. No task packet superseded the canonical register row.
+
+**Simplicity check (devserver-simplicity):**
+- Who notices: the developer/operator configuring and starting Goal Memory; invalid settings otherwise produce opaque startup failures or risk diagnostics exposing injected values.
+- Concrete defect: the package previously contained only `__init__.py`; there was no typed configuration loader or structured public error contract, so GM-0202 acceptance could not be exercised.
+- Root cause: missing configuration/error modules. No existing product module or runtime handled this.
+- Minimal change: one immutable settings model, one shared safe error model and one focused unit-test file. No production dependencies, application/server runtime, provider adapter, default capacity guesses, retries, gates, queues, daemons or additional persistence were introduced.
+
+**Changed source artifacts in source commit `29c1206fa0d5942ac3d522454f54d4082762ecd9` on `chatgpt/gm0202-config-errors-20261229`:**
+- `src/goal_memory_mcp/config.py` — 4,283 bytes; SHA-256 `ff901f1eda55a5cb9e20bedb1191496671e44a1df8369d4f4af8fd2ebb8e1d38`.
+- `src/goal_memory_mcp/errors.py` — 1,573 bytes; SHA-256 `4e8786675bb7eb0d95cd3317719147729ca37bdb39e5d0cbdfd275f3eac511a3`.
+- `tests/test_configuration.py` — 4,104 bytes; SHA-256 `1df8d64dbc3de32053f6fdd93eedf735a82bcb6ba6269c8267cc08164af57849`.
+The settings loader is explicit/lazy (`Settings.from_env`); target/database/writer generations, private PG paths, PG major, migration path, positive reader/writer pool values and auth issuer/audience are required. The credential is modeled only as an opaque optional secret reference; its repr/string are redacted. Invalid/missing values produce typed `configuration_missing` / `configuration_invalid` envelopes without echoing configuration values. Actual provider resolution remains outside this increment.
+
+**Verification:** exact command `python -m unittest discover -s tests -v`; DevCoveer job `job_6155e59e96d79ae76e2d56f0`; status `succeeded`, exit code 0, seven tests, 20.227 seconds. Six synthetic config/error contract tests passed, and the existing clean-venv package-install/import test passed. The first run (`job_023131c125ffbcc6154ae517`) exposed a test-harness-only src-layout import error; adding the source root to that test's import path corrected it, and the subsequent complete seven-test run passed. No live target, PostgreSQL, auth-provider, Kaggle, persistence, runtime-start or deployment property is proven by these local tests.
+
+**Automatic task discovery and disposition:** searched the current register and design/research for configuration, auth/secret, provider and PG target gaps. No new standalone task was warranted: concrete auth/secret-provider and host composition remain assigned to GM-0012, GM-0015/0016 and GM-0514–GM-0516; PG migration work remains GM-0205; membership bootstrap remains GM-0524/0525/0526. The test import-path issue was fully resolved inside GM-0202. No new GM ID was allocated. GM-0202 is ACCEPTED for this local code/test increment only; the canonical READY priority now starts with GM-0205 (P0), then GM-0408 (P0), with GM-0210/0406/0526 (P1).
+
+**Operational note:** DevCoveer recovery readback still listed stale active work context `work_00ef6641b5a735b6a1fea358` for GM-0103, although GM-0103 and its contract are already ACCEPTED/present on main and no live writer/job for that work was observed. It does not own any changed file or block this task; no new Goal Memory task is created for this external bookkeeping residue.
+
+**Remaining UNKNOWNs:** target-specific secret resolution/authenticated principal propagation, concrete endpoint/provider/PG versions and extension compatibility, measured pool/capacity values, actual target startup/readiness, PG schema/migrations, durable MCP tools, live append/search, backup/restore and owner manual ChatGPT connection remain open in the existing task DAG. Persistent goal remains active (`goal_done=false`).
