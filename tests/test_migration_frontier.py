@@ -76,6 +76,18 @@ class MigrationFrontierTests(unittest.TestCase):
             self.assertFalse(frontier.complete)
             self.assertEqual(len(tx.read_statements), 1)
 
+    def test_empty_migration_bundle_is_not_schema_ready(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            directory = Path(temp_dir)
+            tx = ReadOnlyLedgerTransaction([])
+
+            frontier = read_migration_frontier(tx, directory)
+
+            self.assertEqual(frontier.current_version, 0)
+            self.assertEqual(frontier.expected_version, 0)
+            self.assertFalse(frontier.complete)
+            self.assertEqual(len(tx.read_statements), 1)
+
     def test_checksum_drift_fails_closed_before_any_write(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             directory = Path(temp_dir)
