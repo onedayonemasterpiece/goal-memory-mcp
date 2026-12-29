@@ -1646,3 +1646,29 @@ The settings loader is explicit/lazy (`Settings.from_env`); target/database/writ
 - GitHub default-branch file readback confirms merged paths: research artifact blob `9f9cd676cf9f4490945cb018626beb66723b7df7`, access-control contract blob `dfc749f4ea1571c32e982d3d84170bb32d35721d`, register blob `7a8f34907b7831fe414193c9123a3553c8f0d31c`. Local byte-level SHA-256 values remain those recorded in Entry 0074 and GM-0526/GM-0523 register rows.
 - Docs/research-only PR; no workflow/status checks were returned and no executable code test applies. This receipt confirms canonical-main publication only; it does not upgrade the design task into PG, authenticated MCP, Kaggle, deployment or live authorization acceptance.
 - Overall Goal remains active (`goal_done=false`).
+
+---
+
+## Entry 0076 — GM-0015 injected MCP bootstrap composition — 2026-12-29
+
+**Launcher:** job 30c406ee-5b6f-441d-a5f0-26d76e473e33; STARTED reported before repository work. This is one bounded execution window; overall Goal remains active (goal_done=false).
+
+**Canonical bootstrap:** resolved the only tool-addressable project checkout to /home/dev/projects/goal-memory-mcp. Read AGENTS.md, TASK_WINDOW_CONTRACT.md, TASK_PACKET_TEMPLATE.md, current architecture, bootstrap contract, current implementation register and latest working-memory tail. At task start, canonical main and freshly fetched origin/main both equalled 5e6f3a2f083e46426e6ce9b536b3be31954b8654; sole worktree was clean. Historical 56eb59c checkpoint was stale. Created isolated branch chatgpt/gm0015-runtime-adapter-20261229 from that exact main SHA with guarded Direct Ops operation op_b17959ab59d863d98cdfe3ff. No main checkout mutation, reset, stash, clean or worktree replacement.
+
+**Selected task:** GM-0015 / r1, P0 OPEN; dependencies GM-0014 and GM-0203 were accepted. The current task row is the packet of record; no standalone packet exists. The register previously had no READY task; GM-0204's independent dependencies (GM-0203 and GM-0005) are accepted, so it was promoted to READY in this window. GM-0015 is retained as CHECKPOINTED and takes precedence for continuation.
+
+**Source finding:** the existing server.py was a valid MCP SDK 2.4.1 Streamable HTTP shell but registered zero tools and exposed no identity/database composition seam. The official SDK v2.4.1 tag was inspected: MCPServer and MCPClient are available in the declared API; Context is exported by mcp.server.mcpserver, not mcp.server; anticipated tool failures must raise the SDK ToolError to produce is_error=true and INFO diagnostics without unexpected-exception tracebacks. The initial focused-test runs exposed and corrected the Context import and CallToolResult.is_error API usage.
+
+**Implementation checkpoint:**
+- Added src/goal_memory_mcp/runtime.py (5,501 bytes; SHA-256 a2d289a127dbd5c91bb9edc383e4a7a4e546a228532872d10244e76d8b20798a). It defines an explicit RuntimeAdapters composition, trusted PrincipalResolver, immutable AuthenticatedPrincipal, GoalMemoryDatabase protocol layered on the existing MigrationDatabase transaction boundary, and a fixed goal.bootstrap tool. Input hints are bounded and unique; identity comes only from MCP Context; authentication fails before database access; the read is delegated to the injected Goal Memory store; expected backend errors map to safe SDK ToolError results.
+- Updated src/goal_memory_mcp/server.py (814 bytes; SHA-256 a118de50e79f3a38114feb2b7f8cac36c8def3333fe6c98a757ddbaa90fbadd0): validates Settings.from_env() and fails closed if production adapters are not explicitly injected; does not serve the old empty tool registry.
+- Updated tests/test_mcp_server.py (5,789 bytes; SHA-256 7b9f4c7cb5cb8920bd8b1955d8e45106e9cbe763b75a05eb363dce927aeb263d), with synthetic-only identity/database adapters and five MCP composition tests.
+- Updated README.md to explain that the actual production adapters/readiness are still absent and local fixtures are not live proof.
+
+**Verification:** focused command python -m unittest discover -s tests -p test_mcp_server.py -v — DevCoveer job job_14fe9ed1125ae509020938d3, succeeded, exit 0, 5 tests. Full command python -m unittest discover -s tests -v — job job_4e2163860d8c1819026d1e1d, succeeded, exit 0, 19 tests in 43.437 s. The full suite includes configuration safety, static registry and typed MCP smoke call, auth/argument rejection, synthetic migration idempotency/drift/downgrade/rollback tests, and package installation/import in a clean venv. The fixtures are explicitly marked SYNTHETIC_TEST_FIXTURE; they are not PostgreSQL or Kaggle evidence.
+
+**Task discovery and disposition:** no new ID. Production identity/PG/transport composition remains in GM-0015; contract/fault validation remains GM-0016/GM-0501/GM-0502; health/readiness is GM-0204 (now READY); owned migration/grants are GM-0205/GM-0206; indexing/compute admission is GM-0307. No placeholder compute adapter or second service/store/queue/worker was added because the accepted compute contract is owned by GM-0307 and the target interface has not yet been verified.
+
+**Acceptance boundary / UNKNOWNs:** GM-0015 is NOT ACCEPTED. No production identity verifier/auth middleware, real PG adapter/transaction/readback, compute/indexing port, target HTTP socket, Kaggle runtime, deployment, startup/readiness against PG or backup/restore was executed. The console entrypoint is deliberately fail-closed until target-owned adapters are supplied. The tests prove the local SDK composition and synthetic port contract only.
+
+**Next action:** resume GM-0015 with a source-backed design/implementation of the actual Goal Memory-owned PG + trusted identity adapter seam, preserving the existing migration interface; then connect the independently owned compute/indexing contract via GM-0307 and add the corresponding real adapter contracts. Continue separately with GM-0204 readiness. The Goal is still incomplete (goal_done=false).
