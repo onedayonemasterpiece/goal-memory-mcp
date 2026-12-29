@@ -64,12 +64,14 @@ Use the existing server-owned collection bounds and truncation conventions of th
 
 The enclosing response carries the common `observation` envelope from GM-0103. The projection adds:
 
-    incident_context = {
-      projection_status: "CURRENT" | "UNKNOWN",
-      items: [ ... ],
-      truncated: false,
-      omitted_count: 0,
-      unknowns: [ ... ]
+    {
+      "incident_context": {
+        "projection_status": "CURRENT or UNKNOWN",
+        "items": [],
+        "truncated": false,
+        "omitted_count": 0,
+        "unknowns": []
+      }
     }
 
 A verified empty result is `projection_status: "CURRENT"` with `items: []` and `truncated: false`. It means the authorized, bounded query ran successfully against the reported snapshot and found no matching records. Query failure, missing schema, unavailable source, stale-only data or incomplete authorization is never represented by an empty array.
