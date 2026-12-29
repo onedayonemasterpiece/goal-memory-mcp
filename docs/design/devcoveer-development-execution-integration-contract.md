@@ -150,7 +150,10 @@ Handoff identity and reuse rules:
 - Distinct executor/attempt keys isolate identical project/base/patch inputs. Replaying the same project/key/base/patch returns the same Handoff workspace and preserves edits already made there. Reusing the key with a different base or patch fails closed.
 - Without a key, legacy identity is deterministic from project ID + base SHA + patch SHA. Equal inputs can resolve to the same Handoff. This is replay behavior, **not** one-Handoff-per-Task allocation or exclusive ownership.
 - The returned `handoff:<id>` must be passed as the project selector for all subsequent Handoff-capable probes/actions/tests. A raw arbitrary path is not a substitute.
-- Source Handoff is a bounded transport/workspace, not a full canonical checkout. Host actions, nested Handoffs, managed worktrees, canonical checkout reconciliation/switching and other explicitly denied operations remain unavailable there. Handoff commit/push is constrained to its trusted remote and `chatgpt/*` branch and only accepts the staged patch; inspect current operation limits before relying on it.
+- Source Handoff is a bounded transport/workspace, not a full canonical checkout. Host actions, nested Handoffs, managed worktrees, canonical checkout reconciliation/switching and other explicitly denied operations remain unavailable there. Handoff commit/push is constrained to its trusted remote and `chatgpt/*` branch and only accepts the staged patch.
+- A Source Handoff remains detached for publication. Do not create or switch to the destination branch locally: Git refs are shared by linked worktrees, so a sibling workspace may already have that branch checked out. Commit from detached HEAD and use the existing trusted, non-force push to the exact remote ref. On replay after an ambiguous acknowledgement, require the exact Handoff baseSha to be an ancestor of the current commit before pushing again; never force-push or rewrite another worktree's branch.
+- If the installed runtime returns branch_exists because a sibling linked worktree holds the destination branch, preserve both workspaces and classify the existing publish operation as defective rather than as missing task identity or workspace ownership. Reconcile exact Handoff bytes and remote head; any alternate guarded publication path must preserve the expected old remote SHA and verify the resulting remote ref.
+- The 2026-12-29 incident and pending runtime correction are recorded in the Source Handoff publication case study. DevCoveer PR #196 (d0268b076f2778deba041d84aa0b1275bf429b97) passed CI (602 passed, 6 skipped) but remains OPEN/DRAFT/UNMERGED; do not imply that the live runtime already contains it.
 - A Handoff used for one patch/attempt does not replace a durable `role_worktree_bindings` entry for an existing dirty physical checkout. Record Handoff references in the corresponding attempt/checkpoint; do not silently promote them to a permanent role binding.
 
 ### 6.3 Explicitly authorized native-Codex managed worktree
@@ -275,6 +278,7 @@ No new production endpoint, MCP tool, DevCoveer dependency, PostgreSQL table, ro
 |---|---|---|---|
 | Execution route selection | Launcher windows were incorrectly blocked by a native-only workspace assumption | Current Direct Ops, Source Handoff and native managed-worktree contracts | Reuse the three routes; no new route |
 | Workspace identity | Equal keyless Handoffs can be reused; Launcher and native identities differ | Existing `workspace_key`, task_ref/work_id validation and Goal Memory attempt records | Record correct existing refs; no lease/registry |
+| Handoff publication | A destination branch can already be checked out in a sibling linked worktree | Existing detached Handoff plus trusted non-force Git push; local branch creation is unnecessary and collides in the shared Git dir | Commit from detached HEAD; validate base ancestry on replay; no new route |
 | Stale-write protection | Tracked digest excludes untracked files; stale HEAD can overwrite wrong source state | Existing expected_head/expected_workspace_digest plus untracked enumeration and Task/claim revision guards | Use existing guards; read-only on uncovered overlap |
 | Lost response | Repeating an unknown operation can duplicate effects | Existing operation/job recovery and native idempotency receipts | Reconcile original identity; no retry controller |
 | Cross-window continuity | A window report is not durable Task progress | Existing Goal Memory attempts/checkpoints and role_worktree_bindings | Persist actual refs there; no journal/backlog |
@@ -283,6 +287,12 @@ No new production endpoint, MCP tool, DevCoveer dependency, PostgreSQL table, ro
 - **Deliberately not added:** service/client, queue, registry, second task database, scheduler, lock/lease, retry or recovery controller, native identity fallback, production DevCoveer dependency.
 - **Changed executable files:** none.
 - **No follow-up task:** all material implementation, test, continuity and evidence-trace gaps have existing owners GM-0405, GM-0406, GM-0501, GM-0505 and GM-0518; no distinct architecture gap was found.
+
+### 12.1. Post-acceptance implementation evidence — 2026-12-29 UTC
+
+The accepted three-route architecture remains valid and still requires no new DevCoveer API/schema or Goal Memory production dependency. A later real RKB executor exposed a defect in the existing handoff_commit_push implementation: it attempted to create a local target branch from a detached Source Handoff, but that branch ref was already checked out in a sibling linked worktree. The exact failure, one-time guarded recovery and candidate fix are recorded in the Source Handoff publication case study.
+
+The narrow correction is DevCoveer PR #196, candidate head d0268b076f2778deba041d84aa0b1275bf429b97. Full CI run 52626061927 completed successfully (602 passed, 6 skipped, 1 warning). At this evidence snapshot PR #196 remains OPEN/DRAFT/UNMERGED; no production deployment or live-host verification is claimed. GM-0501 owns the linked-worktree regression, and GM-0518 owns the publication-to-remote-readback evidence trace. No new Goal Memory task, scheduler, queue, lease, workspace manager or alternate tool route is created by this incident.
 
 ## 13. Source index
 

@@ -35,6 +35,12 @@ Do not re-read the entire architecture or working-memory history for every task.
 5. Update the task status and evidence in the one canonical register.
 6. Name the next READY task(s) and any new UNKNOWN as explicit follow-ups.
 
+## Git publication and remote readback
+
+When the Task's outcome includes publishing a branch or PR, distinguish the candidate edit, passing test, local commit, remote push, exact remote-ref readback, PR review/merge and deployment/runtime readback. Record the required completion boundary in the Task; never treat an earlier step as proof of a later one. After push, read the exact destination branch and confirm its head equals the intended commit.
+
+A Source Handoff is a detached worktree inside a shared Git repository. Do not create or switch to the destination branch inside that Handoff: a sibling linked worktree may already hold the same branch ref. Commit from the detached Handoff and use the existing trusted, non-force publication route. A retry after an ambiguous acknowledgement must reconcile the original Handoff/commit and exact base ancestry; the remote's normal fast-forward rule must remain in force. If the installed tool returns branch_exists for a branch owned by another worktree, preserve both workspaces, classify the publish operation as defective, and use only an already-authorized guarded publication route with exact source and remote-ref readback. Never switch/reset/clean the neighboring worktree, force-push, or create a replacement checkout.
+
 ## When the work does not fit
 
 - Stop expanding scope before the 20-minute ceiling.
