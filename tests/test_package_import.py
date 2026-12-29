@@ -49,7 +49,7 @@ class PackageInstallSmokeTest(unittest.TestCase):
                 [
                     str(python),
                     "-c",
-                    "import goal_memory_mcp; import psycopg; import psycopg_pool; print(goal_memory_mcp.__version__)",
+                    "import importlib.resources as resources; import goal_memory_mcp; import psycopg; import psycopg_pool; assert resources.files('goal_memory_mcp').joinpath('migrations', '0001_runtime_identity.sql').is_file(); print(goal_memory_mcp.__version__)",
                 ],
                 capture_output=True,
                 text=True,

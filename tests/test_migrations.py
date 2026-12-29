@@ -166,5 +166,40 @@ class MigrationTests(unittest.TestCase):
                 apply_migrations(database, directory)
 
 
+    def test_runtime_identity_migration_applies_once_and_fences_singleton(self) -> None:
+        migration_dir = (
+            Path(__file__).resolve().parents[1]
+            / "src"
+            / "goal_memory_mcp"
+            / "migrations"
+        )
+        database = FakeDatabase()
+
+        first = apply_migrations(database, migration_dir)
+        second = apply_migrations(database, migration_dir)
+
+        self.assertEqual(first.current_version, 1)
+        self.assertEqual(first.applied_versions, (1,))
+        self.assertEqual(second.current_version, 1)
+        self.assertEqual(second.applied_versions, ())
+        identity_ddl = [
+            statement
+            for statement in database.statements
+            if "CREATE TABLE goal_memory.runtime_identity" in statement
+        ]
+        self.assertEqual(len(identity_ddl), 1)
+        normalized = " ".join(identity_ddl[0].split())
+        for clause in (
+            "singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton IS TRUE)",
+            "target_owner TEXT NOT NULL CHECK (btrim(target_owner) <> '')",
+            "target_id TEXT NOT NULL CHECK (btrim(target_id) <> '')",
+            "database_generation TEXT NOT NULL CHECK (btrim(database_generation) <> '')",
+            "writer_generation TEXT NOT NULL CHECK (btrim(writer_generation) <> '')",
+            "updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()",
+        ):
+            self.assertIn(clause, normalized)
+        self.assertNotIn("INSERT INTO goal_memory.runtime_identity", identity_ddl[0])
+
+
 if __name__ == "__main__":
     unittest.main()

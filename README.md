@@ -18,6 +18,10 @@ The application factory `goal_memory_mcp.runtime.create_server(adapters, auth_se
 
 The ASGI app also exposes `GET /health/live` and `GET /health/ready`. Liveness reports only that the process is responding. Readiness requires the adapter to attest the configured Goal Memory target owner/ID and database name, a live database connection, matching database and writer generations, the expected PostgreSQL major version, the exact contiguous checksummed Goal Memory schema frontier, required extensions, usable reader/writer pools, completed startup/recovery, an attached indexing worker and the fixed tool registry. It returns HTTP 503 with sanitized checks when any requirement fails. The health adapter is an explicit seam: synthetic tests verify the contract and reject an RKB owner/target/database mismatch, while real PG ownership, schema and worker readiness remain target acceptance work.
 
+## Migration bundle
+
+The distributable wheel includes the ordered SQL bundle at `goal_memory_mcp/migrations/`. Set the required `GOAL_MEMORY_MIGRATIONS_DIR` to that installed directory before starting the migration runner; for an editable checkout it is `src/goal_memory_mcp/migrations`. The first migration creates the constrained singleton `goal_memory.runtime_identity` table. It intentionally does not insert or update runtime identity values: only the trusted Goal Memory provisioning path may seed the exact target owner/ID and database/writer generations, then verify readback. The serving-role read-only grant is a separate GM-0206 task.
+
 ## Canonical project identity
 
 - Repository: https://github.com/onedayonemasterpiece/goal-memory-mcp
