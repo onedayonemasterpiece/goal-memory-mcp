@@ -240,7 +240,102 @@ Do not rewrite this result as “no incidents”. If a last-known item is suppli
 
 An unauthorized Goal/Task/project request returns the existing non-disclosing authorization outcome. It does not return `incident_context`, an Incident count, an Incident ID or a hint that another project's Incident exists.
 
-## 9. Implementation and verification crosswalk
+## 9. Route-specific response fragments
+
+These fragments show where the same projection is embedded in the existing result shapes. They do not replace the other fields already required by GM-0103/GM-0105, and they do not define new mutation outcomes.
+
+**goal.review**
+
+    {
+      "goal": {"goal_id": "goal:exact-id", "revision": 6, "state": "active"},
+      "review": {"classification": "at_risk", "basis": ["linked Incident is in monitoring"]},
+      "incident_context": {
+        "projection_status": "CURRENT",
+        "items": [],
+        "truncated": false,
+        "omitted_count": 0,
+        "unknowns": []
+      },
+      "unknowns": [],
+      "observation": {"source": "goal_memory_pg", "freshness": "CURRENT"}
+    }
+
+The review basis may describe a linked Incident, but the read remains descriptive. It cannot change Goal or Incident state.
+
+**task.next**
+
+    {
+      "candidate": {
+        "task_id": "task:exact-id",
+        "revision": 2,
+        "persisted_status": "READY",
+        "eligibility": "READY",
+        "selection_basis": ["all accepted dependencies are satisfied"]
+      },
+      "incident_context": {
+        "projection_status": "UNKNOWN",
+        "items": [],
+        "truncated": false,
+        "omitted_count": 0,
+        "unknowns": [{
+          "source": "Goal Memory Incident records",
+          "reason": "snapshot did not establish current Incident context"
+        }]
+      },
+      "observation": {"source": "goal_memory_pg", "freshness": "CURRENT"}
+    }
+
+A missing Incident projection does not become an Incident-free assertion or a new Task status. The selected candidate remains a read-only result and is not claimed or started.
+
+**task.start**
+
+    {
+      "task": {"task_id": "task:exact-id", "revision": 2},
+      "attempt": {
+        "attempt_id": "attempt:exact-id",
+        "task_revision": 2,
+        "claim_revision": 7,
+        "native_operation_refs": []
+      },
+      "incident_context": {
+        "projection_status": "CURRENT",
+        "items": [],
+        "truncated": false,
+        "omitted_count": 0,
+        "unknowns": []
+      },
+      "continuation_context": {
+        "task_id": "task:exact-id",
+        "attempt_id": "attempt:exact-id",
+        "next_safe_action": "resume the first uncompleted unit"
+      },
+      "observation": {"source": "goal_memory_pg", "freshness": "CURRENT"}
+    }
+
+The example represents a successful existing claim/start receipt; the Incident projection is read evidence from that authorized operation, not a second write or claim. The actual start still uses its existing Task revision, claim revision, worktree guards and idempotency key.
+
+**task.continuation_context**
+
+    {
+      "task_id": "task:exact-id",
+      "task_revision": 2,
+      "attempt_id": "attempt:exact-id",
+      "checkpoint_refs": ["domain_record:checkpoint-revision-3"],
+      "remaining_acceptance": ["verify the outstanding unit"],
+      "incident_context": {
+        "projection_status": "CURRENT",
+        "items": [],
+        "truncated": false,
+        "omitted_count": 0,
+        "unknowns": []
+      },
+      "next_safe_action": "read the exact native operation receipt before repeating any external effect",
+      "observation": {"source": "goal_memory_pg", "freshness": "CURRENT"}
+    }
+
+In all four paths, the projection is filtered to the exact authorized context, is bounded by the existing response policy and retains the shared snapshot/freshness boundary. A route-specific read failure is reported as UNKNOWN using the same structure as §6; examples with empty items above are verified-empty illustrations only.
+
+## 10. Implementation and verification crosswalk
 
 | Existing task | Required use of this contract |
 |---|---|
@@ -253,7 +348,7 @@ An unauthorized Goal/Task/project request returns the existing non-disclosing au
 
 No new task is required by this contract. The persistence/linkage work is already owned by GM-0209; packet assembly by GM-0405; lifecycle tools by GM-0410; and runtime/security/fault acceptance by GM-0501/GM-0016/GM-0518. Their statuses remain whatever the canonical register records; accepting this design does not accept their implementation.
 
-## 10. Simplicity and acceptance boundary
+## 11. Simplicity and acceptance boundary
 
 | Element | Concrete need | Existing mechanism reused / why it is sufficient |
 |---|---|---|
@@ -265,7 +360,7 @@ Added production code: 0 lines. This artifact adds a response contract, not pers
 
 This window is design-only. Documentation is read back from canonical `main`; no code test applies. No Incident table, live MCP tool, authenticated client, PostgreSQL target, provider operation, Kaggle execution, deployment or restore was exercised. The response shape, authorization/fault cases and target behavior require the existing implementation/test/live acceptance tasks above. Goal achievement is not implied.
 
-## 11. Source basis
+## 12. Source basis
 
 All source files below were read from canonical `main` at `5c34bd88674a99d7d20aaff9e61a5d4fc62d70b6` before this artifact was created.
 
