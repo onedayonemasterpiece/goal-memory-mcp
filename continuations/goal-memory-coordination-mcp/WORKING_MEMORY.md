@@ -1147,4 +1147,16 @@ The earlier Entry 0039 “Next action: publish…” is now satisfied by PR #5 a
 
 **Verification boundary:** this accepted artifact is a typed design contract only. No MCP application/tool registration, Goal Memory database/schema/migration, PostgreSQL transaction, target/Kaggle runtime, BGE worker, security/contract/fault suite, restore, deployment/readiness, real retrieval or manual ChatGPT connection was exercised. Those properties remain UNKNOWN and must not be inferred from this task's PASS evidence.
 
-**Canonical publication:** branch/PR publication and merge receipts will be appended in the following receipt entry after the normal PR flow; this task is not reported as canonical-main until that merge is independently read back.
+**Canonical publication:** source commit `97534f742fee8bbdd9f142b8b9e173b15309a0bb`; PR [#27](https://github.com/onedayonemasterpiece/goal-memory-mcp/pull/27) squash-merged on `2026-12-29T05:38:04Z` as canonical `main` merge SHA `bae0906b8d47f7ff536f59e7496e8e3ce19fc345`. GitHub readback confirms `state=closed`, `merged=true`, exact base `main` and exact head SHA. Changed files are precisely the memory tool contract, task register and Working Memory. Fresh `origin/main` readback matched the merge SHA; the sole physical checkout was fast-forwarded and verified clean on `main`, zero ahead/behind, exact remote match. No code tests or CI PASS are claimed.
+
+## Entry 0052 — 2026-12-29 — GM-0111 canonical publication receipt
+
+**Launcher:** same execution window, job `9f8f681a-68b8-4aab-bb46-99a9057813ed`; this receipt closes the publication portion only. Persistent Goal remains enabled and `goal_done=false`.
+
+**Source publication:** branch `chatgpt/gm-0111-memory-tool-contract-20261229`, commit `97534f742fee8bbdd9f142b8b9e173b15309a0bb`. The branch was pushed; fresh remote head exactly matched the local commit; local worktree was clean before PR creation.
+
+**Pull request:** PR [#27](https://github.com/onedayonemasterpiece/goal-memory-mcp/pull/27), title “GM-0111: Define typed memory append/search tools”, base `main`, exact head SHA `97534f742fee8bbdd9f142b8b9e173b15309a0bb`. Changed paths: `docs/design/memory-tool-contract.md`, `docs/IMPLEMENTATION_TASK_REGISTER.md`, `continuations/goal-memory-coordination-mcp/WORKING_MEMORY.md`. GitHub PR readback after merge: `state=closed`, `merged=true`, merge commit `bae0906b8d47f7ff536f59e7496e8e3ce19fc345`; merged at `2026-12-29T05:38:04Z`.
+
+**Canonical verification:** fresh `origin/main` SHA and local checkout both equal `bae0906b8d47f7ff536f59e7496e8e3ce19fc345`; `git_state` reports branch `main`, clean, no staged/unstaged/untracked/conflicts, upstream `origin/main`, ahead=0, behind=0. Artifact SHA-256 remains `6e9defc73ca669fdc295cf1172b2f5ab8003d1850c29e0df7857357b57f0f240`; register SHA-256 remains `30ff199e112a0662c3d387905770566a34726178d46d0cfa3bc6d424874b7a67`.
+
+**Final task disposition:** GM-0111 is ACCEPTED in canonical main as a typed design contract. No new task was created because the distinct implementation, test, own-PG, target/Kaggle, retrieval, security, restore and deployment work is already registered under the stable IDs listed in Entry 0051. Next task remains GM-0109 (P1 READY). This is not completion of the persistent Goal.
