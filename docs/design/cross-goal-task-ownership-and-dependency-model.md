@@ -101,7 +101,7 @@ On `task.create` or `task.revise`, validate the proposed edge set against the co
 
 Reject a self-edge or any edge set that closes a path from the dependent Task back to its prerequisite. Return the existing `DEPENDENCY_CYCLE` error with a bounded exact Task-ID cycle path where available. Do not partially commit the Task revision, Goal links, dependency rows or receipt.
 
-The check and write occur in the same Goal Memory PostgreSQL transaction/generation, with the current Task revision guard and existing idempotency envelope. Use the existing `work_item_dependencies` relation and `domain_events`; do not materialize a second wait graph, cache, graph database, cycle worker or lock service.
+The check and write occur in the same Goal Memory PostgreSQL transaction/generation, with the current Task revision guard and existing idempotency envelope. A mutation that adds or removes dependency edges runs at PostgreSQL `SERIALIZABLE` isolation: two concurrent writers must not each validate an acyclic snapshot and jointly commit a cycle. A serialization failure rolls back the entire mutation and is returned as a safe conflict for the caller to reconcile against the current graph; there is no hidden retry. This uses the existing database transaction contract, not a new lock table or coordination service. Use the existing `work_item_dependencies` relation and `domain_events`; do not materialize a second wait graph, cache, graph database, cycle worker or lock service.
 
 ### 5.3 Readiness and `task.next`
 
@@ -134,6 +134,7 @@ Reuse GM-0108 and GM-0523; do not add a Goal-membership ACL or a new identity sy
 | Explicit transfer A → B | New Task revision changes owning Goal to B; old A is explicitly retained as support or removed | Old revision remains immutable; no automatic transfer or duplicate Task. |
 | Cross-Goal dependency | Task X in Goal A depends on Task Y in Goal B | X is not READY until Y is ACCEPTED; B's Task remains one project-graph node. |
 | Cross-Goal cycle | X(A) depends on Y(B), while Y(B) depends on X(A) | Reject the mutation with `DEPENDENCY_CYCLE` and the cycle path; no partial commit. |
+| Concurrent cross-Goal edge writes | Two transactions concurrently add A→B and B→A in one project | `SERIALIZABLE` graph-write transaction prevents both from committing; the aborted request re-reads current state and returns a conflict/cycle result, with no partial receipt. |
 | Supporting Goal pauses | Task remains linked in history; pause affects selection through that Goal | It may still be selected through another active linked Goal; paused Goal itself is not resumed. |
 | Owning Goal abandons | Ownership/history remain; no Task is auto-cancelled | Continue only with an active supporting Goal or explicit transfer/revision; otherwise no ordinary product selection. |
 | Different project/tenant | Attempted support link or dependency crosses `project_id` | Reject before commit; a shared tenant does not make projects one graph. |
