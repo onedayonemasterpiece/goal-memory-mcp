@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Task | GM-0523 / revision 1 |
-| Status | Accepted design contract; application, membership tables and authorization enforcement are not implemented or live-verified |
+| Task | GM-0523 / revision 2 (resolves GM-0526) |
+| Status | Accepted design contract; application, membership tables, trusted bootstrap and authorization enforcement are not implemented or live-verified |
 | Date | 2026-12-29 |
 | Canonical repository | `onedayonemasterpiece/goal-memory-mcp`, `main` |
 | Dependencies | GM-0108 security/authorization model; GM-0112 common typed mutation contract |
@@ -37,7 +37,9 @@ Every operation requires an exact `project_id` selector.
 - The server resolves the selected project and its tenant internally, without disclosing either to the caller, then checks that the actor is an active `tenant_owner` of the derived tenant. Tenant-owner authority is sufficient to administer membership without a separate project-membership row, but only within this tenant. A project ID is a locator, not a grant.
 - A tenant owner may administer memberships only within that same tenant. Tenant ownership never crosses tenant boundaries.
 
-A missing or inaccessible project is reported without exposing whether an inaccessible project or its tenant exists. Every list query is scoped in SQL to the resolved project/tenant before rows or counts are returned. The required `project_id` also preserves GM-0112's project-scoped idempotency namespace for tenant-level mutations. Consequently, tenant-scope operations require at least one project already provisioned in the tenant. The accepted sources do not yet define how the first project is created after owner bootstrap; GM-0526 resolves that prerequisite or the smallest compatible contract adjustment. An empty tenant cannot use these membership tools until that prerequisite is resolved.
+A missing or inaccessible project is reported without exposing whether an inaccessible project or its tenant exists. Every list query is scoped in SQL to the resolved project/tenant before rows or counts are returned. The required `project_id` also preserves GM-0112's project-scoped idempotency namespace for tenant-level mutations.
+
+**Initial project context:** the trusted first-owner bootstrap must create one operator-configured initial project, linked to the new tenant, in the same Goal Memory-owned PostgreSQL transaction as the tenant, configured owner principal/membership and initial `domain_events` receipt. The stable initial project identifier is supplied through trusted, non-secret runtime configuration (for example `GOAL_MEMORY_INITIAL_PROJECT_ID`); it is never accepted from an MCP caller or used as an authority claim. Provisioning occurs after migrations and before readiness/domain requests are served. The bootstrap inserts/resolves the project before writing the bootstrap event, so the existing project-scoped idempotency contract remains unchanged. The transaction either commits the tenant, owner, project and receipt together or rolls them all back. Replaying the same trusted configuration must return the same project/receipt; a conflicting existing project or tenant binding fails closed. The operator bootstrap readback exposes the exact `project_id` for subsequent `membership.*` calls. This is bootstrap provisioning, not a public `project.create` tool; additional project lifecycle is outside this contract.
 
 ### 2.3 Target principal and membership scope
 
@@ -192,7 +194,7 @@ These cases define contract outcomes; they are not claims that executable tests 
 |---|---|---|
 | Membership relations, revisions, uniqueness and tenant/project foreign keys | GM-0524 | Goal Memory-owned migration applies and reads back; no RKB schema or second store. |
 | Trusted principal provisioning/lookup for grant targets | GM-0525 (analysis first) | Exact selected runtime/auth source and safe provisioning path are established before implementation is claimed. |
-| Initial project context for tenant-scoped administration | GM-0526 (analysis first) | A tenant has a trusted first-project provisioning path or a contract-compatible context/idempotency selector before membership tools are implemented. |
+| Initial project context for tenant-scoped administration | GM-0524 (implementation; GM-0526 analysis accepted) | Trusted bootstrap creates/read-backs one configured initial project atomically with tenant, owner and bootstrap event before serving; the existing project-scoped idempotency selector is unchanged. |
 | Fixed `membership.list/grant/revoke` tool registration and authenticated routing | GM-0015 and GM-0524 | Exact tool schemas, actor derivation and authorized read/write paths in the Goal Memory app. |
 | Atomic membership/event write and last-owner serialization | GM-0524 | Same-transaction readback, duplicate replay, conflicting-key rejection and concurrent last-owner tests. |
 | Synthetic security and revocation tests | GM-0507, GM-0524 | Cross-tenant, self-grant, stale revision, lost ACK, immediate revoke and secret/error redaction. |
@@ -201,12 +203,12 @@ These cases define contract outcomes; they are not claims that executable tests 
 ## 9. Simplicity review and task disposition
 
 - **Who notices / how often:** every tenant owner when listing or changing tenant/project memberships, and every authenticated MCP caller on the next access check after a membership change.
-- **Concrete gap:** GM-0108 requires tenant/project membership as the source of authorization, but GM-0112 has no fixed membership list/grant/revoke operations. Without these tools the owner cannot administer the canonical authorization records.
-- **Root rule:** the existing Goal Memory-owned PG, immutable membership revisions and single `domain_events` ledger are the intended persistence/audit boundary. The missing work is a precise typed membership API and trusted target-principal reference, not a new identity service, queue or retry controller.
+- **Concrete gap:** the accepted first-owner bootstrap creates a tenant and owner principal/membership but no project; all three GM-0523 operations require `project_id` and derive tenant through `projects.tenant_id`, so an empty tenant has no usable membership-administration context.
+- **Root rule:** the project selector is also GM-0112's idempotency namespace. Trusted bootstrap can seed one stable configured project before writing its receipt, preserving that existing contract; the missing work is bootstrap scope, not a broader tenant-scoped mutation envelope.
 - **Net production code lines:** 0; this is one architecture contract.
 - **Deliberately not added:** second identity/membership store, new auth proxy, membership cache, ACL daemon, queue, scheduler, lease, lock table, retry controller, alternate receipt journal or caller-selectable SQL/handler.
 - **Reused:** GM-0108 principal/tenant/project authorization model; GM-0112 fixed-tool, revision, idempotency and `domain_events` semantics; Goal Memory's existing PG transaction and constraints.
-- **Task discovery:** GM-0524 is the existing implementation owner; its scope is refined to implement all three fixed tools, including sanitized list/read and its focused contract tests. Two distinct prerequisites are registered: GM-0525 determines how a tenant owner obtains a safe reference to a new target principal (GM-0108 forbids creating principals from caller-supplied identity claims), and GM-0526 determines how a tenant receives its first project/context for tenant-scope operations (the current project inventory contains no project-create/provisioning contract, while GM-0112 requires project-scoped idempotency). GM-0524 now depends on both. No identity provider or parallel store is chosen here.
+- **Task discovery:** GM-0524 remains the single implementation owner; its scope includes creating and reading back one trusted configured initial project atomically with tenant, configured owner principal/membership and bootstrap `domain_events`, then implementing all three fixed tools and focused contract tests. GM-0525 remains OPEN for safe trusted target-principal lookup/provisioning. GM-0526 is accepted with `docs/research/tenant-first-project-provisioning.md` (SHA-256 `1507e77c21b1e74767b6429d2ce30f64b28b719207c48c252451acd5a0693bed`); its finding resolves the initial-context ambiguity without a new task ID. GM-0524 already depends on both prerequisites. No identity provider, public project-creation tool or parallel store is chosen here.
 - **Verification boundary:** this source-grounded artifact requires complete readback and digest/structure checks. No executable MCP app, migration, PostgreSQL membership write, authentication adapter, security test, Kaggle operation, deployment or ChatGPT connection was run. No local, provider or production security PASS is claimed.
 
 ## 10. Source basis and precedence
@@ -215,6 +217,7 @@ These cases define contract outcomes; they are not claims that executable tests 
 |---|---|---|
 | GM-0108 security model | `docs/design/security-model.md`, SHA-256 `c5b624a6898be0ff16642da99eded62851774b0bc54b56803d5631220e0c3c08` | Trusted actor, proposed relations, owner-only authority, per-request membership and tenant boundary. |
 | GM-0112 control tool contract | `docs/design/control-tool-contract.md`, SHA-256 `8e088ef86f54f1db7974aa7643eda65542b0e634686d9d93b1477774967152d5` | Fixed tool schemas, expected revisions, idempotency, domain-event receipt and ambiguous-commit reconciliation. |
+| GM-0526 first-project provisioning analysis | `docs/research/tenant-first-project-provisioning.md`, SHA-256 `1507e77c21b1e74767b6429d2ce30f64b28b719207c48c252451acd5a0693bed` | Source-pinned gap and trusted first-project bootstrap decision; analysis only, implementation remains GM-0524. |
 | Current project instructions | `AGENTS.md`, SHA-256 `c2330809740c2b56d3d8da3d6d1b540941afca640f763a383d2856504d80cf4b` | Same-window follow-up registration and one canonical backlog. |
 | Task window contract | `docs/TASK_WINDOW_CONTRACT.md`, SHA-256 `825d1c2011d1e5604472fa0d036d9c91c06584a848bfa7cf4c10200e2c6695df` | Bounded artifact, acceptance evidence and canonical-main closeout. |
 | Devserver simplicity policy | `codex-devcoveer-mcp/main`, `skills/devserver-simplicity/SKILL.md`, blob `dbc6271eecf2ba12a261bdcf6f009424cc432412` | Keep one authoritative store and prefer the existing transaction/authorization mechanisms. |
