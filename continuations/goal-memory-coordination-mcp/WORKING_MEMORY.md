@@ -886,3 +886,17 @@ Do not build another general Task Supervisor. Add goal-centric memory, role coor
 **Concurrent workspace preservation:** an untracked `docs/research/rkb-bgequeue-admission.md` appeared in the canonical worktree while these corrections were being made. It was not created, read, edited, staged, deleted or committed by this correction. Its author/status is UNKNOWN; preserve it and reconcile before starting or repeating GM-0006 so there is no duplicate writer.
 
 **Next action:** publish the six in-scope files (five corrected artifacts plus this worklog) into canonical `main`, preserving the separate untracked file. Then inspect/reconcile the existing GM-0006 artifact/status before selecting the next source-pattern task. Keep GM-0014 OPEN until it chooses the actual Goal Memory-owned target/runtime. Keep the overall Goal incomplete.
+
+## Entry 0040 — 2026-12-29 — Owner-correction publication receipt
+
+The Goal Memory PostgreSQL ownership correction described in Entry 0039 is now published to canonical `main`.
+
+- PR: [#5 — Correct Goal Memory PostgreSQL ownership boundary](https://github.com/onedayonemasterpiece/goal-memory-mcp/pull/5); GitHub reports merged.
+- Reviewed/pushed source commit: `171868f7865501016d7765ac653867a57ccca68a`.
+- Canonical squash merge commit: `469e3c360fc05114f078e3e02e3967ba4564d6f0`.
+- Local checkout and fresh `origin/main` both read back as `main` at `469e3c360fc05114f078e3e02e3967ba4564d6f0`; ahead/behind `0/0`; no staged or unstaged tracked modifications.
+- Exact post-merge artifact hashes: README `289b07896e4b083b627591c68b612a54c4409c9091a72ac482d4f2fac2286039`; register `8114ba8f74211e0421c5b24d3d83b7c2ecbdd21d7b3494e75e75818e5f2282d1`; architecture `edb997cb8f025bd702438ff89294b19262d0d2e9946197392ba210f8724fd733`; GM-0013 seam audit `a2dc75440a84c16715f3129c5ebde3ddf6a80796ab3acf7c4765e18924722544`; GM-0005 PG reference audit `df39be6d99a681c0b3f8a8c2b0d30e4f606279d65a324d67bb29cd796e868967`.
+- No code, tests, RKB checkout, RKB database/schema, Kaggle notebook, Dataset or production runtime was changed. No live PG/Kaggle/deployment PASS is claimed. GitHub reported no CI workflow runs or check-runs for the correction commit.
+- `docs/research/rkb-bgequeue-admission.md` remains an unrelated untracked worktree file; its content/author/status was not inspected and it was preserved, not staged or committed.
+
+The earlier Entry 0039 “Next action: publish…” is now satisfied by PR #5 and superseded by this receipt. Next: reconcile the pre-existing GM-0006 artifact/status before selecting new BgeQueue audit work; do not create a duplicate writer. GM-0014 remains OPEN, the overall Goal remains incomplete.
