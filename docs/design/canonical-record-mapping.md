@@ -49,6 +49,8 @@ Every consequential domain mutation is a **short transaction on Goal Memory's ow
 5. Commit before reporting the domain result as accepted/Saved. A replay with the same key and same digest returns the recorded result; the same key with a different digest is rejected.
 6. If the connection is lost around commit, resolve by the same idempotency key against the canonical ledger before retrying. Do not infer success from a transport ACK, and do not infer compute/resource release from a DB commit; these are distinct protocol facts.
 
+For Task mutations that add or remove `work_item_dependencies` edges, run graph read/validation/write at PostgreSQL `SERIALIZABLE` isolation. A serialization failure rolls back the complete mutation and returns a safe conflict for caller reconciliation; do not hide it with an automatic retry. This is native transaction isolation, not a separate coordination service.
+
 No database transaction spans an agent window. One accepted append/update commits independently; an interrupted window leaves its committed history available to the next window. Task attempt/checkpoint state is persisted as ordinary typed records. Role-claim takeover/reconciliation must use a current claim revision and concrete execution evidence; no TTL, timer, lease service or separate lock manager is introduced. GM-0105 and GM-0210 define and test the exact claim/attempt transition and concurrency constraint.
 
 ## Typed API ownership
