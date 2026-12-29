@@ -116,7 +116,20 @@ Both tools derive the principal from verified transport context, resolve current
 
 **No write/promote tool in the first slice.** Card creation and revision are ordinary typed Goal Memory domain mutations behind the existing authorization, expected-revision and `domain_events` idempotency boundary. They must be owner/maintainer-controlled and evidence-backed; a model's search result or narrative suggestion cannot create or promote a card. The exact write operation may be added with the card persistence implementation only after its schema/auth/replay contract is covered by tests. It must not be a free-form SQL/handler endpoint.
 
-### 4.3 Why `memory.search` is not a substitute for card lookup
+### 4.3 `component.record` — owner-curated card revision
+
+A searchable catalog also needs a controlled way to create and maintain records. Provide one fixed, typed `component.record` mutation for an authenticated project maintainer/tenant owner (or principal owner for that caller's global card). It supports only `create`, `revise`, `deprecate` and `withdraw`; no general-purpose patch, arbitrary handler or SQL is accepted.
+
+- `create` generates the stable `component_id` server-side and creates the first immutable revision.
+- `revise` requires the exact `component_id` and expected current revision, then appends a new revision without rewriting history.
+- `deprecate`/`withdraw` require the expected revision and a reason; they change the current lifecycle pointer while preserving all historical revisions and references.
+- All actions carry a stable scoped idempotency key and typed source/evidence references. The card revision, current pointer and `domain_events` receipt commit atomically on the same Goal Memory database generation. Same-key/same-digest replays return the original result; changed payload under the same key conflicts.
+- The API validates required fields, scope, enum values, reference shape, exact source pins and revision transitions. It does not fetch arbitrary source URLs or copy external content. Current membership/owner authorization is checked on every call.
+- Evidence level is a curated classification, not an authority or owner decision. A write must include references appropriate to the claimed level: inspected source for `observed`; an exact reproducible test receipt for `tested`; a real environment operation plus readback for `verified_in_use`; and a named production/production-like receipt for `production_verified`. If the required evidence is absent or ambiguous, the level stays `observed` or the write is rejected. A free-form author label cannot promote a card. Semantic fit and evidence quality remain review responsibilities; a card mutation does not create owner requirements, grant membership or authorize reuse.
+
+This write is an ordinary Goal Memory domain mutation, using the existing authenticated scope, expected-revision and `domain_events` idempotency boundary. It adds no second journal or promotion workflow.
+
+### 4.4 Why `memory.search` is not a substitute for card lookup
 
 The accepted Memory search is intentionally a narrative/context retrieval tool. It supports authorized Memory scopes, text/FTS/semantic retrieval and source refs, but does not promise typed version filtering, stable card identity, immutable revision selection, relation integrity or lifecycle status. Encoding cards as prose and hoping FTS returns the right revision would undermine exact composition pins. Conversely, a component catalog search is not a substitute for natural-language solution narratives. Keep each API on its existing responsibility.
 
@@ -243,7 +256,7 @@ A Task delivers an independently useful append/reconciliation capability with a 
 | GM-0310 / GM-0504 | Labeled retrieval gold set, measured retrieval regression and thresholds derived from baseline. |
 | GM-0501 / GM-0507 | Component discovery/manifest validation and auth/security regression tests. |
 
-**New necessary implementation task:** GM-0539, detailed in the canonical register, owns the structured Component Catalog persistence and fixed `component.search/get` MCP read surface. This is not a second store or service; it is a typed record family and allowlisted tools within the same Goal Memory PostgreSQL/MCP boundary. Its write/revision path must use the existing typed mutation, expected-revision and `domain_events` idempotency contract. It remains OPEN until its dependencies and focused synthetic tests are satisfied. No separate Solution Memory writer/retrieval implementation task is created: the existing memory tasks own those exact APIs, and the connector/retrieval evaluation tasks own their source and quality gaps.
+**New necessary implementation task:** GM-0539, detailed in the canonical register, owns the structured Component Catalog persistence, owner-curated `component.record` mutation and fixed `component.search/get` MCP read surface. This is not a second store or service; it is a typed record family and allowlisted tools within the same Goal Memory PostgreSQL/MCP boundary. Its write/revision path must use the existing typed mutation, expected-revision and `domain_events` idempotency contract. It remains OPEN until its dependencies and focused synthetic tests are satisfied. No separate Solution Memory writer/retrieval implementation task is created: the existing memory tasks own those exact APIs, and the connector/retrieval evaluation tasks own their source and quality gaps.
 
 The implementation must prove: immutable exact revision reads; scoped authorization before disclosure; bounded search/get; typed source and evidence pins; lifecycle/freshness warnings; no dynamic handler or arbitrary URL fetch; same-key replay and changed-payload conflict for card writes; sanitized failure behavior. Fakes are synthetic only. Actual Goal Memory PG/Kaggle behavior and deployment remain separate live gates.
 
