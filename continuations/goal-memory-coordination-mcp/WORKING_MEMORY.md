@@ -1182,3 +1182,18 @@ The earlier Entry 0039 “Next action: publish…” is now satisfied by PR #5 a
 **Task-discovery disposition — no new ID:** exact Kaggle target/provider/endpoint and manual connection are covered by GM-0012 and GM-0514–GM-0516; runtime and local contract/fault tests by GM-0015/GM-0016; own migrations/grants by GM-0205/GM-0206; indexing by GM-0307; independent real restore by GM-0503; final ChatGPT connection/activation by GM-0408/GM-0509/GM-0513. No materially distinct deliverable was found; another ticket would duplicate current canonical scope. The numeric target resource envelope, backup cadence/retention and supported endpoint remain UNKNOWN until actual target measurements/receipts exist. No values were guessed or copied from RKB.
 
 **Next task:** GM-0010 (P1 READY). Persistent Goal remains enabled; deployment implementation, real Kaggle/PG operation, restore, production readiness and the owner-only ChatGPT connection remain open.
+
+
+## Entry 0054 — 2026-12-29 — GM-0109 canonical publication receipt
+
+**Launcher:** same execution window, job `e6724d19-28fd-4396-a8f8-25c39a870f53`; this entry records canonical publication, not a second task.
+
+**Source commit:** `cab9692e16d8acc417b0305c77e29c00b4ee5731` on `chatgpt/gm0109-deployment-recovery-contract-20261229`. DevCoveer readback after push confirmed the exact HEAD SHA and a clean worktree. GitHub commit fetch confirmed the same SHA and the three expected changed paths.
+
+**Pull request:** [#29](https://github.com/onedayonemasterpiece/goal-memory-mcp/pull/29), title “GM-0109: Define deployment and recovery contract”, base `main`, exact head SHA `cab9692e16d8acc417b0305c77e29c00b4ee5731`. Changed files: deployment contract, canonical task register and this Working Memory. GitHub reported no review submissions, no inline review threads and no combined status checks for the source commit.
+
+**Canonical merge:** PR #29 merged by squash; GitHub merge receipt SHA `bf1e405615e376bbcf357116c523488fc39c0f98`, message `Pull Request successfully merged`. This is the canonical `main` delivery of GM-0109. The source branch remains provenance; no force update or deletion was performed. A redundant receipt-only PR #30 was closed without merging because its merge-base diff repeated the already merged task files.
+
+**Final evidence boundary:** accepted deployment artifact was normalized for patch whitespace before publication; final artifact SHA-256 is `bf9b4231973b7e82a15d23da650ca6a609301102ef622f764f660a143f9a214c` (27,917 bytes). Register SHA-256 at PR #29 merge was `57537df20ff5e22e13ba051417e13fc359bdc111f959b95db4eef6a1b9ddd96d`. Worklog entry 0053 records the task scope, source pins, complete artifact readback and target-specific UNKNOWNs. No code tests, CI PASS, live Kaggle/PG deployment, backup/restore or ChatGPT MCP connection are claimed.
+
+**Next READY task:** GM-0010 — worktree continuity audit. Persistent Goal remains active; `goal_done=false`.
