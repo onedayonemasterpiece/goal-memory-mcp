@@ -940,3 +940,30 @@ The earlier Entry 0039 “Next action: publish…” is now satisfied by PR #5 a
 **Task-discovery disposition:** register and source artifacts were searched for backup/restore/checkpoint/generation/migration. Existing tasks cover each Goal Memory consequence: GM-0014 independent architecture; GM-0109 deployment/restore contract; GM-0205 own migrations; GM-0304 and GM-0502 idempotency/reconnect faults; GM-0503 live own-database recovery proof. No independent product requirement was found, so no child task is necessary. Donor documentation drift does not warrant editing the upstream RKB repo and must not prescribe Goal Memory timing.
 
 **Next task:** GM-0008 (P0) Task Launcher and recurring-goal integration audit. GM-0014 remains OPEN; this accepted research task does not complete the architecture, implementation, local suite, live Kaggle restore, deployment, manual ChatGPT connection or overall Goal. Keep the recurring lane enabled and `goal_done=false`.
+
+## Entry 0043 — 2026-12-29 — GM-0008 Task Launcher integration audit accepted
+
+**Launcher:** job `c79b5307-c0b1-4073-9b30-1457c92fb772`; current chat `6b3315d6-d698-83eb-b500-da03e002b861`. The window reports STARTED and will close as DONE with `goal_done=false`.
+
+**Canonical start checkpoint:** repository `onedayonemasterpiece/goal-memory-mcp`; only physical checkout `/home/dev/projects/goal-memory-mcp`; start branch `main`, HEAD and fresh `origin/main` both `213abc1b6537ea26e4324260fbd31c64182cec55`; worktree/index clean, no staged, unstaged or untracked paths. The current task branch was created from this exact main checkpoint. Applicable project `AGENTS.md`, `docs/TASK_WINDOW_CONTRACT.md`, `docs/TASK_PACKET_TEMPLATE.md`, canonical register and current lifecycle §33 were read. The mandatory devserver-simplicity skill was read from codex-devcoveer-mcp main `45ad3a365d761ea81b154cb9a812774ec93b6ae9`.
+
+**Selected task:** GM-0008, P0 READY, next in canonical main after GM-0007 acceptance. Bounded read-only inspection of live Task Launcher contracts and current Goal/device/job state; no Launcher or host implementation was changed.
+
+**GM-0008 result:** accepted audit artifact `docs/research/launcher-integration.md`, 10,229 bytes, SHA-256 `5fd67d93f1e935dd2ad5b9e2a36420311798b05b919fbe6b6b7a65a9748e54bd`. It distinguishes the live registry/device/job observations from connector contracts and unverified host integration.
+
+**Current live readbacks:**
+- Goal registry: `goal-memory-mcp`, enabled/active, 20-minute interval, device `desktop`, lane `main`, run_count 6, latest job `c79b5307-c0b1-4073-9b30-1457c92fb772`, next launch `2026-12-29T02:26:34.294Z`, no recorded enqueue error.
+- Device status: `desktop` / Маяк online; runtime integrity `ok`; manifest `0.4.0`; active and installed revisions match `5b23ade19170a9890718ba282dbe5adbb5d03910`.
+- Previous GM-0007 job `e8f828bd-4b0e-4d52-a819-347c546bc4b2`: transport `sent`, `model_status=done`, `execution=done`; completed the Dataset/PG recovery audit and merged its report/register/Worklog receipt to main.
+- Current job `c79b5307-c0b1-4073-9b30-1457c92fb772`: transport `sent`, `model_status=started`, `execution=started`; returned chat `6b3315d6-d698-83eb-b500-da03e002b861` and device `desktop`.
+- One successive window-to-window productive handoff is evidenced. This is not a cadence/load or overlap guarantee.
+
+**Material findings / UNKNOWNs:** the lane has stable `goal_id` and `lane.id` but exposes no authoritative role ID, capability set, task claim or preferred worktree identity. The exposed `chatgpt_coordination_set` is reminder-only and explicitly does not start agents. `chatgpt_start` can start a chat, but the callable surface does not show a Goal Memory host operation binding a committed task transition to it; the deployed Host→Launcher callback and transaction boundary remain UNKNOWN. The live Goal registry/device readbacks correct the older §33.2 snapshot, but do not prove all ticks make progress. Overlap fencing/atomic claim, productive throughput, multi-lane claims and event callback were not tested.
+
+**Task-discovery disposition — no new ID:** these findings are already covered by GM-0100/0106/0505 (serial execution and overlap), GM-0210/0406 (role/claim/worktree), GM-0407/0409/0512 (optional child dispatch/idempotency/live callback), and GM-0408/0513 (prompt/setup and owner activation). No distinct follow-up was discovered. No timer, scheduler, broker, queue, lease, lock manager, fallback device or duplicate Launcher was added.
+
+**Tests and external acceptance boundary:** no code test applies to this read-only connector/runtime contract audit. No unit/contract/fault/load test was run; no child dispatch, callback, Kaggle, PostgreSQL, BGE, deployment or manual ChatGPT MCP connection was invoked. These remain unaccepted and separate.
+
+**Canonical publication:** report created by Direct Ops operation `op_61462af93930e38c608c3528`; report SHA-256 above. Register updated by `op_650c5b597624f07af96557d4`: GM-0008 changed READY → ACCEPTED, artifact SHA and receipts recorded; §5 next P0 READY changed to GM-0009. Updated register SHA-256 `6a1617c33f307b728b9717f5b2e8ba0f1d768e78f20c13220f90169a31eaf5d2`. Both files were read back before commit.
+
+**Next task:** GM-0009 P0 READY — canonical Goal/Task/Incident/Problem/Hypothesis/owner-requirement store discovery. Keep GM-0014 OPEN and the overall product goal active/incomplete; `goal_done=false`.
