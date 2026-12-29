@@ -146,10 +146,11 @@ Reuse GM-0108 and GM-0523; do not add a Goal-membership ACL or a new identity sy
 | GM-0208 — Task persistence | Preserve one Task identity and owning Goal; persist revision-scoped supporting-Goal contribution links and same-project constraints. |
 | GM-0402 — Task tools | Expose the fixed typed create/revise contract; change owner/support links only in an immutable revision with CAS, idempotency and provenance. |
 | GM-0413 — `task.next` / readiness | Evaluate the project-wide dependency DAG, including cross-Goal prerequisites; keep `task.next` read-only and preserve independent branches. |
-| GM-0501 — contract/security tests | Test one Task shared by two Goals, transfer, paused/abandoned Goal behavior, cross-project denial, cross-Goal cycle rejection and filtered-Goal readiness with an external prerequisite. Use explicitly synthetic fixtures for local tests. |
+| GM-0501 — contract/security tests | Test one Task shared by two Goals, transfer, paused/abandoned Goal behavior, cross-project denial, cross-Goal cycle rejection, filtered-Goal readiness with an external prerequisite and concurrent opposite-edge requests (at most one may commit). Use explicitly synthetic fixtures for local tests. |
 | GM-0518 — evidence trace | Keep the one Task/revision/attempt/receipt identity while showing every Goal contribution and the full project dependency path. |
+| GM-0016 — runtime integration/fault tests | Prove on the actual Goal Memory PostgreSQL target that concurrent dependency-edge mutations use `SERIALIZABLE`, do not commit a cycle, leave no partial Task/dependency/event rows on serialization failure and can be reconciled by the original idempotency identity. This target property remains UNKNOWN until that run. |
 
-These are existing registered owners. GM-0208, GM-0402, GM-0413 and GM-0501 already cover the distinct persistence, tool, readiness and regression outputs. No duplicate follow-up Task is required.
+These are existing registered owners. GM-0208, GM-0402, GM-0413 and GM-0501 cover persistence, typed tools, readiness and local contract regression; GM-0016 owns the separate target PostgreSQL concurrency proof. GM-0518 preserves the end-to-end Task/Goal evidence trace. No duplicate follow-up Task is required.
 
 ## 9. Simplicity and alternatives
 
@@ -168,11 +169,14 @@ No independent runtime failure justifies extra infrastructure. The new associati
 
 Normative source pins read from the same current canonical main checkpoint:
 - GM-0102, `docs/design/canonical-record-mapping.md`, blob `fd80321f7c9314d9ac57b52a2193ddbd98724c6e`.
+- Final synchronized record-mapping readback: `docs/design/canonical-record-mapping.md`, blob `87ff34b5495dd38023a1febc9a9cff059f1d6d60` (commit `0d750b35ce9a5b6ce72ab03904cb9bd6b3ff0dc2`).
 - GM-0105, `docs/design/task-lifecycle-contract.md`, blob `9744a32221f6c7515fce9293db6b2428b0fc4256`.
+- Final synchronized Task lifecycle readback: blob `95b0331927b61efd01898751953bbad8ed2b2e3b` (commit `486804c9b8ebddbaacf70a3dbfc6c313dd160870`).
 - GM-0112, `docs/design/control-tool-contract.md`, blob `e2fdecaeabe71012af711d037602a2ffba3eb20e`.
+- Final synchronized control-tool readback: blob `e0a4c6aec32dfe7a3d1595426dd15bf9171f8143` (commit `41cac36cd2d8e093668dfd7f49878371ac5bc694`).
 - GM-0108, `docs/design/security-model.md`, blob `77f80a6ecd40b962a763973c38880fe2933a16f0`.
 - GM-0523, `docs/design/access-control-tool-contract.md`, blob `dfc749f4ea1571c32e982d3d84170bb32d35721d`.
 - Goal lifecycle model, `docs/goal-lifecycle-modeling-2026-12-27.md`, blob `6c0cf8b449436d78e6a3b0052102b75f4fff9261` — scenarios G40 (line 206) and G111 (line 438).
 - Master architecture, `docs/goal-memory-coordination-mcp-2026-12-27.md`, blob `cfd82060209497f050b22bedf62bf36e1e7ac55d`, including Goal lifecycle, project/Goal scope, existing store and simplicity rules.
 
-**Design acceptance only.** This artifact defines the contract; it does not assert that `work_item_revision_goal_links`, the Goal Memory PostgreSQL schema, Task tools, project-wide cycle checks or production authorization already exist. No code changed and no code test applies. Implementation and synthetic regression tests remain with the tasks in §8; live PostgreSQL, target runtime, Kaggle, deployment and restore remain unverified under their separate registered tasks.
+**Design acceptance only.** This artifact defines the contract; it does not assert that `work_item_revision_goal_links`, the Goal Memory PostgreSQL schema, Task tools, project-wide cycle checks or production authorization already exist. No code changed and no code test applies. Implementation and synthetic regression tests remain with the tasks in §8. In particular, PostgreSQL's actual concurrent `SERIALIZABLE` behavior is UNKNOWN until GM-0016's target run and same-run readback. Kaggle, deployment and restore remain unverified under their separate registered tasks.
