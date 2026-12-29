@@ -82,6 +82,18 @@ class MigrationResult:
     applied_versions: tuple[int, ...]
 
 
+@dataclass(frozen=True)
+class MigrationFrontier:
+    """Validated database migration prefix compared with the trusted bundle."""
+
+    current_version: int
+    expected_version: int
+
+    @property
+    def complete(self) -> bool:
+        return self.current_version == self.expected_version
+
+
 class MigrationTransaction(Protocol):
     """Operations on one database transaction/connection."""
 
@@ -206,6 +218,23 @@ def _validate_frontier(
             raise MigrationDriftError(
                 f"Applied migration {record.version:04d} differs from the trusted bundle."
             )
+
+
+def read_migration_frontier(
+    tx: MigrationTransaction, directory: Path
+) -> MigrationFrontier:
+    """Read and validate the current ledger without opening a new transaction.
+
+    The caller owns the transaction so server identity, runtime identity and
+    schema frontier can be observed from one PostgreSQL snapshot.
+    """
+    migrations = load_migrations(directory)
+    applied = _read_applied(tx)
+    _validate_frontier(applied, migrations)
+    return MigrationFrontier(
+        current_version=applied[-1].version if applied else 0,
+        expected_version=migrations[-1].version if migrations else 0,
+    )
 
 
 def apply_migrations(
