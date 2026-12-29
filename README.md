@@ -14,7 +14,7 @@ goal-memory-mcp
 # equivalent: python -m goal_memory_mcp
 ```
 
-The current protocol shell listens on `http://127.0.0.1:8000/mcp` using MCP Streamable HTTP. This is a local skeleton only: it currently registers no domain tools and does not yet connect authentication or PostgreSQL. It deliberately binds to loopback; do not expose this shell as a deployed service.
+The application factory `goal_memory_mcp.runtime.create_server(adapters)` composes a fixed MCP registry with the read-only `goal.bootstrap` tool. Its trusted-principal and Goal Memory database ports are injected; the repository contains no production identity or PostgreSQL adapter yet. The console entrypoint validates `Settings.from_env()` and fails closed until those target-owned adapters are supplied. Tests use explicitly synthetic adapters and do not prove PostgreSQL, Kaggle, authentication-provider or deployment behavior. The loopback Streamable HTTP listener is not a deployable target until production adapters and readiness are implemented.
 
 ## Canonical project identity
 

@@ -1,22 +1,20 @@
-"""Runnable Streamable HTTP shell for the Goal Memory MCP server.
-
-Domain tools, authentication, and PostgreSQL wiring are added by their
-separately tracked implementation tasks. The initial listener is loopback-only.
-"""
+"""Runnable, fail-closed Streamable HTTP entrypoint for Goal Memory MCP."""
 from __future__ import annotations
 
-from mcp.server import MCPServer
-
-from . import __version__
-
-mcp = MCPServer(
-    name="goal-memory-mcp",
-    title="Goal Memory MCP",
-    description="Goal Memory and Coordination MCP server.",
-    version=__version__,
-)
+from .config import Settings
+from .runtime import RuntimeAdapters, RuntimeAdaptersUnavailableError, create_server
 
 
-def main() -> None:
-    """Run the local Streamable HTTP server on the loopback interface."""
-    mcp.run(transport="streamable-http", host="127.0.0.1", port=8000)
+def main(adapters: RuntimeAdapters | None = None) -> None:
+    """Run the authenticated application on loopback with explicitly injected ports.
+
+    The production PostgreSQL and trusted-identity adapter factory is target-owned
+    deployment work. Until that factory is configured, the console entrypoint
+    refuses to serve an empty or unauthenticated tool registry.
+    """
+    Settings.from_env()
+    if adapters is None:
+        raise RuntimeAdaptersUnavailableError()
+
+    server = create_server(adapters)
+    server.run(transport="streamable-http", host="127.0.0.1", port=8000)
