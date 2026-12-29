@@ -79,40 +79,40 @@ A verified empty result is `projection_status: "CURRENT"` with `items: []` and `
 Each item is a compact summary of one exact Incident revision:
 
     {
-      incident_id: "stable Incident ID",
-      revision: 3,
-      severity: "recorded severity or UNKNOWN",
-      status: "exact stored lifecycle status",
-      latest_timeline_event: {
-        event_type: "recorded event type",
-        occurred_at: "RFC3339 timestamp",
-        evidence_refs: [ "typed evidence references" ]
+      "incident_id": "stable Incident ID",
+      "revision": 3,
+      "severity": "recorded severity or UNKNOWN",
+      "status": "exact stored lifecycle status",
+      "latest_timeline_event": {
+        "event_type": "recorded event type",
+        "occurred_at": "RFC3339 timestamp",
+        "evidence_refs": ["typed evidence references"]
       },
-      known_impact: {
-        summary: "bounded, source-backed impact",
-        evidence_refs: [ "typed evidence references" ]
+      "known_impact": {
+        "summary": "bounded, source-backed impact",
+        "evidence_refs": ["typed evidence references"]
       },
-      unknowns: [ "facts not established by the authoritative source" ],
-      responsible_role: "recorded accountable role or UNKNOWN",
-      current_holder: {
-        principal_ref: "authorized current holder reference",
-        claim_revision: 4
+      "unknowns": ["facts not established by the authoritative source"],
+      "responsible_role": "recorded accountable role or UNKNOWN",
+      "current_holder": {
+        "principal_ref": "authorized current holder reference",
+        "claim_revision": 4
       },
-      affected_component_versions: [
-        { component_id: "exact component ID", version_pin: "exact version" }
+      "affected_component_versions": [
+        {"component_id": "exact component ID", "version_pin": "exact version"}
       ],
-      last_recovery_receipt: {
-        provider: "provider name",
-        operation_id: "exact native operation identity",
-        receipt_ref: "typed provider receipt reference",
-        observed_at: "RFC3339 timestamp"
+      "last_recovery_receipt": {
+        "provider": "provider name",
+        "operation_id": "exact native operation identity",
+        "receipt_ref": "typed provider receipt reference",
+        "observed_at": "RFC3339 timestamp"
       },
-      restore_condition: {
-        summary: "exact outstanding restore condition",
-        verification_condition: "declared domain check/window"
+      "restore_condition": {
+        "summary": "exact outstanding restore condition",
+        "verification_condition": "declared domain check/window"
       },
-      matched_by: [ "project", "goal", "task", "component_version", "provider_operation" ],
-      evidence_refs: [ "typed source/evidence references" ]
+      "matched_by": ["project", "goal", "task", "component_version", "provider_operation"],
+      "evidence_refs": ["typed source/evidence references"]
     }
 
 Fields whose source does not establish a value are explicitly `UNKNOWN` (or omitted only when the field is not applicable under the source contract); do not manufacture a holder, timestamp, severity, component version, provider receipt or restore condition. `current_holder` is read from the current canonical claim and its revision. It is not inferred from a chat title, role label, heartbeat absence or elapsed time. If the holder cannot be read, expose that fact as `UNKNOWN`.
