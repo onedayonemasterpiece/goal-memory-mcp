@@ -212,3 +212,14 @@ The decisions above reconcile these accepted current-main artifacts. Digests bel
 **Task disposition.** GM-0110 is accepted for its architecture-synthesis deliverable. All material implementation and live UNKNOWNs above map to the existing GM tasks; no distinct additional task is required. Next eligible task after this acceptance is GM-0201 (minimal installable package/import smoke), not a runtime deployment claim.
 
 **Boundary.** This log does not prove a running MCP server, PostgreSQL transaction, target permission, Kaggle execution, BGE retrieval, deployment, backup/restore, production readiness or ChatGPT connection. The persistent product Goal remains active until those criteria are independently verified.
+
+
+## 7. PostgreSQL target and generation attestation
+
+**Decision (GM-0015 continuation):** bind both Goal Memory PG pools to server-observed database identity and to one protected singleton goal_memory.runtime_identity row containing target owner/ID, database_generation and writer_generation. Seed the row only through the trusted provisioning/owner path; ordinary startup verifies it and never overwrites a mismatch. A writer-generation update is permitted only during an explicit, fenced handover. The serving roles are read-only for this metadata; GM-0206 owns the actual grants.
+
+**Reason:** the current adapter selects a configured Unix socket/database but does not yet attest the server's actual data directory or active generations. The accepted GM-0005 audit reports that RKB uses a singleton rkb_v4.recovery_state row to reject stale generations; Goal Memory adopts only that pattern in its own database. PostgreSQL's native current_database(), data_directory and server_version_num add server-observed checks. Session custom GUCs are not accepted as a generation authority because custom options may be placeholders and current_setting returns the current session-effective setting.
+
+**Implementation ownership:** GM-0205 supplies the Goal Memory-owned table/migration; GM-0015 supplies trusted seed/readback and adapter/pool fencing; GM-0206 supplies least-privilege grants; GM-0503 and GM-0514–GM-0516 prove real restore/target/readiness. The detailed source-backed contract and limits are in [Goal Memory PostgreSQL target and generation attestation](../research/goal-memory-pg-generation-attestation.md).
+
+**Rejected:** custom session GUCs as the authoritative generation receipt; matching database name alone; RKB database/schema/roles/runtime; a second identity service or journal. This decision adds no separate infrastructure. It is not live PostgreSQL or Kaggle acceptance.
