@@ -23,6 +23,11 @@ The initial transfer is a project-file migration, not a merge of idea-hub histor
 
 ## Project files
 
+- `docs/IMPLEMENTATION_TASK_REGISTER.md` — canonical open implementation backlog and initial short-window decomposition. Start from the next READY task; do not create a parallel backlog.
+- `docs/TASK_WINDOW_CONTRACT.md` — execution rules for 5–20 minute windows, bootstrap, checkpoint and evidence.
+- `docs/TASK_PACKET_TEMPLATE.md` — reusable bounded task packet and filled research-task example.
+- `docs/research/repository-baseline.md` — verified initial repository inventory and implementation boundary.
+
 - `docs/goal-memory-coordination-mcp-2026-12-27.md` — canonical architecture and design.
 - `docs/goal-lifecycle-modeling-2026-12-27.md` — evolving lifecycle/scenario model and design checks; §32 contains the architecture-to-model consistency audit, and §33 defines the scheduled coordinator / Task Launcher dispatch contract and its live acceptance gates.
 - `tools/model_goal_lifecycle.py` — offline simulator for shared Goal/Task/Incident/Problem/attempt flows, role-claim-aware multi-agent window scheduling, interrupted-task recovery, incident closure gates and P50/P90 forecasts. It does not yet execute the Project Memory WSS/PG/BGE or worktree scenarios; it is not a production MCP service.
