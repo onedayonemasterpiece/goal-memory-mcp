@@ -531,6 +531,56 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
             self.assertEqual(pool.connection_value.commits, 0)
             self.assertEqual(pool.connection_value.rollbacks, 1)
 
+    def test_generation_bound_pool_attestation_is_read_only_even_for_writer(self):
+        with self.runtime_fixture() as (settings, pool):
+            database = PsycopgGenerationBoundDatabase(pool, settings, read_only=False)
+
+            attestation = database.read_runtime_attestation()
+
+            self.assertEqual(attestation.database_name, settings.pg_database)
+            self.assertEqual(attestation.runtime_identity.target_id, settings.target_id)
+            self.assertTrue(attestation.schema_ready)
+            executed = pool.connection_value.cursor_value.executed
+            self.assertEqual(
+                executed[0],
+                (
+                    "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY",
+                    (),
+                ),
+            )
+            self.assertEqual(len(executed), 4)
+            self.assertEqual(pool.acquisitions, 1)
+            self.assertEqual(pool.connection_value.commits, 1)
+            self.assertEqual(pool.connection_value.rollbacks, 0)
+            self.assertEqual(pool.connection_value.releases, 1)
+
+    def test_generation_bound_attestation_reports_partial_frontier_without_accepting_it(
+        self,
+    ):
+        with self.runtime_fixture(partial_frontier=True) as (settings, pool):
+            database = PsycopgGenerationBoundDatabase(pool, settings, read_only=True)
+
+            attestation = database.read_runtime_attestation()
+
+            self.assertEqual(attestation.migration_frontier.current_version, 1)
+            self.assertEqual(attestation.migration_frontier.expected_version, 2)
+            self.assertFalse(attestation.schema_ready)
+            self.assertEqual(pool.connection_value.commits, 1)
+            self.assertEqual(pool.connection_value.rollbacks, 0)
+
+    def test_generation_bound_attestation_mismatch_rolls_back(self):
+        with self.runtime_fixture(
+            identity_overrides={"writer_generation": "stale-writer"}
+        ) as (settings, pool):
+            database = PsycopgGenerationBoundDatabase(pool, settings, read_only=False)
+
+            with self.assertRaises(RuntimeIdentityMismatchError):
+                database.read_runtime_attestation()
+
+            self.assertEqual(pool.connection_value.commits, 0)
+            self.assertEqual(pool.connection_value.rollbacks, 1)
+            self.assertEqual(pool.connection_value.releases, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
