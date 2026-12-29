@@ -23,6 +23,7 @@ The initial transfer is a project-file migration, not a merge of idea-hub histor
 
 ## Project files
 
+- `AGENTS.md` — mandatory repository instructions, including automatic discovery, deduplication and same-window registration of necessary follow-up tasks without owner reminders.
 - `docs/IMPLEMENTATION_TASK_REGISTER.md` — canonical open implementation backlog and initial short-window decomposition. Start from the next READY task; do not create a parallel backlog.
 - `docs/TASK_WINDOW_CONTRACT.md` — execution rules for 5–20 minute windows, bootstrap, checkpoint and evidence.
 - `docs/TASK_PACKET_TEMPLATE.md` — reusable bounded task packet and filled research-task example.

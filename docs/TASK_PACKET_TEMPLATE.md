@@ -4,7 +4,8 @@ Copy this packet for one task in [IMPLEMENTATION_TASK_REGISTER.md](IMPLEMENTATIO
 
 ## Identity
 - **Task ID / revision:** `GM-XXXX / r1`
-- **Title:**
+- **Title (include type prefix, e.g. [ANALYSIS], [ARCHITECTURE], [IMPLEMENTATION], [TEST]):**
+- **Parent / discovery source:** task ID plus exact evidence/path/commit/test/operation that caused this task to exist; use `none` only for an independent baseline task.
 - **Priority:**
 - **Status:**
 - **Responsible role/capability:**
@@ -34,13 +35,22 @@ Copy this packet for one task in [IMPLEMENTATION_TASK_REGISTER.md](IMPLEMENTATIO
 3. Verify output and update evidence (1–3 minutes).
 4. Commit/checkpoint and update register (1–2 minutes).
 
+## Discovery and follow-up disposition (mandatory before closeout)
+For every material finding, new dependency, failure and actionable UNKNOWN from this work, choose exactly one disposition:
+- [ ] Covered by current task; exact scope/acceptance updated.
+- [ ] Covered by an existing task: link its stable ID and update its evidence/dependency/status if needed.
+- [ ] New necessary work: create linked child task ID(s) in the canonical register in this window; include parent/evidence, type, priority, status, dependencies, deliverable and acceptance.
+- [ ] No follow-up: record the concrete reason it is fully resolved or non-actionable.
+Do not leave actionable work only in this packet, report, handoff, UNKNOWN or TODO. Do not ask the owner whether to create ordinary engineering tasks.
+
 ## Acceptance criteria
 - [ ] Output exists at canonical path and has been read back.
 - [ ] Every claim is supported by exact source/test/receipt evidence.
 - [ ] Focused test or explicit reason no code test applies is recorded.
 - [ ] No non-goal or owner constraint was violated.
-- [ ] Remaining UNKNOWNs and follow-up tasks are listed.
-- [ ] Register status/evidence and next READY task(s) are updated.
+- [ ] Every material finding has an explicit disposition; any required follow-up task is in the canonical register and linked from the parent.
+- [ ] Remaining UNKNOWNs are either non-actionable with a reason or registered as bounded analysis/follow-up tasks.
+- [ ] Register status/evidence and next READY task(s) are updated; new entries are merged into canonical `main`.
 
 ## If not complete in this window
 - **Checkpoint status:** `CHECKPOINTED` or `WAITING_EVIDENCE`, never false `ACCEPTED`.
@@ -49,7 +59,7 @@ Copy this packet for one task in [IMPLEMENTATION_TASK_REGISTER.md](IMPLEMENTATIO
 - **Remaining work:**
 - **Next safe action:**
 - **Do not repeat:**
-- **New child task(s):**
+- **New child task ID(s) and canonical-main commit, or `none` plus reason:**
 
 ## Closeout record
 - **Final status:**

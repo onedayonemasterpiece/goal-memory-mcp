@@ -43,6 +43,23 @@ Do not re-read the entire architecture or working-memory history for every task.
 - Create a narrowly scoped child task for remaining work. Do not ask the owner to make an ordinary engineering decision that can be resolved by a bounded investigation.
 - A successor starts from the checkpoint and must not repeat accepted steps.
 
+
+## Automatic discovery and task creation — mandatory in every window
+
+This obligation applies to analysis, architecture, implementation, testing, review and operational work. The owner has delegated routine internal decomposition: **do not wait for a reminder or ask permission to create ordinary engineering follow-up tasks.**
+
+Before closing a window, inspect the material findings, failures, new dependencies and actionable UNKNOWNs produced during the work. Give each a disposition:
+
+1. **Already covered:** link the existing task ID and update its evidence, scope, dependency or status when needed. Do not duplicate it. Reopen accepted work only if new evidence disproves acceptance or shows a regression.
+2. **New necessary work:** search the current canonical `main` register and relevant artifacts by component, normalized problem, symptoms/root cause and expected outcome. If no task covers it, create a linked child/follow-up task in `docs/IMPLEMENTATION_TASK_REGISTER.md` in the same window, using the next unused stable `GM-XXXX` ID.
+3. **No follow-up:** explicitly record why the current task fully resolves the finding or why it is non-actionable. An actionable UNKNOWN must become a bounded analysis task, not remain only prose.
+
+Every new task entry must include a visible type (`[ANALYSIS]`, `[ARCHITECTURE]`, `[IMPLEMENTATION]`, `[TEST]`, `[OPERATIONS]` as applicable), priority, correct `OPEN`/`READY` status, estimate, dependencies, parent/discovery evidence, bounded scope/non-goals, concrete output and verifiable acceptance criteria. Link its ID from the parent closeout/checkpoint. Keep independent analysis, architecture, implementation and testing tasks separate only when their outputs/acceptance are genuinely distinct; do not generate speculative ticket piles.
+
+Update the register and merge it to canonical `main` in the same window before claiming that follow-up work is registered. A branch/PR-only entry is not enough. A parent research task may be accepted for its own finding while linked implementation/test tasks remain OPEN/READY, but those follow-ups must remain visible and must never be implied complete. Do not ask the owner whether to create ordinary follow-up tasks; escalate only real owner-authority, product-policy, access/credential or irreversible-action decisions.
+
+This is part of task closeout, not optional future work. A window is not fully closed while an actionable new requirement is left only in its report, handoff, UNKNOWN, TODO or commit message.
+
 ## Continuation and failure rules
 
 - A window ending, timing out or disappearing does not complete or fail its logical task.

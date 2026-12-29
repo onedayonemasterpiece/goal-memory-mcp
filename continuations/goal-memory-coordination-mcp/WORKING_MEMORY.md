@@ -795,3 +795,39 @@ Do not build another general Task Supervisor. Add goal-centric memory, role coor
 **Existing dependency graph updated:** GM-0104 and GM-0111 now depend on GM-0014; GM-0302 and GM-0305 depend on GM-0015; GM-0502 and GM-0510 depend on GM-0016. The stale “GM-0004 is next” ready-queue text was replaced with the current ready source audits GM-0005/0006/0007/0013. All four IDs were checked as unused before insertion.
 
 **Window scope:** task decomposition only. No source code, donor RKB repo, runtime, PG database, queue, Kaggle notebook or deployment was changed. The new implementation/test tasks remain OPEN and are not represented as delivered.
+
+## Entry 0036 — 2026-12-29 — Owner-delegated automatic task discovery and closeout rule
+
+**Owner request:** verify that Goal Memory's instructions cannot silently omit necessary follow-up tasks, and ensure tasks are created automatically during work without the owner having to remind the assistant.
+
+**Baseline audit (before this change):**
+- The active recurring goal was goal-memory-mcp, enabled, state active, interval 20 minutes, one main lane. Its prior prompt already said architecture/decomposition are continuous and research should spawn necessary implementation tasks, but it did not explicitly require same-window registration, owner-reminder independence, duplicate search, parent linkage, or a closeout gate.
+- Project-level AGENTS.md did not exist (project_probe instructions returned found=false).
+- docs/TASK_WINDOW_CONTRACT.md required a child task when current work did not fit the window, but not for every material newly discovered requirement/gap.
+- docs/TASK_PACKET_TEMPLATE.md asked that UNKNOWNs/follow-ups be listed and had a New child task(s) field, but did not make task creation a mandatory closeout disposition.
+- The register's former rule only said that a new requirement should get a child task before expanding scope. This was insufficient to prevent an audit from ending with an actionable UNKNOWN only in its report.
+
+**Policy changes on branch chatgpt/gm-auto-task-registration-20261229 (from main 6d37fbaede45cae4f13949a40548ab868d26d3c6):**
+- Added root AGENTS.md with owner-delegated mandatory task discovery, duplicate search, stable ID allocation, required task fields/type, parent linkage, same-window canonical-main merge, explicit no-follow-up disposition and no-owner-reminder rule. SHA-256 c2330809740c2b56d3d8da3d6d1b540941afca640f763a383d2856504d80cf4b.
+- Strengthened docs/TASK_WINDOW_CONTRACT.md with a mandatory per-finding disposition procedure. SHA-256 825d1c2011d1e5604472fa0d036d9c91c06584a848bfa7cf4c10200e2c6695df.
+- Strengthened docs/TASK_PACKET_TEMPLATE.md with explicit task type/parent provenance and a mandatory closeout checklist; unresolved actionable UNKNOWNs must be registered. SHA-256 a4cbf7ac82d3cb43fbc8beb94d4aede54e621db930b225002b7dbff87611e658.
+- Added register §6A, changed the former permissive child-task bullet to an explicit mandatory rule, and applied visible type tags to GM-0013–GM-0016. Updated GM-0105, GM-0112, GM-0402 and GM-0501 so future Task lifecycle/control tools and tests require a machine-checkable follow-up disposition before terminal closeout. Register SHA-256 87f6d9ade29c021c97342620fbd478efb0c6e1dd04e333458cf2a1a3877da019.
+- Added the repository instructions file to the README file index. README SHA-256 9f82adcdfdaea218327c320130d68b8cfa1450313b2b6f88b0646d2bcfc2920a.
+
+**Active Launcher goal updated:** goal-memory-mcp prompt grew from 13,431 to 17,168 characters. Added the same mandatory automatic task-discovery and registration rule, with an explicit instruction that the window MUST NOT be reported done until every material finding is dispositioned and required follow-up task IDs are committed to canonical main. If registration cannot be completed, the window must checkpoint and name the exact remaining action. Confirmed goal remains enabled/active, interval 20 minutes, desktop, one main lane. Launcher updated_at: 2026-12-29T00:52:14.365Z.
+
+**Runtime enforcement boundary:** the recurring goal prompt, repository AGENTS.md, task-window contract and packet template are instruction-level controls, not a platform-level validator. Current Launcher chatgpt_report does not itself inspect the task register or refuse done when dispositions are missing. To close that technical gap in the product, the task lifecycle/control-tool acceptance criteria now require a future server-side closeout validator and tests (GM-0105, GM-0112, GM-0402, GM-0501). Do not claim this programmatic validator already exists.
+
+**Verification performed:** task-window, packet, register and README text were read back from the worktree; active goal state/settings and prompt update were read back from Task Launcher. This is a documentation/instruction change only; no product code, runtime or tests were changed or run. The final readback also surfaced the current-window GM-0013 source audit artifact; that distinct finding and its acceptance evidence are recorded in Entry 0037 below. Remaining step for this window: commit the policy changes and GM-0013 artifact/register disposition, merge them into canonical main, then re-read root AGENTS.md through project instructions and verify clean local/remote main.
+
+## Entry 0037 — 2026-12-29 — Accepted GM-0013 research artifact discovered during final readback
+
+**Launcher job:** dfd30883-2dba-41d4-b3a8-e54c329e780e. The current worktree contained a newly created untracked report from this same job: docs/research/rkb-goal-memory-extension-seam.md (15,555 bytes; SHA-256 d510fa0f2ce6631dcb5839dada57a654957844a82d90eaa5e845a635cc5b82c7). It was not overwritten or discarded.
+
+**Source freshness independently rechecked:**
+- regional-knowledge-base remote origin/main = 0330455890973d446295d96180c8175ac4aa793f; it matches the report's source pin. The local donor remains on 2fe836d741b45c821fbc4ebca245c6e269e0855f, 146 commits behind and dirty with tracked/untracked files. It was not changed.
+- codex-devcoveer-mcp remote origin/main = 45ad3a365d761ea81b154cb9a812774ec93b6ae9; it matches the report's source pin. Its local checkout is on another dirty branch with uncommitted changes and many untracked files. It was not changed.
+
+**Disposition:** the report provides the required bounded source audit: fixed DevCoveer bridge loading, RKB typed receiver composition, private WSS route attachment, package/entrypoint boundaries, exact source paths/symbols and relevant tests, safe reuse recommendation and explicit UNKNOWNs. The tests are source-identified but NOT executed; no donor suite, Kaggle, PG, live WSS, deployment or production acceptance is claimed. GM-0013 is now ACCEPTED with the exact report SHA and both source pins in the canonical register. The existing GM-0014 architecture task is the correct linked follow-up and already depends on GM-0013 plus GM-0005/0006/0007; no duplicate follow-up task was created. Current ready source audits are GM-0005, GM-0006 and GM-0007.
+
+**No donor/runtime side effects:** neither regional-knowledge-base nor codex-devcoveer-mcp checkout was modified. Only the Goal Memory task register/worklog and the instruction policy files are being changed in this task window.
