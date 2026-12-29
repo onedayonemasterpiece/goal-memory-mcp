@@ -1,0 +1,170 @@
+"""Synthetic contract tests for the Goal Memory migration adapter boundary."""
+from __future__ import annotations
+
+from contextlib import contextmanager
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from goal_memory_mcp.migrations import (
+    MigrationDriftError,
+    MigrationExecutionError,
+    InvalidMigrationError,
+    apply_migrations,
+)
+
+
+class FakeTransaction:
+    """In-memory test double; it is not a PostgreSQL implementation."""
+
+    def __init__(self, database: "FakeDatabase") -> None:
+        self.database = database
+
+    def execute(self, statement: str, parameters: tuple[object, ...] = ()) -> None:
+        if statement.lstrip().startswith("INSERT INTO goal_memory.schema_migrations"):
+            version, name, checksum = parameters
+            self.database.rows.append(
+                {"version": version, "name": name, "checksum": checksum}
+            )
+            return
+        if "RAISE_MIGRATION_FAILURE" in statement:
+            raise RuntimeError("synthetic transaction failure")
+        self.database.statements.append(statement)
+
+    def fetch_all(self, statement: str, parameters: tuple[object, ...] = ()):
+        if "FROM goal_memory.schema_migrations" not in statement:
+            raise AssertionError("unexpected synthetic SQL")
+        return [dict(row) for row in self.database.rows]
+
+
+class FakeDatabase:
+    """Synthetic transactional fake with rollback on every raised exception."""
+
+    def __init__(self) -> None:
+        self.rows: list[dict[str, object]] = []
+        self.statements: list[str] = []
+
+    @contextmanager
+    def transaction(self):
+        rows_before = [dict(row) for row in self.rows]
+        statements_before = list(self.statements)
+        tx = FakeTransaction(self)
+        try:
+            yield tx
+        except Exception:
+            self.rows = rows_before
+            self.statements = statements_before
+            raise
+
+
+class MigrationTests(unittest.TestCase):
+    def write(self, directory: Path, name: str, sql: str) -> None:
+        (directory / name).write_text(sql, encoding="utf-8")
+
+    def test_clean_apply_then_repeat_is_idempotent_and_reads_back_version(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            directory = Path(temp_dir)
+            self.write(directory, "0001_initial.sql", "CREATE TABLE goal_memory.items (id INT);")
+            self.write(directory, "0002_add_label.sql", "ALTER TABLE goal_memory.items ADD COLUMN label TEXT;")
+            database = FakeDatabase()
+
+            first = apply_migrations(database, directory)
+            second = apply_migrations(database, directory)
+
+            self.assertEqual(first.current_version, 2)
+            self.assertEqual(first.applied_versions, (1, 2))
+            self.assertEqual(second.current_version, 2)
+            self.assertEqual(second.applied_versions, ())
+            self.assertEqual([row["version"] for row in database.rows], [1, 2])
+            migration_sql = [
+                statement
+                for statement in database.statements
+                if "goal_memory.items" in statement
+            ]
+            self.assertEqual(len(migration_sql), 2)
+
+    def test_checksum_drift_is_refused_before_any_new_migration(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            directory = Path(temp_dir)
+            first = directory / "0001_initial.sql"
+            first.write_text("CREATE TABLE goal_memory.items (id INT);", encoding="utf-8")
+            self.write(directory, "0002_add_label.sql", "ALTER TABLE goal_memory.items ADD COLUMN label TEXT;")
+            database = FakeDatabase()
+            apply_migrations(database, directory)
+
+            first.write_text("CREATE TABLE goal_memory.items (id BIGINT);", encoding="utf-8")
+            with self.assertRaises(MigrationDriftError):
+                apply_migrations(database, directory)
+
+            self.assertEqual([row["version"] for row in database.rows], [1, 2])
+            self.assertEqual(len(database.statements), 4)
+
+    def test_name_drift_is_refused_even_when_sql_checksum_matches(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            directory = Path(temp_dir)
+            sql = "CREATE TABLE goal_memory.items (id INT);"
+            self.write(directory, "0001_initial.sql", sql)
+            database = FakeDatabase()
+            apply_migrations(database, directory)
+
+            (directory / "0001_initial.sql").unlink()
+            self.write(directory, "0001_bootstrap.sql", sql)
+            with self.assertRaises(MigrationDriftError):
+                apply_migrations(database, directory)
+
+    def test_gap_in_migration_prefix_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            directory = Path(temp_dir)
+            self.write(directory, "0001_initial.sql", "SELECT 1;")
+            self.write(directory, "0003_later.sql", "SELECT 3;")
+
+            with self.assertRaises(InvalidMigrationError):
+                apply_migrations(FakeDatabase(), directory)
+
+    def test_failed_migration_rolls_back_its_ledger_row_and_keeps_prior_commit(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            directory = Path(temp_dir)
+            self.write(directory, "0001_initial.sql", "CREATE TABLE goal_memory.items (id INT);")
+            self.write(directory, "0002_failing.sql", "RAISE_MIGRATION_FAILURE")
+            database = FakeDatabase()
+
+            with self.assertRaises(MigrationExecutionError):
+                apply_migrations(database, directory)
+
+            self.assertEqual([row["version"] for row in database.rows], [1])
+            migration_sql = [
+                statement
+                for statement in database.statements
+                if "goal_memory.items" in statement
+            ]
+            self.assertEqual(len(migration_sql), 1)
+
+    def test_database_newer_than_bundle_is_refused_as_downgrade(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database = FakeDatabase()
+            database.rows.append(
+                {"version": 1, "name": "removed", "checksum": "a" * 64}
+            )
+
+            with self.assertRaises(MigrationDriftError):
+                apply_migrations(database, Path(temp_dir))
+
+    def test_noncontiguous_applied_ledger_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            directory = Path(temp_dir)
+            self.write(directory, "0001_initial.sql", "SELECT 1;")
+            self.write(directory, "0002_next.sql", "SELECT 2;")
+            database = FakeDatabase()
+            database.rows.append(
+                {"version": 2, "name": "next", "checksum": "a" * 64}
+            )
+
+            with self.assertRaises(MigrationDriftError):
+                apply_migrations(database, directory)
+
+
+if __name__ == "__main__":
+    unittest.main()
