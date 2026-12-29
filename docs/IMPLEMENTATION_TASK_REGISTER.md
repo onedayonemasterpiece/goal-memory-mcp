@@ -298,3 +298,12 @@ A task closeout without these fields is not acceptance.
 - [RKB mass book-import case study](case-studies/rkb-mass-book-import-incident-2026-12-28.md)
 - [README and repository identity](../README.md)
 
+
+
+## GM-0015 execution checkpoint — 2026-12-29 (Launcher window 0086)
+
+GM-0015 remains **P0 CHECKPOINTED / NOT ACCEPTED**. Added a narrow provisioning primitive to `src/goal_memory_mcp/postgres.py`: `initialize_or_verify_runtime_identity(tx, settings)` performs an INSERT with `ON CONFLICT (singleton) DO NOTHING`, then reads back the sole identity row in the same caller-owned transaction and compares target owner, target ID, database generation and writer generation. It never updates an existing identity. Missing, malformed or conflicting readback raises a sanitized `RuntimeIdentityMismatchError`; the caller's transaction context is responsible for rollback. The function is explicitly limited to the trusted provisioning path and must not run during ordinary application startup.
+
+Added three synthetic tests to `tests/test_postgres.py`: empty-row initialization/readback, matching-row idempotency/no UPDATE, and conflicting-row refusal with rollback and preserved prior state. Exact focused test: `python -m unittest discover -s tests -p test_postgres.py -v` — **8 tests passed** in an isolated scratch package (0.001 s). The exact modified `postgres.py` and test module were executed; the scratch harness supplied minimal synthetic `Settings`, `GoalMemoryError` and `MigrationTransaction` interface modules. This is local synthetic contract evidence only, not a run in the repository worktree and not PostgreSQL/driver/SQL integration proof.
+
+The remaining GM-0015 work is unchanged: verify `current_database()`, PostgreSQL data directory and server major; read identity and migration frontier in one bounded target transaction; bind pools to verified target/database/writer generations; implement actual `read_bootstrap`/`read_readiness`. GM-0206 still owns reader-only grants; GM-0503 and GM-0514–GM-0516 own restore and live target acceptance. No new task ID is needed because these follow-ups are already explicit in those rows. No live PG/Kaggle/deployment claim is made; `goal_done=false`.
