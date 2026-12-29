@@ -112,7 +112,7 @@ These checks are the minimum client-side test recipe for GM-0016/GM-0516. They m
 - [Architecture §21.15 — client/protocol compatibility is an explicit research item](https://github.com/onedayonemasterpiece/goal-memory-mcp/blob/61d2f9b7247b0dcebaef63986e341bb255fd95c8/docs/goal-memory-coordination-mcp-2026-12-27.md)
 - [README — runtime, adapter boundary, entrypoint and evidence boundary](https://github.com/onedayonemasterpiece/goal-memory-mcp/blob/61d2f9b7247b0dcebaef63986e341bb255fd95c8/README.md)
 - [Pinned project SDK dependency](https://github.com/onedayonemasterpiece/goal-memory-mcp/blob/61d2f9b7247b0dcebaef63986e341bb255fd95c8/pyproject.toml)
-- [Server entrypoint](https://github.com/onedayonemasterpiece/goal-memory-mcp/blob/61d2f9b7247b0dce01bbef63986e341bb255fd95c8/src/goal_memory_mcp/server.py)
+- [Server entrypoint](https://github.com/onedayonemasterpiece/goal-memory-mcp/blob/61d2f9b7247b0dcebaef63986e341bb255fd95c8/src/goal_memory_mcp/server.py)
 - [Runtime and fixed tool registry](https://github.com/onedayonemasterpiece/goal-memory-mcp/blob/61d2f9b7247b0dcebaef63986e341bb255fd95c8/src/goal_memory_mcp/runtime.py)
 - [Synthetic SDK/HTTP server tests](https://github.com/onedayonemasterpiece/goal-memory-mcp/blob/61d2f9b7247b0dcebaef63986e341bb255fd95c8/tests/test_mcp_server.py)
 
