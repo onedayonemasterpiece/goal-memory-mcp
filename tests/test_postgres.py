@@ -12,6 +12,12 @@ from goal_memory_mcp.postgres import (
     PsycopgMigrationDatabase,
     PostgreSQLUnavailableError,
 )
+from goal_memory_mcp.config import Settings
+from goal_memory_mcp.postgres import (
+    RuntimeIdentity,
+    RuntimeIdentityMismatchError,
+    initialize_or_verify_runtime_identity,
+)
 
 
 class FakeCursor:
@@ -85,6 +91,136 @@ class FakePool:
 
     def close(self) -> None:
         self.closed = True
+
+
+
+
+class FakeIdentityDatabase:
+    """Synthetic transaction store; it is not PostgreSQL."""
+
+    def __init__(self, rows=None) -> None:
+        self.identity_rows = [dict(row) for row in (rows or [])]
+        self.commits = 0
+        self.rollbacks = 0
+
+    @contextmanager
+    def transaction(self):
+        before = [dict(row) for row in self.identity_rows]
+        tx = FakeIdentityTransaction(self)
+        try:
+            yield tx
+        except Exception:
+            self.identity_rows = before
+            self.rollbacks += 1
+            raise
+        else:
+            self.commits += 1
+
+
+class FakeIdentityTransaction:
+    """Models only INSERT ... ON CONFLICT DO NOTHING and a bounded SELECT."""
+
+    def __init__(self, database: FakeIdentityDatabase) -> None:
+        self.database = database
+        self.executed: list[tuple[str, tuple[object, ...]]] = []
+
+    def execute(self, statement: str, parameters: tuple[object, ...] = ()) -> None:
+        self.executed.append((statement, parameters))
+        if "INSERT INTO goal_memory.runtime_identity" not in statement:
+            raise AssertionError("unexpected synthetic SQL")
+        if not self.database.identity_rows:
+            self.database.identity_rows.append(
+                {
+                    "singleton": True,
+                    "target_owner": parameters[0],
+                    "target_id": parameters[1],
+                    "database_generation": parameters[2],
+                    "writer_generation": parameters[3],
+                }
+            )
+
+    def fetch_all(self, statement: str, parameters: tuple[object, ...] = ()):
+        if "FROM goal_memory.runtime_identity" not in statement:
+            raise AssertionError("unexpected synthetic SQL")
+        return [dict(row) for row in self.database.identity_rows]
+
+
+def synthetic_settings() -> Settings:
+    return Settings(
+        target_owner="owner-a",
+        target_id="goal-memory-target",
+        pg_socket_dir=Path("/run/goal-memory/postgres"),
+        pg_data_dir=Path("/var/lib/goal-memory/postgres"),
+        pg_database="goal_memory",
+        database_generation="db-generation-1",
+        writer_generation="writer-generation-1",
+        pg_major_version=17,
+        migrations_dir=Path("/opt/goal-memory/migrations"),
+        reader_pool_size=1,
+        writer_pool_size=1,
+        auth_issuer="https://issuer.example",
+        auth_audience="https://goal-memory.example",
+    )
+
+
+class RuntimeIdentityProvisioningTests(unittest.TestCase):
+    def test_empty_database_identity_is_seeded_and_read_back_in_one_transaction(
+        self,
+    ):
+        database = FakeIdentityDatabase()
+
+        with database.transaction() as tx:
+            identity = initialize_or_verify_runtime_identity(tx, synthetic_settings())
+
+        self.assertEqual(
+            identity,
+            RuntimeIdentity(
+                target_owner="owner-a",
+                target_id="goal-memory-target",
+                database_generation="db-generation-1",
+                writer_generation="writer-generation-1",
+            ),
+        )
+        self.assertEqual(len(database.identity_rows), 1)
+        self.assertEqual(database.commits, 1)
+        self.assertEqual(database.rollbacks, 0)
+
+    def test_matching_identity_is_idempotent_and_never_uses_update(self):
+        database = FakeIdentityDatabase()
+
+        with database.transaction() as tx:
+            initialize_or_verify_runtime_identity(tx, synthetic_settings())
+        original = [dict(row) for row in database.identity_rows]
+
+        with database.transaction() as tx:
+            identity = initialize_or_verify_runtime_identity(tx, synthetic_settings())
+
+        self.assertEqual(database.identity_rows, original)
+        self.assertEqual(identity.target_id, "goal-memory-target")
+        self.assertEqual(database.commits, 2)
+        insert_sql = tx.executed[0][0].upper()
+        self.assertIn("ON CONFLICT (SINGLETON) DO NOTHING", insert_sql)
+        self.assertNotIn("UPDATE", insert_sql)
+
+    def test_conflicting_identity_is_not_overwritten_and_transaction_rolls_back(
+        self,
+    ):
+        existing = {
+            "singleton": True,
+            "target_owner": "owner-a",
+            "target_id": "different-target",
+            "database_generation": "db-generation-1",
+            "writer_generation": "writer-generation-1",
+        }
+        database = FakeIdentityDatabase([existing])
+
+        with self.assertRaises(RuntimeIdentityMismatchError):
+            with database.transaction() as tx:
+                initialize_or_verify_runtime_identity(tx, synthetic_settings())
+
+        self.assertEqual(database.identity_rows, [existing])
+        self.assertEqual(database.commits, 0)
+        self.assertEqual(database.rollbacks, 1)
 
 
 class PsycopgMigrationDatabaseTests(unittest.TestCase):

@@ -3,11 +3,99 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
+from dataclasses import dataclass
 from typing import Protocol
 
 from .config import Settings
 from .errors import GoalMemoryError
 from .migrations import MigrationTransaction
+
+
+_RUNTIME_IDENTITY_INSERT_SQL = """
+INSERT INTO goal_memory.runtime_identity (
+    singleton, target_owner, target_id, database_generation, writer_generation
+)
+VALUES (TRUE, %s, %s, %s, %s)
+ON CONFLICT (singleton) DO NOTHING
+"""
+_RUNTIME_IDENTITY_READ_SQL = """
+SELECT singleton, target_owner, target_id, database_generation, writer_generation
+FROM goal_memory.runtime_identity
+"""
+
+
+class RuntimeIdentityMismatchError(GoalMemoryError):
+    """The Goal Memory database identity is missing, malformed or conflicting."""
+
+    code = "runtime_identity_mismatch"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The Goal Memory PostgreSQL runtime identity does not match its trusted configuration."
+        )
+
+
+@dataclass(frozen=True)
+class RuntimeIdentity:
+    """Database-owned identity returned after a successful seed/readback."""
+
+    target_owner: str
+    target_id: str
+    database_generation: str
+    writer_generation: str
+
+
+def initialize_or_verify_runtime_identity(
+    tx: MigrationTransaction, settings: Settings
+) -> RuntimeIdentity:
+    """Seed an empty identity row once, or verify the existing row without replacing it.
+
+    Call only from the trusted Goal Memory provisioning path, inside one
+    transaction opened with the owner-authorized database identity. Ordinary
+    application startup must not call this function. On conflict it performs
+    no update; any missing, malformed or mismatched readback raises so the
+    caller's transaction rolls back.
+    """
+    expected = (
+        settings.target_owner,
+        settings.target_id,
+        settings.database_generation,
+        settings.writer_generation,
+    )
+    tx.execute(_RUNTIME_IDENTITY_INSERT_SQL, expected)
+    rows = tx.fetch_all(_RUNTIME_IDENTITY_READ_SQL)
+    if len(rows) != 1:
+        raise RuntimeIdentityMismatchError()
+
+    row = rows[0]
+    if row.get("singleton") is not True:
+        raise RuntimeIdentityMismatchError()
+    target_owner = row.get("target_owner")
+    target_id = row.get("target_id")
+    database_generation = row.get("database_generation")
+    writer_generation = row.get("writer_generation")
+    if (
+        not isinstance(target_owner, str)
+        or not target_owner.strip()
+        or target_owner != settings.target_owner
+        or not isinstance(target_id, str)
+        or not target_id.strip()
+        or target_id != settings.target_id
+        or not isinstance(database_generation, str)
+        or not database_generation.strip()
+        or database_generation != settings.database_generation
+        or not isinstance(writer_generation, str)
+        or not writer_generation.strip()
+        or writer_generation != settings.writer_generation
+    ):
+        raise RuntimeIdentityMismatchError()
+
+    return RuntimeIdentity(
+        target_owner=target_owner,
+        target_id=target_id,
+        database_generation=database_generation,
+        writer_generation=writer_generation,
+    )
 
 
 class PostgreSQLUnavailableError(GoalMemoryError):
