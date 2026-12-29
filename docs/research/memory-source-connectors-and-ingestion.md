@@ -161,6 +161,6 @@ Provider URLs are listed inline in §2 so an operator can inspect their current 
 - No dataset, email, attachment, private Slack message or arbitrary browser page was copied into Goal Memory.
 - No Memory append/search tool exists in the current runnable application yet; the contract/source policy does not prove a live PG commit, FTS result, BGE projection, Kaggle runtime, deployment or restore.
 - No source connector is run by the Goal Memory server. Caller-side connector use remains outside the MCP process.
-- No unit test applies to this source-grounded analysis. Acceptance is verified by full content readback through both the GitHub file and blob readers, matching the exact Git blob SHA, 167 lines and 23,433 characters; implementation/fault/live acceptance remains with the linked existing task owners.
+- No unit test applies to this source-grounded analysis. Acceptance is verified by full content readback through both the GitHub file and blob readers, matching the exact Git blob SHA, 167 lines and 23,510 characters; implementation/fault/live acceptance remains with the linked existing task owners.
 
 **Conclusion:** use existing source-native reads + caller-side bounded extraction + the typed Goal Memory `memory.append`; persist source identity/revision and provenance, not full source mirrors. Keep source freshness and revocation as explicit verification obligations owned by GM-0306, not an unverified automatic behavior.
