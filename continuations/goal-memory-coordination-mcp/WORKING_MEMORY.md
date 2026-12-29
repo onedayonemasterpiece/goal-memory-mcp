@@ -831,3 +831,32 @@ Do not build another general Task Supervisor. Add goal-centric memory, role coor
 **Disposition:** the report provides the required bounded source audit: fixed DevCoveer bridge loading, RKB typed receiver composition, private WSS route attachment, package/entrypoint boundaries, exact source paths/symbols and relevant tests, safe reuse recommendation and explicit UNKNOWNs. The tests are source-identified but NOT executed; no donor suite, Kaggle, PG, live WSS, deployment or production acceptance is claimed. GM-0013 is now ACCEPTED with the exact report SHA and both source pins in the canonical register. The existing GM-0014 architecture task is the correct linked follow-up and already depends on GM-0013 plus GM-0005/0006/0007; no duplicate follow-up task was created. Current ready source audits are GM-0005, GM-0006 and GM-0007.
 
 **No donor/runtime side effects:** neither regional-knowledge-base nor codex-devcoveer-mcp checkout was modified. Only the Goal Memory task register/worklog and the instruction policy files are being changed in this task window.
+
+## Entry 0038 — 2026-12-29 — Accepted GM-0005 PostgreSQL ownership source audit
+
+**Launcher job:** `680e480a-451f-4e46-9195-29a4a2440299`. **Canonical Goal Memory state at start:** clean `main` / `origin/main` at `5bab3fbbcf94c326f7eea8977a108f1ff849bceb`, one tool-addressable worktree `/home/dev/projects/goal-memory-mcp`. Fetched `origin/main` during this window; fresh remote SHA remained unchanged. No branch or second worktree was created.
+
+**Task:** GM-0005 (P0) accepted as a bounded source audit. Durable artifact: `docs/research/rkb-postgres-runtime.md`, 15,397 bytes, SHA-256 `e5707ed1f5fbcd0a1c556a4988d1de61181dd3d92b7d5ff08b0000aab28dc39a`. The report was read back from the canonical Goal Memory checkout.
+
+**Donor source freshness / preservation:**
+- GitHub `regional-knowledge-base` `origin/main` is `0330455890973d446295d96180c8175ac4aa793f`; this exact remote commit is the report's source pin.
+- The donor local checkout remains `main` at `2fe836d741b45c821fbc4ebca245c6e269e0855f`, 146 commits behind and dirty with tracked edits and numerous untracked runtime files/artifacts. It was not fetched, checked out, cleaned, staged, tested or modified.
+- Relevant pinned source blobs: `kaggle_owned_pg.py` `ffa4921e3b9ea23574f5eacab1ffb03d0c23bc2c`; `kaggle_target_runtime.py` `115e3d9a1b36a0d6200a2ffeeae01b5ec3b78e8d`; `kaggle_recovery_composition.py` `aa327df2614437f503cab812d7ac485f826e7005`; `kaggle_database_probe.py` `6ab71067b8ef9f894b00da71d32e4b0459cc0802`; `kaggle_schema_migrate.py` `548d09687e8cbc065b33e06ca361113e6f60c576`.
+
+**Accepted findings:**
+- RKB has one explicit generation-bound `OwnedPostgres` owner, with strictly separated `NEW_EMPTY_GENERATION` and `VERIFIED_INITIALIZED` modes. Existing initialized DB adoption requires verified restore capability before the reader pool and readiness become available.
+- The target validates database and writer generation against the singleton recovery ledger, uses the private Unix socket, and separates the read-only reader identity from the fixed writer role.
+- Native readiness checks the schema ledger/frontier and exact runtime versions; target readiness checks the selected database/schema/writer generation.
+- Migrations use a complete numbered verified bundle, one session advisory lock, per-file transactions with ledger SHA and same-generation retry/reconciliation after uncertain commit ACK.
+- The current migration helper is specific to `rkb_v4.schema_migrations` and its historical baseline; this is not a generic migration runner for a distinct `goal_memory` schema.
+- The source test inventory and hashes are documented. Tests were **not executed** in this audit; no live Kaggle, PG write/read, restore/restart, grants, deployed runtime or Goal Memory acceptance is claimed.
+
+**Automatic follow-up disposition (same window):**
+- Migration-ledger scope is covered by existing GM-0205; its acceptance text now explicitly excludes unchanged reuse of the RKB-specific `rkb_v4` ledger.
+- Shared target/authority/schema integration decision is covered by existing GM-0014; it now points to this audit SHA and requires an explicit `goal_memory` schema/grants/migration boundary.
+- Dataset restore proof is already GM-0007 / GM-0503; local integration/fault tests GM-0016 / GM-0501; real append/read-back GM-0510 and trace assembly GM-0518.
+- No new task was created because every material gap maps to an existing stable task and no independent unresolved scope was found. The register's first-wave READY text now points to GM-0006 and GM-0007 only.
+
+**Verification boundary:** remote source review and Goal Memory artifact/register readback only. No donor tests were run because the only local donor checkout is dirty/stale; no local Goal Memory code tests apply to this research-only task. No Kaggle or PG runtime was invoked.
+
+**Next task:** GM-0006 (P0) BgeQueue and resource admission audit; then GM-0007 Dataset recovery boundary audit. Keep GM-0014 OPEN and the overall Goal incomplete.
