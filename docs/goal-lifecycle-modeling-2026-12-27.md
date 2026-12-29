@@ -5,7 +5,7 @@ document_kind: evolving_architecture_model_and_scenario_catalog
 status: active_model_not_runtime_specification
 created_at: "2026-12-27"
 updated_at: "2026-12-29"
-model_version: 19
+model_version: 20
 architecture_ref: docs/goal-memory-coordination-mcp-2026-12-27.md
 simulation_script: tools/model_goal_lifecycle.py
 ---
@@ -1591,3 +1591,19 @@ Goal Memory's integrated acceptance must additionally prove:
 В первой версии зарегистрировано 81 атомарное задание: 3 начальные документационные/инвентаризационные задачи ACCEPTED, 9 независимых source-grounding задач READY и последующие design/build/test/deploy/owner-connection/release tasks OPEN по dependencies. Каждая оценена в 5–12 минут либо 5–10 минут, включая bootstrap/readback; hard stop — 20 минут. Число задач и критерии могут расширяться после каждого research/design результата, но ID уже принятой работы не переиспользуется.
 
 **Начальный порядок:** следующий task по register order — GM-0004 (RKB WSS/ASGI transport audit). Основной recurring Goal window исполняет одну READY/resumable microtask сам; child Launcher dispatch добавляет только подтверждённую независимую параллельность. Обычная инженерная неопределённость порождает bounded research task, а не BLOCKED_OWNER. Владелец нужен только для явных external steps, прежде всего ручного ChatGPT connection и включения recurring Goal lane после проверки target device.
+
+## 34. Owner correction and selected independent runtime topology — v20 (2026-12-29)
+
+Раздел 31, §32.2 пункт 4 и рекомендации §§32.4–32.5 сохранены как историческая модель v18/v19. Их предположение о live reuse RKB Kaggle PG/WSS/BgeQueue/Dataset **больше не является действующим архитектурным решением**. Нормативный owner correction находится в архитектуре Goal Memory §58; source-backed seam/ownership audits — GM-0013 и GM-0005/0006/0007.
+
+**Выбранная топология GM-0014:** один самостоятельный Goal Memory ASGI MCP application с фиксированными typed tools и стандартным MCP Streamable HTTP endpoint, плюс один отдельный Goal Memory-owned PostgreSQL instance в том же изолированном runtime target. PG доступен приложению только через private Unix socket; собственные database_generation/writer_generation, migration ledger, read/write roles and pools, readiness, backup/WAL and restore принадлежат Goal Memory. Один bounded indexing/admission path и resident BGE worker работают в том же target composition; canonical projection state остаётся в собственной PG. Отдельный WSS listener, RKB route/queue/worker, second broker, scheduler или store не добавляются.
+
+**Что переносится из RKB:** только проверенные свойства и порядок доказательств — typed allowlist, ATTACH/generation fencing как reference, duplicate-safe operation identity, distinction между transaction commit, transport ACK и real resource release, private PG ownership, readiness-before-serving и verified restore-before-writer-promotion. Конкретные RKB классы, database, schema, credentials, WSS route, BgeQueue, BGE process и Dataset не являются runtime dependencies Goal Memory.
+
+**Размещение и live acceptance не выведены из дизайна.** Dedicated Goal Memory Kaggle kernel/run и собственные PG/Dataset остаются кандидатом для обязательной Kaggle acceptance. Точный kernel/account/run, способ внешнего доступа к standalone MCP endpoint, resource ceiling, собственный PG startup, immutable snapshot и restore в этом окне не проверялись. Они остаются UNKNOWN в GM-0109, GM-0015/0016, GM-0503 и GM-0514–GM-0516. Нельзя подставлять RKB runtime/identity или объявлять Kaggle PASS по source/mock evidence.
+
+В одном изолированном runtime нет подтверждённой необходимости для отдельного WSS transport/remote worker: сначала реализуется прямой MCP request path и собственный PG. Разделённый remote compute path может быть добавлен только при наблюдаемом ограничении/необходимости и отдельном доказательстве его target ownership, authority и recovery. Не создавать общий plugin registrar в DevCoveer: проверенный GM-0013 source audit его не обнаружил.
+
+**Связанные задачи:** GM-0015/0016 — Goal Memory app/transport adapter and local fault contracts; GM-0104 — append/search flow; GM-0109 — target/deploy/restore operational contract; GM-0205/0206 — own migrations and grants; GM-0307 — own indexing/admission; GM-0503 — real own-PG restore proof; GM-0514–0516 — deployment and staging readiness. Это уточнение не добавляет сущностей и не создаёт новый backlog.
+
+**Граница доказательства:** этот раздел фиксирует source-backed architecture decision, не implementation. Standalone app, PostgreSQL, MCP endpoint, Kaggle kernel, persistent rows, restore, BGE retrieval, deployment and ChatGPT connection пока не приняты live receipts.
