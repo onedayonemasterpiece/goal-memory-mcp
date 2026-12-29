@@ -990,3 +990,23 @@ The earlier Entry 0039 “Next action: publish…” is now satisfied by PR #5 a
 **Canonical publication:** branch `chatgpt/gm0009-canonical-control-stores-20261229`, source commit `eeac952ad644a7af807b42fe0c748f3e850bed54`; PR [#11](https://github.com/onedayonemasterpiece/goal-memory-mcp/pull/11) was squash-merged to canonical `main` at `fc7029065617a3196d519c2f85fb829f8acbb93c` (`2026-12-29T02:32:48Z`), merge operation `op_65ddd7e1eefaf737a97e246d`. Fresh `origin/main` fetch matched the merge SHA and local checkout was fast-forwarded to it. Final report SHA-256 `b363e33359c268890a68e9de3550327ffcdce2a7251d01cc1feef2525dfbe649` (10,232 bytes); report Git blob `eb965c0363bc7343bf89ec754f7ade9586ec3848`. The corrected register digest references and this Worklog receipt are included in follow-up PR [#12](https://github.com/onedayonemasterpiece/goal-memory-mcp/pull/12), source commit `15770626452ba7be7f1b8cd1f18f9ec2c3a6068a`; the PR is the canonical publication receipt for these final metadata corrections. The overall product remains incomplete; `goal_done=false`.
 
 **Next task:** GM-0102 P0 READY — canonical Goal/Task/Incident/Problem/Hypothesis/owner-requirement and role-claim record mapping, using the accepted GM-0009 report.
+
+## Entry 0045 — 2026-12-29 — GM-0102 canonical record mapping accepted
+
+**Launcher:** job `14080775-a1cd-43d3-a9f9-fbae13732030`; this window closes as `done` with `goal_done=false`.
+
+**Canonical start checkpoint:** repository `onedayonemasterpiece/goal-memory-mcp`; only addressable checkout `/home/dev/projects/goal-memory-mcp`; start branch `main`, HEAD and fresh `origin/main` both `b2d06258adb07f68d906d1b248470a5023b4e588`; clean tracked/untracked state and workspace digest `1c4d972d4487898b0fbced4db3548adeb7fcf971ee20bdf49cfc29dc27c54601`. A bounded branch `chatgpt/gm0102-canonical-record-mapping-20261229` was created from that exact SHA. No open PR or pre-existing GM-0102 branch was found.
+
+**Selected task:** GM-0102, P0 READY, sole dependency GM-0009 ACCEPTED. Read the current canonical register, project `AGENTS.md`, `docs/TASK_WINDOW_CONTRACT.md`, `docs/TASK_PACKET_TEMPLATE.md`, architecture and lifecycle model, Working Memory tail and accepted GM-0009 report. Read the mandatory devserver-simplicity skill. No competing writer was observed in the one physical worktree.
+
+**GM-0102 result:** decision artifact `docs/design/canonical-record-mapping.md`, 14,353 bytes, SHA-256 `83f161c4259f29c7ef558513361a2b643f1ebd55d8152bf26d3ec9a06478c2d7`. It maps Goal, WorkItem/Task Register, owner requirements and proposals/decisions, Incidents, Problems, Hypotheses, role claims/worktree bindings, domain events/idempotency and memory to the separately owned Goal Memory PostgreSQL. It defines immutable revisions, authenticated owner-decision semantics, short single-PG-transaction mutation/receipt behavior, reuse boundaries for host and Launcher mechanisms, and the complete backup/restore boundary. RKB resources are excluded as live Goal Memory infrastructure.
+
+**Register transition:** `docs/IMPLEMENTATION_TASK_REGISTER.md` records GM-0102 ACCEPTED with exact artifact SHA. It promotes GM-0014, GM-0100, GM-0101 and GM-0103 to P0 READY; GM-0109 to P1 READY; GM-0010–GM-0012 remain P1 READY. All promotions follow accepted dependencies. Register SHA-256 after update: `36b964d6ef19aa5b9451e9be53eb0f8e7afa9bac6bb33159355f525f3aa5d869`.
+
+**Direct operation receipts:** branch creation `op_35015d16e314d7f1edf07bba`; `docs/design` creation `op_3212ed6429c2e1241753d461`; decision artifact write `op_26a14f8d6303dc424612bcb4`; register update `op_d544f4f7e7a6d03ccd081205`.
+
+**Verification boundary:** decision path and SHA read back; artifact content read back at beginning and end; register rows and current READY queue read back. This is a source-grounded design task, so no code test applies. No Goal Memory PG, schema migration, Kaggle, BGE, backup/restore, runtime, deployment or ChatGPT client connection was exercised. No live integration or product acceptance is implied.
+
+**Task-discovery disposition:** no new task is necessary. All implementation/contract/test/deployment findings map to existing GM-0014, GM-0105, GM-0108, GM-0112, GM-0205–GM-0210, GM-0109 and GM-0503. No new queue, store, lease, lock, scheduler or worktree manager is proposed.
+
+**Next task:** GM-0014 P0 READY — select and document the independent Goal Memory runtime topology, own PostgreSQL/transport/compute boundaries, lifecycle, readiness, backup and restore. Goal Memory implementation and all live acceptance remain incomplete.
