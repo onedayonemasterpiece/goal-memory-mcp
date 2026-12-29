@@ -779,3 +779,19 @@ Do not build another general Task Supervisor. Add goal-centric memory, role coor
 **Verification boundary:** artifact readback passed. No code tests were run for this research task. Donor test inventory is source-identified, not executed; no WSS egress, live Kaggle, PG write/read, restore or production Goal Memory handler/deployment acceptance is claimed.
 
 **Next task:** GM-0005 (P0) Kaggle PostgreSQL ownership audit. Then GM-0006 BgeQueue/admission audit. Keep goal incomplete and the recurring lane active.
+
+## Entry 0035 — 2026-12-29 — Decomposed extension-seam finding into analysis/design/build/test tasks
+
+**Owner correction applied:** a newly discovered implementation requirement must become canonical task-register entries, not remain only as an UNKNOWN in research or a handoff. This window adds a four-stage chain for the cross-repository Goal Memory integration seam discovered in GM-0004.
+
+**Canonical state at start:** goal-memory-mcp/main and origin/main both at 5a2b193c251b8e9168c7698d39a7edd388ce461c; checkout clean. Work is being performed on branch chatgpt/gm0013-16-extension-integration-20261229 from that exact main commit.
+
+**New tasks added to docs/IMPLEMENTATION_TASK_REGISTER.md:**
+- **GM-0013 — P0 READY, analysis:** audit DevCoveer host/runtime package loading, MCP composition, RKB route/broker registration and deploy entrypoints. Deliverable docs/research/rkb-goal-memory-extension-seam.md; exact source pins, extension hooks, identity/config propagation and supported/UNKNOWN findings.
+- **GM-0014 — P0 OPEN, architecture:** select a safe Goal Memory/RKB integration topology after GM-0013 plus PostgreSQL, BgeQueue and Dataset recovery ownership audits GM-0005/0006/0007. Deliverable docs/design/rkb-goal-memory-integration.md; exact typed contracts, module/registration boundary, ownership, ACK/resource/recovery semantics and rejected alternatives.
+- **GM-0015 — P0 OPEN, implementation:** build the smallest Goal Memory-owned runtime integration adapter on the verified seam after GM-0014 and MCP server foundation GM-0203. No second listener/worker/queue/database; any generic upstream change must be a separate explicit task.
+- **GM-0016 — P0 OPEN, testing:** contract/integration/fault tests for module discovery, actual application composition, authenticated typed registration, generation/reconnect/lost ACK, and separate read-result/resource-release semantics. Uses injected synthetic PG/queue adapters and makes no live Kaggle/PG claim.
+
+**Existing dependency graph updated:** GM-0104 and GM-0111 now depend on GM-0014; GM-0302 and GM-0305 depend on GM-0015; GM-0502 and GM-0510 depend on GM-0016. The stale “GM-0004 is next” ready-queue text was replaced with the current ready source audits GM-0005/0006/0007/0013. All four IDs were checked as unused before insertion.
+
+**Window scope:** task decomposition only. No source code, donor RKB repo, runtime, PG database, queue, Kaggle notebook or deployment was changed. The new implementation/test tasks remain OPEN and are not represented as delivered.
