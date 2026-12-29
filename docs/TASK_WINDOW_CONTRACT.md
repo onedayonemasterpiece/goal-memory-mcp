@@ -1,0 +1,69 @@
+# Task Window Execution Contract
+
+**Applies to:** every Goal Memory & Coordination MCP research, design, implementation, review and verification window.  
+**Canonical backlog:** [IMPLEMENTATION_TASK_REGISTER.md](IMPLEMENTATION_TASK_REGISTER.md).
+
+## One window, one bounded outcome
+
+A normal window has **8–15 minutes total**, including context reconstruction, and must finish within 20 minutes.
+
+| Activity | Budget |
+|---|---:|
+| Read task, latest handoff and only required source refs | 2–4 min |
+| Perform the bounded task | 4–9 min |
+| Focused verification/readback | 1–3 min |
+| Commit/checkpoint and update the register | 1–2 min |
+
+The budget is a sizing rule, not a promise that all tasks take exactly that long.
+
+## Required start sequence
+
+1. Read the one assigned task and its dependency/acceptance section in the canonical register.
+2. Resolve current `main` SHA and task status. Do not rely on an old prompt or stale status table.
+3. Read the last accepted artifact/receipt and only the named source sections necessary for this task.
+4. Confirm the task is still READY, its inputs are current and no other window is writing the same file/target.
+5. Record the task/attempt identity in its worklog or the task's checkpoint.
+
+Do not re-read the entire architecture or working-memory history for every task.
+
+## Required execution sequence
+
+1. Stay inside the task's stated scope and non-goals.
+2. Prefer one narrow research artifact, one decision, or one vertical code/test increment.
+3. For code, run the smallest relevant test and record the exact command and outcome. For research/design, cite exact files, symbols, commits and line/source refs.
+4. Read back the output from its canonical path. A successful write response alone is not enough.
+5. Update the task status and evidence in the one canonical register.
+6. Name the next READY task(s) and any new UNKNOWN as explicit follow-ups.
+
+## When the work does not fit
+
+- Stop expanding scope before the 20-minute ceiling.
+- Save the partial artifact to the canonical path and record the exact commit, changed paths, completed work units, remaining work and next action.
+- Set `CHECKPOINTED`, not `ACCEPTED`, unless all acceptance criteria passed.
+- Create a narrowly scoped child task for remaining work. Do not ask the owner to make an ordinary engineering decision that can be resolved by a bounded investigation.
+- A successor starts from the checkpoint and must not repeat accepted steps.
+
+## Continuation and failure rules
+
+- A window ending, timing out or disappearing does not complete or fail its logical task.
+- Before any consequential external action, reconcile the exact prior request/job/operation identity. Never retry an UNKNOWN result with a new identity.
+- Preserve the same preferred role worktree and dirty state; no automatic cleanup, reset or replacement checkout.
+- Keep one writer for a shared file, branch, schema migration or external target. Parallelize across independent research files or disjoint work.
+- Use `BLOCKED_OWNER` only for a specific owner-only decision/permission/manual action. Continue independent READY work.
+- A memory note, heartbeat, status update or opened chat is not productive progress unless accompanied by an accepted work unit/checkpoint.
+
+## What counts as complete
+
+A task is `ACCEPTED` only when its acceptance criteria are satisfied and the evidence is addressable: exact commit/blob SHA or provider receipt, changed paths, test/readback result, unresolved UNKNOWNs and next READY tasks.
+
+Do not conflate:
+- scheduled coordinator tick;
+- Launcher job creation;
+- message delivery;
+- executor `started`;
+- durable checkpoint;
+- accepted productive work unit;
+- task completion;
+- Goal achievement.
+
+These are separate milestones and need separate evidence.
