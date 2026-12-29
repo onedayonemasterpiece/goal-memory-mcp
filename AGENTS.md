@@ -1,0 +1,29 @@
+# Goal Memory MCP — repository instructions
+
+Applies to every recurring Goal window, research/design/implementation task, review, test and delegated executor in this repository. The canonical backlog is `docs/IMPLEMENTATION_TASK_REGISTER.md`; the operational procedure is `docs/TASK_WINDOW_CONTRACT.md`.
+
+## Automatic task discovery and registration — mandatory
+
+The owner has delegated routine internal task decomposition. **Do not wait for a reminder, approval or “пинок” to create an internal task-register entry.** Creating and linking tasks in the repository's existing register is part of the current task's normal closeout, not a separate request.
+
+Whenever analysis, implementation, testing, review or operational evidence reveals material work beyond the current task—such as a missing capability, required design decision, implementation gap, regression, necessary test, recovery/deployment step or actionable UNKNOWN—give it an explicit disposition before closing the current window:
+
+1. Search the current `main` register and relevant packets/artifacts by component, normalized problem, symptoms, root-cause hypothesis and expected outcome.
+2. If an existing task already covers it, update that task's scope/evidence/dependencies/status; do not make a duplicate. Reopen accepted work only when new evidence disproves acceptance or shows a regression.
+3. If it is distinct, necessary work, create a linked child/follow-up task in `docs/IMPLEMENTATION_TASK_REGISTER.md` in the same window. Allocate an unused stable `GM-XXXX` ID after checking the full register. Do not leave actionable work only in a report, handoff, UNKNOWN, TODO or commit message.
+4. Each entry must identify task type (use a title prefix such as `[ANALYSIS]`, `[ARCHITECTURE]`, `[IMPLEMENTATION]`, `[TEST]` or `[OPERATIONS]`), priority, status, estimate, dependencies, parent/discovery source, concrete deliverable, bounded scope/non-goals and independently verifiable acceptance criteria.
+5. Link the new task ID from the parent task's closeout/checkpoint and record the evidence that caused it to be created. A research task may be accepted for its own completed finding while its linked implementation task remains OPEN/READY; never imply the follow-up is complete.
+6. Set `READY` only when every required dependency is accepted and inputs are available; otherwise use `OPEN`. Use `BLOCKED_OWNER` only for an actual owner-only decision/permission/manual action, not an ordinary engineering unknown.
+7. Update the canonical register and merge the change to `main` before claiming the task is registered or relying on it in the next window. A feature branch or PR alone is not the canonical backlog.
+
+If no additional task is warranted, explicitly record why the current task fully resolves the finding or why the observation is non-actionable. Do not create speculative ticket piles: split only materially distinct, necessary deliverables. Analysis, architecture, implementation and testing are separate tasks when they have distinct outputs/acceptance; otherwise keep a focused test inside its implementation task.
+
+This is an automatic responsibility. **Do not ask the owner whether to create an ordinary engineering follow-up task.** Ask only for genuine owner authority, product-policy, credential/access or irreversible-action decisions. Continue independent work when one item is blocked.
+
+## General project safeguards
+
+- Read the canonical register, task packet, this file and the task-window contract before acting; resolve current `main` and preserve dirty/untracked work.
+- Keep one canonical backlog; do not create a second queue, registry, scheduler, lease or task database.
+- Keep tasks bounded to one inspectable deliverable and one short window where practical. Create a child task when required work cannot fit; preserve an exact checkpoint and next action.
+- Do not claim acceptance without the stated artifact/readback and source/test/receipt evidence. Distinguish local, synthetic, provider and production verification.
+- Keep product-specific code in this repository. Reuse existing RKB/DevCoveer infrastructure only after source/interface verification; do not invent duplicate runtime components.
