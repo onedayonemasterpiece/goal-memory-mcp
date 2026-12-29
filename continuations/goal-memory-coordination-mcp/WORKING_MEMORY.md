@@ -1634,3 +1634,15 @@ The settings loader is explicit/lazy (`Settings.from_env`); target/database/writ
 **Simplicity and task discovery:** used one existing PG/bootstrap transaction and `domain_events` receipt, retained the project idempotency contract, and added no service, store, queue, scheduler, public project tool, retry layer or controller. All material findings are resolved in GM-0526 and its GM-0523 contract revision or linked to existing GM-0524/0525; no speculative child task was created.
 
 **Next work:** once prerequisites permit, resume the local runtime/PG implementation path under GM-0015/GM-0016 and the checkpointed GM-0205 migration adapter; GM-0524 implements membership/bootstrap after its remaining dependencies. The final ChatGPT MCP connection remains manual owner action. This window does not complete the persistent Goal.
+
+---
+
+## Entry 0075 — GM-0526 canonical-main merge receipt — 2026-12-29
+
+- Pull request [#65](https://github.com/onedayonemasterpiece/goal-memory-mcp/pull/65), title `GM-0526: define trusted first project bootstrap`; GitHub terminal state `closed/merged`, squash merge, exactly 4 changed files / 107 additions / 14 deletions, no review submissions and no commit status checks returned.
+- Source branch `chatgpt/gm0526-first-project-provisioning-20261229`, source commit `fb74f830df36e9857eea3e6d41eddfeaf6c7f0a4`. Canonical squash merge commit: `2fecafca607a1638bdf8a0c578ce48e2b2c5d7a5`.
+- Fresh `git_fetch origin main` returned that exact SHA. `remote_head` independently confirmed fresh remote SHA and local `refs/remotes/origin/main` both equal `2fecafca607a1638bdf8a0c578ce48e2b2c5d7a5`; GitHub PR metadata and `fetch_commit` independently confirmed merged state, merge SHA and the exact four file paths.
+- Guarded `git_switch_ff` operation `op_8720ba589a50977e3d14429a` moved the sole `/home/dev/projects/goal-memory-mcp` checkout from the feature branch to `main` at that SHA. Post-switch readback: branch `main`, HEAD=origin/main, ahead=0/behind=0, clean=true, no staged/unstaged/untracked/conflict paths.
+- GitHub default-branch file readback confirms merged paths: research artifact blob `9f9cd676cf9f4490945cb018626beb66723b7df7`, access-control contract blob `dfc749f4ea1571c32e982d3d84170bb32d35721d`, register blob `7a8f34907b7831fe414193c9123a3553c8f0d31c`. Local byte-level SHA-256 values remain those recorded in Entry 0074 and GM-0526/GM-0523 register rows.
+- Docs/research-only PR; no workflow/status checks were returned and no executable code test applies. This receipt confirms canonical-main publication only; it does not upgrade the design task into PG, authenticated MCP, Kaggle, deployment or live authorization acceptance.
+- Overall Goal remains active (`goal_done=false`).
