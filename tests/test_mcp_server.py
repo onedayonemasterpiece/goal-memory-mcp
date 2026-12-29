@@ -9,6 +9,7 @@ from mcp import Client
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings
+from goal_memory_mcp.config import Settings
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.testclient import TestClient
@@ -17,6 +18,7 @@ from goal_memory_mcp.runtime import (
     AuthenticatedPrincipal,
     RuntimeAdapters,
     RuntimeAdaptersUnavailableError,
+    RuntimeReadinessSnapshot,
     create_server,
 )
 from goal_memory_mcp.server import main
@@ -48,6 +50,26 @@ def synthetic_auth_settings() -> AuthSettings:
         issuer_url=AUTH_ISSUER,
         resource_server_url=AUTH_RESOURCE,
         validate_token_resource=True,
+    )
+
+
+def synthetic_settings() -> Settings:
+    return Settings.from_env(
+        {
+            "GOAL_MEMORY_TARGET_OWNER": "synthetic-owner",
+            "GOAL_MEMORY_TARGET_ID": "synthetic-target",
+            "GOAL_MEMORY_PG_SOCKET_DIR": "/run/goal-memory-test",
+            "GOAL_MEMORY_PG_DATA_DIR": "/var/lib/goal-memory-test/pg",
+            "GOAL_MEMORY_PG_DATABASE": "goal_memory_test",
+            "GOAL_MEMORY_DATABASE_GENERATION": "synthetic-db-generation",
+            "GOAL_MEMORY_WRITER_GENERATION": "synthetic-writer-generation",
+            "GOAL_MEMORY_PG_MAJOR_VERSION": "16",
+            "GOAL_MEMORY_MIGRATIONS_DIR": "/opt/goal-memory-test/migrations",
+            "GOAL_MEMORY_READER_POOL_SIZE": "2",
+            "GOAL_MEMORY_WRITER_POOL_SIZE": "1",
+            "GOAL_MEMORY_AUTH_ISSUER": AUTH_ISSUER,
+            "GOAL_MEMORY_AUTH_AUDIENCE": AUTH_RESOURCE,
+        }
     )
 
 
@@ -83,6 +105,24 @@ class SyntheticGoalMemoryDatabase:
 
     def __init__(self) -> None:
         self.calls: list[dict[str, object]] = []
+        self.readiness_calls = 0
+        self.readiness_error: Exception | None = None
+        self.readiness = RuntimeReadinessSnapshot(
+            target_owner="synthetic-owner",
+            target_id="synthetic-target",
+            database_name="goal_memory_test",
+            database_connected=True,
+            database_generation="synthetic-db-generation",
+            writer_generation="synthetic-writer-generation",
+            postgres_major_version=16,
+            schema_version=1,
+            schema_ready=True,
+            extensions_ready=True,
+            reader_pool_ready=True,
+            writer_pool_ready=True,
+            recovery_ready=True,
+            indexing_worker_ready=True,
+        )
 
     async def read_bootstrap(self, **kwargs):
         self.calls.append(kwargs)
@@ -98,6 +138,12 @@ class SyntheticGoalMemoryDatabase:
                 kwargs["known_requirement_revisions"]
             ),
         }
+
+    async def read_readiness(self) -> RuntimeReadinessSnapshot:
+        self.readiness_calls += 1
+        if self.readiness_error is not None:
+            raise self.readiness_error
+        return self.readiness
 
 
 def synthetic_adapters(
@@ -122,7 +168,9 @@ def synthetic_adapters(
 class MCPServerSmokeTest(unittest.IsolatedAsyncioTestCase):
     async def test_fixed_registry_and_bootstrap_call_use_injected_adapters(self) -> None:
         adapters, database = synthetic_adapters()
-        server = create_server(adapters, auth_settings=synthetic_auth_settings())
+        server = create_server(
+            adapters, auth_settings=synthetic_auth_settings(), settings=synthetic_settings()
+        )
 
         with patch(
             "goal_memory_mcp.runtime.get_access_token",
@@ -168,7 +216,9 @@ class MCPServerSmokeTest(unittest.IsolatedAsyncioTestCase):
             principal_resolver=SyntheticPrincipalResolver(None),
             token_verifier=adapters.token_verifier,
         )
-        server = create_server(adapters, auth_settings=synthetic_auth_settings())
+        server = create_server(
+            adapters, auth_settings=synthetic_auth_settings(), settings=synthetic_settings()
+        )
 
         with patch("goal_memory_mcp.runtime.get_access_token", return_value=None):
             async with Client(server, mode="legacy", raise_exceptions=False) as client:
@@ -181,7 +231,9 @@ class MCPServerSmokeTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_invalid_revision_list_is_rejected_before_database_access(self) -> None:
         adapters, database = synthetic_adapters()
-        server = create_server(adapters, auth_settings=synthetic_auth_settings())
+        server = create_server(
+            adapters, auth_settings=synthetic_auth_settings(), settings=synthetic_settings()
+        )
 
         with patch(
             "goal_memory_mcp.runtime.get_access_token",
@@ -206,7 +258,9 @@ class MCPServerSmokeTest(unittest.IsolatedAsyncioTestCase):
 class MCPHTTPAuthTest(unittest.TestCase):
     def test_streamable_http_rejects_bad_tokens_and_resolves_verified_identity(self) -> None:
         adapters, _ = synthetic_adapters()
-        server = create_server(adapters, auth_settings=synthetic_auth_settings())
+        server = create_server(
+            adapters, auth_settings=synthetic_auth_settings(), settings=synthetic_settings()
+        )
 
         @server.custom_route("/__test-auth-context", methods=["GET"])
         async def auth_context_probe(request: Request) -> JSONResponse:
@@ -250,6 +304,85 @@ class MCPHTTPAuthTest(unittest.TestCase):
         )
 
 
+class MCPHealthReadinessTest(unittest.TestCase):
+    def test_liveness_is_independent_of_unready_database_and_worker(self) -> None:
+        adapters, database = synthetic_adapters()
+        database.readiness = RuntimeReadinessSnapshot(
+            target_owner="rkb-owner",
+            target_id="rkb-target",
+            database_name="rkb_v4",
+            database_connected=False,
+            database_generation="synthetic-db-generation",
+            writer_generation="stale-writer-generation",
+            postgres_major_version=16,
+            schema_version=0,
+            schema_ready=False,
+            extensions_ready=False,
+            reader_pool_ready=False,
+            writer_pool_ready=False,
+            recovery_ready=False,
+            indexing_worker_ready=False,
+        )
+        server = create_server(
+            adapters, auth_settings=synthetic_auth_settings(), settings=synthetic_settings()
+        )
+
+        with TestClient(server.streamable_http_app(host="127.0.0.1")) as client:
+            live = client.get("/health/live")
+            ready = client.get("/health/ready")
+
+        self.assertEqual(live.status_code, 200)
+        self.assertEqual(live.json(), {"status": "live"})
+        self.assertEqual(ready.status_code, 503)
+        self.assertEqual(ready.json()["status"], "not_ready")
+        self.assertFalse(ready.json()["checks"]["target_owner_matches"])
+        self.assertFalse(ready.json()["checks"]["target_id_matches"])
+        self.assertFalse(ready.json()["checks"]["database_name_matches"])
+        self.assertFalse(ready.json()["checks"]["database_connected"])
+        self.assertFalse(ready.json()["checks"]["writer_generation_matches"])
+        self.assertFalse(ready.json()["checks"]["extensions_ready"])
+        self.assertFalse(ready.json()["checks"]["recovery_ready"])
+        self.assertFalse(ready.json()["checks"]["indexing_worker_ready"])
+        self.assertEqual(database.readiness_calls, 1)
+
+    def test_readiness_reports_only_sanitized_generation_schema_and_tool_state(self) -> None:
+        adapters, database = synthetic_adapters()
+        server = create_server(
+            adapters, auth_settings=synthetic_auth_settings(), settings=synthetic_settings()
+        )
+
+        with TestClient(server.streamable_http_app(host="127.0.0.1")) as client:
+            response = client.get("/health/ready")
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["status"], "ready")
+        self.assertEqual(body["database_generation"], "synthetic-db-generation")
+        self.assertEqual(body["writer_generation"], "synthetic-writer-generation")
+        self.assertEqual(body["schema_version"], 1)
+        self.assertEqual(body["registered_tools"], ["goal.bootstrap"])
+        self.assertTrue(all(body["checks"].values()))
+        self.assertEqual(database.readiness_calls, 1)
+
+    def test_readiness_sanitizes_adapter_errors(self) -> None:
+        adapters, database = synthetic_adapters()
+        database.readiness_error = RuntimeError("private-password-and-query")
+        server = create_server(
+            adapters, auth_settings=synthetic_auth_settings(), settings=synthetic_settings()
+        )
+
+        with TestClient(server.streamable_http_app(host="127.0.0.1")) as client:
+            response = client.get("/health/ready")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(
+            response.json(),
+            {"status": "not_ready", "reason": "database_unavailable"},
+        )
+        self.assertNotIn("private-password-and-query", response.text)
+        self.assertEqual(database.readiness_calls, 1)
+
+
 class MCPEntrypointTest(unittest.TestCase):
     def test_entrypoint_requires_adapters_instead_of_serving_empty_registry(self) -> None:
         with patch("goal_memory_mcp.server.Settings.from_env"):
@@ -257,11 +390,9 @@ class MCPEntrypointTest(unittest.TestCase):
                 main()
 
     def test_entrypoint_uses_loopback_streamable_http_with_injected_adapters(self) -> None:
-        from types import SimpleNamespace
-
         adapters, _ = synthetic_adapters()
         server = Mock()
-        settings = SimpleNamespace(auth_issuer=AUTH_ISSUER, auth_audience=AUTH_RESOURCE)
+        settings = synthetic_settings()
         with (
             patch("goal_memory_mcp.server.Settings.from_env", return_value=settings) as load_settings,
             patch("goal_memory_mcp.server.create_server", return_value=server) as compose,
@@ -270,7 +401,7 @@ class MCPEntrypointTest(unittest.TestCase):
 
         load_settings.assert_called_once_with()
         compose.assert_called_once_with(
-            adapters, auth_settings=synthetic_auth_settings()
+            adapters, auth_settings=synthetic_auth_settings(), settings=settings
         )
         server.run.assert_called_once_with(
             transport="streamable-http",

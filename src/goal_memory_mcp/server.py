@@ -23,5 +23,5 @@ def main(adapters: RuntimeAdapters | None = None) -> None:
         resource_server_url=settings.auth_audience,
         validate_token_resource=True,
     )
-    server = create_server(adapters, auth_settings=auth_settings)
+    server = create_server(adapters, auth_settings=auth_settings, settings=settings)
     server.run(transport="streamable-http", host="127.0.0.1", port=8000)
