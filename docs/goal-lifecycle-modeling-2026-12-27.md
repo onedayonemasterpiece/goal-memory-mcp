@@ -1583,3 +1583,11 @@ Goal Memory's integrated acceptance must additionally prove:
 
 **Операционный разрыв ещё не закрыт:** пока не доказаны active recurring Goal lane, exact MAYAK target, deployed Host→Launcher callback, atomic claim+dispatch и throughput под реальной нагрузкой. Значит, дизайн не требует нового scheduler и теперь задаёт полную процедуру его проверки, но production guarantee нельзя заявить до G432–G438. Следующий implementation task должен в первую очередь подтвердить live wiring и закрыть этот acceptance matrix, прежде чем добавлять новые архитектурные слои.
 
+
+### 33.7. Реестр исполнимой декомпозиции
+
+Канонический implementation backlog создан в `docs/IMPLEMENTATION_TASK_REGISTER.md`. Это единственный bootstrap registry до тех пор, пока Goal Memory Task Register не реализован и не принят; после этого stable task IDs мигрируют в runtime Task Register, без параллельного списка. Короткий operating contract — `docs/TASK_WINDOW_CONTRACT.md`, packet schema/example — `docs/TASK_PACKET_TEMPLATE.md`, verified initial repository inventory — `docs/research/repository-baseline.md`.
+
+В первой версии зарегистрировано 81 атомарное задание: 3 начальные документационные/инвентаризационные задачи ACCEPTED, 9 независимых source-grounding задач READY и последующие design/build/test/deploy/owner-connection/release tasks OPEN по dependencies. Каждая оценена в 5–12 минут либо 5–10 минут, включая bootstrap/readback; hard stop — 20 минут. Число задач и критерии могут расширяться после каждого research/design результата, но ID уже принятой работы не переиспользуется.
+
+**Начальный порядок:** следующий task по register order — GM-0004 (RKB WSS/ASGI transport audit). Основной recurring Goal window исполняет одну READY/resumable microtask сам; child Launcher dispatch добавляет только подтверждённую независимую параллельность. Обычная инженерная неопределённость порождает bounded research task, а не BLOCKED_OWNER. Владелец нужен только для явных external steps, прежде всего ручного ChatGPT connection и включения recurring Goal lane после проверки target device.
