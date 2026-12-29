@@ -1057,6 +1057,8 @@ The earlier Entry 0039 “Next action: publish…” is now satisfied by PR #5 a
 
 **Next tasks:** GM-0101, GM-0103 and GM-0104 remain P0 READY; GM-0104 carries the next direct memory-flow critical path. Keep the Goal enabled and the overall product incomplete; do not set `goal_done=true`.
 
+
+
 ## Entry 0048 — 2026-12-29 — GM-0101 core outcome and MUST traceability accepted
 
 **Launcher:** job `a0bf5a8e-9346-4399-845a-417f9992a28b`; start report recorded as `started`. This execution window reports `done`; persistent Goal Memory lane remains active and `goal_done=false`.
@@ -1076,3 +1078,21 @@ The earlier Entry 0039 “Next action: publish…” is now satisfied by PR #5 a
 **Task-discovery disposition:** the superseded RKB/PG wording is resolved by existing owner correction §58 and GM-0014; runtime and adapter unknowns are already in GM-0015/0016 and linked implementation/live gates; append, control and retrieval details are covered by GM-0104, GM-0111/0112 and existing implementation/test tasks. All 21 matrix requirements map to existing IDs. No materially distinct necessary follow-up was found; do not duplicate them.
 
 **Next task:** GM-0103 — MCP bootstrap and review tool contract (P0 READY). GM-0104 remains independently READY and follows as the memory append/search data-flow contract. Continue recurring execution; keep the persistent Goal enabled and `goal_done=false` until all runtime, persistence, security, recovery, local test-suite, Kaggle live gates, deployment/readiness and manual owner connection criteria are actually verified.
+
+## Entry 0049 — 2026-12-29 — GM-0103 bootstrap/review contract accepted
+
+**Launcher:** job `4a72b94b-52b3-477e-b50d-1f4ba58999ff`; start report recorded as `started`. Window result: bounded design artifact completed; persistent Goal remains enabled and `goal_done=false`.
+
+**Canonical start:** repository `onedayonemasterpiece/goal-memory-mcp`; resolved checkout `/home/dev/projects/goal-memory-mcp`; one tool-addressable worktree. Fresh `origin/main` and local `main` were both `7742dbe99711702302ccb1296adac65d4dd2b723`; branch started from that SHA, with no tracked changes. The devserver-simplicity skill was read before planning. Applicable `AGENTS.md`, `TASK_WINDOW_CONTRACT.md`, `TASK_PACKET_TEMPLATE.md`, README, task register, architecture, lifecycle model, runtime architecture, canonical record mapping, execution-mode decision, requirements traceability and prior Worklog were read.
+
+**Selected task:** GM-0103 / r1, P0 READY, dependencies GM-0004/0005/0009 ACCEPTED; no existing Codex task/work item or competing writer was present. A host Work record was opened as `work_00ef6641b5a735b6a1fea358`. Local task branch: `chatgpt/gm-0103-bootstrap-contract-20261229`, created from `7742dbe99711702302ccb1296adac65d4dd2b723`.
+
+**Accepted artifact:** `docs/design/mcp-bootstrap-contract.md`, 206 lines / 18,059 bytes, final SHA-256 `d5cd1e963a7fd70d6e13b92da68a624fad4a569028de3b11fa410df077785f71`. Defines fixed read-only Goal Memory MCP tools `goal.bootstrap`, `goal.get/list/review`, `task.get/list/next`, `task.continuation_context`; bounded inputs/outputs; authenticated project/Goal scope; source/revision/freshness envelope; authority distinction between verified facts, accepted owner decisions, proposals, claims, observations and UNKNOWN; empty-result vs unavailable-source behavior; continuation ambiguity; fixed tool discovery and its non-equivalence to PG readiness. Mutations, memory search/append, worktree, health/readiness and Launcher dispatch are explicitly excluded.
+
+**Source basis:** GM-0004 WSS/ASGI audit (SHA-256 `9a76d2a0fd8df28c65624b3063710858b3a23857e5c97aebf0dabc23cc9e8a48`); GM-0005 PG ownership audit (`df39be6d99a681c0b3f8a8c2b0d30e4f606279d65a324d67bb29cd796e868967`); GM-0009 control-store audit (`b363e33359c268890a68e9de3550327ffcdce2a7251d01cc1feef2525dfbe649`); GM-0102 record mapping (`fbf4acd65f353fd8940cb5540b996a756b95ccabb31119e2bb91097c98361726`); GM-0014 independent runtime architecture (`d4079e65fcc4073f64d43de40ef4c70e637d5468b0e0858b68f21c087d74bd68`); GM-0100 execution mode (`1c59a4ddc8b17b29a423297fbb6eb3295c2239b7bfd560e0c4bd87f8e86ec239`); GM-0101 requirements traceability (`e2fa10f12db9c301b460e54620697a68c63789ea566969952ab9f8666f091805`). The canonical owner correction requires Goal Memory's own PG/runtime; all RKB resources are source-pattern references only.
+
+**Verification boundary:** after removing three trailing spaces, full readback was repeated across lines 1–100, 101–200 and 201–206; artifact SHA/size were independently recomputed and match the canonical register. This is a source-grounded contract task; no code test applies. No MCP app, PG query, database migration, Kaggle operation, provider runtime, deployment, ChatGPT connection or live readiness was exercised. Tool inventory is a contract, not implementation acceptance.
+
+**Task-discovery disposition — no new ID:** implementation/test gaps found are already covered by GM-0105/0108/0111/0112/0204/0207/0208/0401/0402/0405/0413/0501/0507. The static register is updated to mark GM-0103 ACCEPTED and move GM-0104 to the first P0 READY slot. No second queue or new mechanism was added.
+
+**Operations note:** the initial `git_switch_ff` attempt reported `fetch_failed` because the newly created local branch had not yet been published remotely; recovery readback verified the intended branch was already current at the exact starting HEAD, clean, and no competing worktree existed. The operation remained recorded as an unsuccessful fetch/switch attempt; it was not blindly replayed. The initial commit was denied by Git's whitespace patch check; three trailing spaces were removed from the artifact header and register/Worklog checksum and byte-count references were corrected to the final source.
