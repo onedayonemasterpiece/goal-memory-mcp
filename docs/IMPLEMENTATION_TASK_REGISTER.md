@@ -195,7 +195,7 @@ These tasks convert research into decision documents. Keep them narrow; each pro
 
 ## 5. Initial ready queue
 
-The initial baseline, window contract and packet template have been accepted. The independent source-grounding tasks GM-0004–GM-0012 are now READY; each writes to its own file so these audits may run in parallel without shared-file conflicts.
+The initial baseline, window contract and packet template have been accepted. GM-0004–GM-0012 were the initial independent source-grounding queue; GM-0004 is now ACCEPTED and the remaining audits retain their individual READY status. GM-0013 adds the newly identified host/runtime integration-seam analysis. Each research task writes to its own file so independent audits may run in parallel without shared-file conflicts.
 
 **Current READY work:** GM-0004 has been accepted. The next source-grounding audits are GM-0005 (PostgreSQL owner), GM-0006 (BgeQueue/admission), GM-0007 (Dataset recovery), and GM-0013 (host/runtime extension seam). These are separate, bounded research tasks; their findings feed GM-0014 before implementation proceeds. The order reflects dependency readiness, not a claim that later tasks are already complete.
 
