@@ -35,6 +35,7 @@ SELECT current_database() AS database_name,
 _READ_ONLY_REPEATABLE_READ_SQL = (
     "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"
 )
+_REPEATABLE_READ_SQL = "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"
 
 
 class RuntimeIdentityMismatchError(GoalMemoryError):
@@ -144,15 +145,15 @@ class PostgreSQLRuntimeAttestation:
 
 
 def attest_postgres_runtime(
-    tx: MigrationTransaction, settings: Settings
+    tx: MigrationTransaction, settings: Settings, *, read_only: bool = True
 ) -> PostgreSQLRuntimeAttestation:
     """Read server identity, protected generation and schema from one stable snapshot.
 
-    READ COMMITTED gives each SELECT its own snapshot even inside a transaction.
-    The first statement therefore fixes REPEATABLE READ and READ ONLY before
-    any observations are taken.
+    The first statement fixes REPEATABLE READ before any observations. Read-only
+    adapters additionally request READ ONLY; write-capable adapters retain their
+    transaction's write capability while verifying the target before yielding it.
     """
-    tx.execute(_READ_ONLY_REPEATABLE_READ_SQL)
+    tx.execute(_READ_ONLY_REPEATABLE_READ_SQL if read_only else _REPEATABLE_READ_SQL)
     rows = tx.fetch_all(_RUNTIME_SERVER_FACTS_SQL)
     if len(rows) != 1:
         raise PostgreSQLTargetMismatchError()
@@ -204,6 +205,15 @@ def attest_postgres_runtime(
         runtime_identity=identity,
         migration_frontier=frontier,
     )
+
+class PostgreSQLSchemaNotReadyError(GoalMemoryError):
+    """The configured Goal Memory database has not reached its full schema frontier."""
+
+    code = "postgres_schema_not_ready"
+
+    def __init__(self) -> None:
+        super().__init__("The Goal Memory PostgreSQL schema frontier is incomplete.")
+
 
 class PostgreSQLUnavailableError(GoalMemoryError):
     """The configured Goal Memory PostgreSQL endpoint cannot be opened."""
@@ -292,6 +302,47 @@ class PsycopgMigrationDatabase:
 
     def close(self) -> None:
         """Close the owned pool during target-runtime shutdown."""
+        self._pool.close()
+
+
+class PsycopgGenerationBoundDatabase:
+    """Generation-attested transaction port for an existing Goal Memory PG pool.
+
+    Construct one instance around each role-specific pool. Every new transaction
+    attests server identity, the protected target/database/writer generation and
+    the checksummed schema frontier before yielding it to callers. Attestation
+    and subsequent SQL share one REPEATABLE READ snapshot. Reader pools use
+    READ ONLY; writer pools retain write capability. This per-acquisition check
+    does not drain an already-open writer transaction or coordinate handover:
+    the trusted owner must quiesce the old writer before changing generations.
+    This class neither creates roles nor grants privileges; the caller supplies
+    the correctly provisioned pool. Trusted migration/identity seeding remains
+    in the separate PsycopgMigrationDatabase provisioning path.
+    """
+
+    def __init__(
+        self, pool: _ConnectionPool, settings: Settings, *, read_only: bool
+    ) -> None:
+        self._pool = pool
+        self._settings = settings
+        self._read_only = read_only
+
+    @contextmanager
+    def transaction(self):
+        """Fence one pool transaction before exposing it to application SQL."""
+        with self._pool.connection() as connection:
+            with connection.transaction():
+                with connection.cursor() as cursor:
+                    tx = PsycopgMigrationTransaction(cursor)
+                    attestation = attest_postgres_runtime(
+                        tx, self._settings, read_only=self._read_only
+                    )
+                    if not attestation.schema_ready:
+                        raise PostgreSQLSchemaNotReadyError()
+                    yield tx
+
+    def close(self) -> None:
+        """Close this adapter's role-specific pool."""
         self._pool.close()
 
 

@@ -12,7 +12,9 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from goal_memory_mcp.postgres import (
+    PsycopgGenerationBoundDatabase,
     PsycopgMigrationDatabase,
+    PostgreSQLSchemaNotReadyError,
     PostgreSQLUnavailableError,
 )
 from goal_memory_mcp.config import Settings
@@ -463,6 +465,71 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
             self.assertFalse(result.schema_ready)
             self.assertEqual(pool.connection_value.commits, 1)
             self.assertEqual(pool.connection_value.rollbacks, 0)
+
+
+    def test_generation_bound_writer_attests_before_yield_in_same_transaction(self):
+        with self.runtime_fixture() as (settings, pool):
+            database = PsycopgGenerationBoundDatabase(pool, settings, read_only=False)
+            statement = "INSERT INTO goal_memory.sample (id) VALUES (%s)"
+            with database.transaction() as tx:
+                tx.execute(statement, (7,))
+
+            executed = pool.connection_value.cursor_value.executed
+            self.assertEqual(
+                executed[0], ("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ", ())
+            )
+            self.assertIn("current_database()", executed[1][0])
+            self.assertIn("FROM goal_memory.runtime_identity", executed[2][0])
+            self.assertIn("FROM goal_memory.schema_migrations", executed[3][0])
+            self.assertEqual(executed[4], (statement, (7,)))
+            self.assertEqual(pool.connection_value.commits, 1)
+            self.assertEqual(pool.connection_value.rollbacks, 0)
+            self.assertEqual(pool.connection_value.releases, 1)
+
+    def test_generation_bound_reader_keeps_transaction_read_only(self):
+        with self.runtime_fixture() as (settings, pool):
+            database = PsycopgGenerationBoundDatabase(pool, settings, read_only=True)
+            with database.transaction() as tx:
+                tx.execute("SELECT 1")
+
+            executed = pool.connection_value.cursor_value.executed
+            self.assertEqual(
+                executed[0],
+                (
+                    "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY",
+                    (),
+                ),
+            )
+            self.assertEqual(executed[4], ("SELECT 1", ()))
+            self.assertEqual(pool.connection_value.commits, 1)
+
+    def test_generation_mismatch_never_yields_writer_transaction(self):
+        with self.runtime_fixture(
+            identity_overrides={"writer_generation": "stale-writer"}
+        ) as (settings, pool):
+            database = PsycopgGenerationBoundDatabase(pool, settings, read_only=False)
+            with self.assertRaises(RuntimeIdentityMismatchError):
+                with database.transaction() as tx:
+                    tx.execute("DELETE FROM goal_memory.sample")
+
+            executed = pool.connection_value.cursor_value.executed
+            self.assertEqual(len(executed), 3)
+            self.assertFalse(any("DELETE FROM" in sql for sql, _ in executed))
+            self.assertEqual(pool.connection_value.commits, 0)
+            self.assertEqual(pool.connection_value.rollbacks, 1)
+
+    def test_incomplete_schema_never_yields_reader_transaction(self):
+        with self.runtime_fixture(partial_frontier=True) as (settings, pool):
+            database = PsycopgGenerationBoundDatabase(pool, settings, read_only=True)
+            with self.assertRaises(PostgreSQLSchemaNotReadyError):
+                with database.transaction() as tx:
+                    tx.execute("SELECT 1")
+
+            executed = pool.connection_value.cursor_value.executed
+            self.assertEqual(len(executed), 4)
+            self.assertFalse(any(sql == "SELECT 1" for sql, _ in executed))
+            self.assertEqual(pool.connection_value.commits, 0)
+            self.assertEqual(pool.connection_value.rollbacks, 1)
 
 
 if __name__ == "__main__":
