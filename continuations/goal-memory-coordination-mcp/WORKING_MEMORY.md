@@ -1559,3 +1559,12 @@ The settings loader is explicit/lazy (`Settings.from_env`); target/database/writ
 - Simplicity review: reused the existing persistent Goal lane, native Launcher status/reconciliation/retry actions and canonical task register. Added no scheduler, timer, queue, broker, event bus, lease/lock manager, second Launcher, child callback or fallback device.
 - Automatic task discovery: all new operational gaps are already assigned to GM-0407/GM-0409/GM-0505/GM-0512 (optional callback, idempotency, serial progress and live dispatch acceptance) and GM-0509/GM-0513 (manual MCP connection/owner activation). No materially distinct task was discovered; no new GM ID allocated.
 - Next READY task: GM-0210, P1 role claim/attempt/checkpoint record mapping. Persistent Goal remains active; this window is not Goal completion.
+
+## GM-0408 canonical-main merge receipt — 2026-12-29
+
+- Pull request: [#59](https://github.com/onedayonemasterpiece/goal-memory-mcp/pull/59), title `GM-0408: add recurring Goal prompt and setup guide`; terminal GitHub state `closed/merged`, mergeable before merge, 1 commit / 5 changed files / 177 additions / 2 deletions, no review submissions or review threads.
+- Source branch head: `chatgpt/gm0408-recurring-goal-prompt-20261229` at `bbcacf3f34c45f8ef9a76c0f08df038da4dc5c9e`.
+- Canonical squash merge commit and verified fresh `origin/main`: `f94b936d425df31f8cc2566ed83fbc3ea88c9a48`; GitHub PR metadata reports this exact `merge_commit_sha`. Local checkout fast-forwarded back to `main` at that SHA; one addressable worktree, clean immediately after sync.
+- Default-branch GitHub readback confirmed `docs/operations/GOAL_RUN_PROMPT.md` blob `da0118b6b43c8fb8c1025acb88ccfa45506bb860` (6,645 JS code units / 6,647 UTF-8 bytes), `docs/operations/GOAL_RUN_SETUP.md` blob `655d52214841ebc77d632b654b0594940c1cd97a` (7,894 JS code units / 7,906 UTF-8 bytes), README links to both documents, and `GM-0408=ACCEPTED` plus READY queue starting GM-0210/GM-0406/GM-0526.
+- Commit workflow/status inspection returned no workflow runs and no commit status checks for the PR head. Docs-only scope: no executable code test applies; this is not CI or runtime acceptance.
+- The canonical task row now links PR #59 and records the merge SHA. This is the exact delivery receipt for the accepted GM-0408 artifacts; all non-documentation/live acceptance limits listed above remain in force.
