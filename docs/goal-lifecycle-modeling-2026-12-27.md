@@ -1520,10 +1520,10 @@ Goal Memory's integrated acceptance must additionally prove:
 
 Система обязана содержать два независимых, но согласованных пути:
 
-1. **Recurring coordinator lane:** существующий Task Launcher persistent goal (`chatgpt_goal_set`) запускает ограниченное новое coordinator window по owner-approved `interval_minutes`. В нём выполняются bootstrap, reconcile, выбор READY work и dispatch. Расписание читается обратно через `chatgpt_goal_status`; `goal_done=true` запрещён после обычного завершения отдельного окна и разрешён только после полного verified Goal outcome.
-2. **Task child window:** отдельный READY Task запускается через существующий `chatgpt_start` на точный MAYAK target с `request_id`, устойчивым к повторной доставке. Event callback от committed task lifecycle сокращает dispatch latency; следующий recurring coordinator pass обнаруживает потерянный callback и восстанавливает dispatch.
+1. **Recurring Goal window is the default worker:** существующий Task Launcher persistent goal (`chatgpt_goal_set`) запускает ограниченное окно по owner-approved `interval_minutes`. В каждом запуске окно само делает bootstrap/reconcile и выполняет одну READY/resumable microtask с durable checkpoint. Это основной serial-progress path, который работает даже без child callback.
+2. **Task child window is an optional parallel fast path:** когда независимых READY tasks несколько, claims/capacity допускают параллельность и host wiring подтверждено, committed task lifecycle может вызвать существующий `chatgpt_start` на точный MAYAK target с `request_id`. Следующий recurring window всё равно выполняет catch-up по Task Register, если callback потерян.
 
-`chatgpt_coordination_set` не является заменой этому механизму: его reminder не запускает исполнителей. Recurring goal lane не является task queue; Task Register остаётся единственным backlog. Не добавлять свой timer, broker, scheduler, task queue, lock manager или альтернативный Launcher.
+`chatgpt_coordination_set` не является заменой этому механизму: его reminder не запускает исполнителей. Recurring goal lane не является task queue; Task Register остаётся единственным backlog. Не добавлять свой timer, broker, scheduler, task queue, lock manager или альтернативный Launcher. Нельзя строить режим, в котором все scheduled windows только проверяют состояние, а полезное исполнение возможно лишь через пока не доказанный child callback.
 
 ### 33.2. Что подтверждено и что ещё UNKNOWN
 
@@ -1545,7 +1545,7 @@ Goal Memory's integrated acceptance must additionally prove:
 ### 33.3. Семантика гарантии: safety отдельно от liveness
 
 - **Safety:** один и тот же logical dispatch не должен создавать дублирующие child windows; неоднозначная доставка reconciles по исходному job ID; Task остаётся READY, если окно не запущено; недоступный MAYAK не заменяется другим устройством. Safety зависит от стабильного request identity и доказанной atomic claim/dispatch boundary.
-- **Liveness:** READY task будет обнаружена следующим успешно стартовавшим coordinator pass, даже если исходный event callback потерялся. Это условная eventual-delivery гарантия при активной recurring lane, доступном host/Launcher/MAYAK, валидных permissions и свободных role/resource permits. Она не действует при выключенном расписании или постоянно недоступном executor.
+- **Liveness:** при активной recurring Goal lane каждый успешно стартовавший window сам выбирает и выполняет одну READY/resumable microtask (или bounded decomposition, если READY work отсутствует). Поэтому основной прогресс не зависит от child callback. Event-driven child dispatch ускоряет параллельность, а следующий scheduled window выполняет catch-up при потере callback. Гарантия условна при включённом расписании, доступном host/Launcher/MAYAK, валидных permissions и свободных role/resource permits; она не действует при выключенном расписании или постоянно недоступном executor.
 - **Exactly-once execution** не обещается. Правильная семантика — at-least-once wake-up/dispatch attempts с idempotent native delivery, claim/reconciliation и доказательствами выполнения. `job created`, `message sent`, `agent started`, `durable checkpoint`, `productive work unit accepted` и `task complete` — разные milestones.
 - 10-minute coordinator cadence в §29 — what-if input. Это не production SLA и не гарантия старта задачи за 10 минут. Сначала владелец задаёт interval и максимальную допустимую READY queue age; затем runtime load test доказывает фактические schedule/dispatch latencies.
 
