@@ -72,6 +72,8 @@ There is no `task.failed` state. A terminal failed/interrupted attempt does not 
 5. Selection also checks the responsible capability, authenticated scope, current owner requirements, worktree availability and actual resource/role permits. A displayed candidate is not authority to write.
 6. If no Task is READY, return the precise blockers and choose a bounded unblock/research Task only when it has a concrete causal path to the Goal.
 
+Dependency-edge mutations use a PostgreSQL `SERIALIZABLE` transaction for the project-wide graph check and write. A concurrent serialization failure aborts the whole change and is reconciled as a safe conflict; do not hide it with an automatic retry. GM-0501 covers deterministic local race/contract cases, and GM-0016 owns the target PostgreSQL concurrency proof.
+
 The recurring Goal window remains the primary serial-progress path. Child dispatch is optional acceleration and cannot be required for Task liveness (GM-0100/GM-0106/GM-0407/GM-0408).
 
 ## 6. Start and claim semantics
