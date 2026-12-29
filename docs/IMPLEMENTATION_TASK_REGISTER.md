@@ -1,0 +1,203 @@
+# Goal Memory & Coordination MCP — Open Implementation Task Register
+
+**Canonical repository:** `onedayonemasterpiece/goal-memory-mcp`  
+**Canonical branch:** `main`  
+**Register status:** OPEN — initial decomposition, v1  
+**Created:** 2026-12-29  
+**Purpose:** drive the project from source research and design through implementation, integration, deployment, manual ChatGPT connection, and production acceptance using short-lived execution windows.
+
+> This is the bootstrap decomposition register, not a second runtime task database. It is the only project-level implementation backlog until Goal Memory's own Task Register is implemented and accepted. At that point, migrate these stable IDs into the canonical Task Register and keep this file as the migration/provenance map; do not maintain two competing active backlogs.
+
+## 1. Product outcome
+
+Deliver a usable Goal Memory & Coordination MCP that can be manually connected to ChatGPT by the owner and then support long-running multi-agent Goals through persistent project/global/role memory, structured Goal/Task/Incident/Problem/Hypothesis lifecycles, resumable attempts/checkpoints, role-bound worktree continuity, and reliable scheduled/event-driven execution through the existing ChatGPT Task Launcher/MAYAK path.
+
+The completed system must:
+- reuse the existing RKB DevCoveer ASGI/WSS, BgeQueue/admission, Kaggle-owned PostgreSQL, BGE and Dataset recovery substrate; no second WSS endpoint, scheduler, broker, PG daemon, BGE worker or backup controller;
+- make accepted memory writes durable and immediately lexical-searchable after canonical PG commit, with BGE projection asynchronous;
+- preserve authoritative owner requirements and map Goal/Task/control records to the canonical stores rather than creating duplicate registers;
+- resume interrupted work from exact task revision, attempt, checkpoint, operation and worktree evidence;
+- recover missed task dispatch through the recurring coordinator lane while using the existing Task Launcher for child execution;
+- prove productive throughput and failure recovery with real receipts, not counts of open windows;
+- include design documents, research findings, runnable tests, operator documentation and an explicit manual ChatGPT connection/verification step owned by the user.
+
+## 2. Rules for 5–20 minute execution windows
+
+Each task is sized for **one short window including context collection**, not 5–20 minutes of coding alone.
+
+| Slice | Budget target |
+|---|---:|
+| Read this task + only its named source refs / latest handoff | 2–4 min |
+| Research, design or implementation | 4–9 min |
+| Focused verification/readback | 1–3 min |
+| Commit/checkpoint and update this register | 1–2 min |
+| **Normal total** | **8–15 min** |
+| Hard upper bound | **20 min** |
+
+Task sizing rules:
+1. One task produces one inspectable artifact or one narrow code/test increment. A task must not say “implement memory”, “finish architecture” or “make the service production-ready”.
+2. Estimate includes context reconstruction. A 15-minute coding change is too large if it needs 8 minutes of bootstrap.
+3. Prefer a small vertical slice with a focused test over broad edits across many files. Keep one writer per shared file; independent research tasks write separate files.
+4. Every task has a bounded scope, non-goals, exact input references, output path(s), acceptance criteria and a next-step hint.
+5. The task may end in `ACCEPTED` only with artifact/readback and test/source evidence. A plan, status message or handoff alone is not completion.
+6. If it cannot fit, save a durable checkpoint and split the remaining work into a new child task. Do not exceed the window to “finish everything”.
+7. If a dependency is unknown, create a small research task that resolves it. Use `BLOCKED` only for a real external authority/permission/owner decision; do not stop because an implementation detail is unknown.
+8. The next window must not repeat accepted research. It reads the task, referenced artifact, last accepted commit/receipt and exact next action.
+9. Keep tasks independent where possible. A blocked item must not stop unrelated branches of the DAG.
+10. The recurring coordinator is a wake-up/reconcile mechanism, not a task queue. The Task Register remains the single backlog; child windows are launched only through the existing Launcher.
+
+The longer architecture, lifecycle model and RKB source references are not required reading for every window. Each task must name the minimum relevant section/file. Bootstrap should resolve the latest commit and task status first.
+
+## 3. Status and transition policy
+
+Allowed status values:
+- `READY`: all stated dependencies are accepted and the task can be started now.
+- `OPEN`: decomposed and scoped, but waiting on one or more task dependencies.
+- `IN_PROGRESS`: one execution attempt is actively working on it; record attempt/window identity.
+- `CHECKPOINTED`: useful partial output exists and is addressable; successor can continue it.
+- `WAITING_EVIDENCE`: implementation/research is done but a named external/native receipt is outstanding.
+- `BLOCKED_OWNER`: only when an explicit owner decision, permission or manual action is essential; record the exact requested decision. Independent tasks continue.
+- `ACCEPTED`: acceptance criteria passed with exact evidence.
+- `SUPERSEDED`: replaced by another task/decision; preserve a link and reason.
+
+Do not mark a task accepted because a code path exists. Distinguish `CODED`, `UNIT_TESTED`, `LOCAL_INTEGRATION_TESTED`, `PROVIDER_TESTED`, and `PRODUCTION_VERIFIED` in evidence notes where relevant.
+
+## 4. Initial order
+
+### Wave 0 — establish a reliable execution baseline
+
+| ID | Priority | Status | Estimate | Dependencies | Deliverable and acceptance |
+|---|---|---|---:|---|---|
+| GM-0001 | P0 | READY | 8–12m | — | **Repository baseline inventory.** Inspect `main`, list actual files/build/test/runtime artifacts, identify what is documentation-only versus executable, and confirm whether any hidden app/server code or existing task store is already present. Write `docs/research/repository-baseline.md`. Acceptance: exact commit SHA, file inventory, test/build status, existing implementation gaps and a concise “first code slice” recommendation; no speculative claims. |
+| GM-0002 | P0 | OPEN | 8–12m | GM-0001 | **Task-window operating contract.** Turn §2 of this register into a short agent-facing checklist. Acceptance: `docs/TASK_WINDOW_CONTRACT.md` exists, includes the 20-minute ceiling, context budget, checkpoint, one-writer rule and completion evidence; link it from README. |
+| GM-0003 | P0 | OPEN | 8–12m | GM-0001 | **Bootstrap task packet convention.** Define the minimum reusable packet fields for every task: goal, task ID/revision, role, inputs, scope/non-goals, output, acceptance, dependencies, timebox, checkpoint and evidence. Acceptance: a compact template at `docs/TASK_PACKET_TEMPLATE.md`, with one filled example using GM-0004. |
+
+### Wave 1 — source research and implementation grounding
+
+Each research task writes to its own file under `docs/research/`; do not edit the canonical architecture document while doing discovery. Record donor repo commit SHA, file paths, relevant symbols, tests, exact behavior, constraints, reuse recommendation and UNKNOWNs.
+
+| ID | Priority | Status | Estimate | Dependencies | Deliverable and acceptance |
+|---|---|---|---:|---|---|
+| GM-0004 | P0 | OPEN | 8–12m | GM-0001 | **RKB WSS/ASGI transport audit.** Inspect current donor implementation of `/bge-worker/channel`, `channel_route`, ATTACH/WELCOME/READY, connection generations, QUERY/QUERY_RESULT and durable DISPATCH/RESULT/ACK. Write `docs/research/rkb-wss-transport.md`. Acceptance: exact current donor SHA, files/symbols/tests, extension points and what Goal Memory must not reimplement. |
+| GM-0005 | P0 | OPEN | 8–12m | GM-0001 | **Kaggle PostgreSQL ownership audit.** Inspect `OwnedDatabase`, `TargetRuntime`, writer ownership/generations, grants, private socket, readiness probes and migrations. Write `docs/research/rkb-postgres-runtime.md`. Acceptance: exact owner lifecycle and safe schema/migration extension path with test references. |
+| GM-0006 | P0 | OPEN | 8–12m | GM-0001 | **BgeQueue and admission audit.** Trace producer registration, resource permits, fairness/reserve, retries, claims, release receipts and current resident encoder assumptions. Write `docs/research/rkb-bgequeue-admission.md`. Acceptance: exact source/test refs and a safe Goal Memory producer contract; no second queue/model. |
+| GM-0007 | P0 | OPEN | 8–12m | GM-0001 | **Dataset recovery boundary audit.** Trace checkpoint, snapshot/version pin, restore, WAL/cursor replay, database_generation/writer_generation and publication/retention. Write `docs/research/rkb-dataset-recovery.md`. Acceptance: exact durable boundary for new schema/migrations/receipts and an explicit list of restore proofs still required. |
+| GM-0008 | P0 | OPEN | 8–12m | GM-0001 | **Task Launcher and recurring-goal integration audit.** Inspect available `chatgpt_goal_set/status`, `chatgpt_start`, task status, report, retry and reconcile contracts. Determine which operations a ChatGPT coordinator can invoke and whether a host-side callback exists. Write `docs/research/launcher-integration.md`. Acceptance: distinguish connector capability from deployed wiring; exact status semantics, idempotency rules, device-ID unknowns and a recommendation for event-driven + periodic catch-up. |
+| GM-0009 | P0 | OPEN | 8–12m | GM-0001 | **Canonical domain/task store discovery.** Search the project/host/RKB donor for existing `work_item`, Goal, role claim, owner requirement and event/receipt stores. Write `docs/research/canonical-control-stores.md`. Acceptance: exact schema/table/API mapping if found; otherwise precise UNKNOWN and the minimum extension location. Do not create a replacement backlog. |
+| GM-0010 | P1 | OPEN | 8–12m | GM-0001 | **Worktree continuity audit.** Inspect existing DevCoveer worktree registration, repo identity, branch/HEAD, dirty-tree, path addressability, workspace guards and same-role continuation. Write `docs/research/worktree-continuity.md`. Acceptance: identify reusable APIs, stale-writer protections and gaps; no new worktree manager proposal unless existing capability is insufficient. |
+| GM-0011 | P1 | OPEN | 8–12m | GM-0001 | **Identity and security boundary audit.** Trace MCP caller identity, project/tenant scope, owner principal, tool authorization, secret handling, PG grants and untrusted input handling. Write `docs/research/security-boundaries.md`. Acceptance: threat list, exact enforcement points and explicit owner-only actions; no secrets copied into docs. |
+| GM-0012 | P1 | OPEN | 8–12m | GM-0001 | **Manual ChatGPT connection feasibility.** Inventory the intended MCP transport/deployment requirements and what the owner must do manually in ChatGPT. Write `docs/research/chatgpt-connection-prerequisites.md`. Acceptance: distinguish server readiness, transport reachability, authentication and manual client registration; no assumption that a docs link equals connection success. |
+
+### Wave 2 — design, contracts and architecture closure
+
+These tasks convert research into decision documents. Keep them narrow; each produces one decision or one contract.
+
+| ID | Priority | Status | Estimate | Dependencies | Deliverable and acceptance |
+|---|---|---|---:|---|---|
+| GM-0101 | P0 | OPEN | 8–12m | GM-0001 | **Goal outcome and requirements traceability.** Extract the product goal, hard owner constraints and acceptance criteria from architecture §§1, 4, 11, 13–20, 48, 52 and 56–60. Write `docs/design/requirements-traceability.md`. Acceptance: every MUST has a source/ref and maps to a design or test; identify contradictory or untestable criteria. |
+| GM-0102 | P0 | OPEN | 8–12m | GM-0009 | **Canonical record mapping decision.** Decide where Goal/Task/Incident/Problem/Hypothesis/owner requirements and role claims live, using discovered canonical stores. Write `docs/design/canonical-record-mapping.md`. Acceptance: table/API names, ownership, revision/transaction boundaries and Dataset inclusion are evidence-backed; no duplicate backlog. |
+| GM-0103 | P0 | OPEN | 8–12m | GM-0004, GM-0005, GM-0009 | **MCP surface contract.** Define the first tool groups and typed input/output/error schemas: bootstrap/review, memory append/search, goal/task list/get/create/revise/claim/start/complete, requirements, problem/hypothesis and worktree operations. Write `docs/design/mcp-tool-contract.md`. Acceptance: every mutation has authorization, preconditions, idempotency and receipt semantics; no generic SQL or arbitrary handler invocation. |
+| GM-0104 | P0 | OPEN | 8–12m | GM-0004, GM-0005, GM-0006 | **Memory append/search data-flow contract.** Specify ephemeral query vs durable command, PG commit vs transport ACK vs resource release, lexical visibility, async BGE projection, scope/provenance and reconnect behavior. Write `docs/design/memory-dataflow.md`. Acceptance: sequence flows and failure outcomes match the exact RKB donor behavior. |
+| GM-0105 | P0 | OPEN | 8–12m | GM-0009, GM-0010 | **Task lifecycle and resumability contract.** Specify Task/attempt/checkpoint/provider operation, dependency readiness, role claim, same-worktree resume and closure gates. Write `docs/design/task-lifecycle-contract.md`. Acceptance: transitions, invariants and recovery for window death are explicit and match lifecycle model. |
+| GM-0106 | P0 | OPEN | 8–12m | GM-0008, GM-0009 | **Scheduler/dispatch integration decision.** Resolve actual host callback feasibility, recurring coordinator lane, MAYAK binding, request identity, deduplication and periodic recovery. Write `docs/design/dispatch-and-schedule-contract.md`. Acceptance: one supported route, safety/liveness limits, no new scheduler/queue, and clearly separated NOT_CONFIGURED vs UNKNOWN states. |
+| GM-0107 | P1 | OPEN | 8–12m | GM-0010 | **Role-bound worktree contract.** Define role→preferred checkout registration, dirty-tree continuity, addressability, handoff and protection against stale concurrent writes. Write `docs/design/worktree-contract.md`. Acceptance: reuse existing capabilities and exact failure/repair behavior; no implicit clean/reset/new worktree. |
+| GM-0108 | P1 | OPEN | 8–12m | GM-0011 | **Security and authorization model.** Define authenticated principals, tenant/project scoping, owner-only requirement changes, role permissions, tool trust and least-privilege PG roles. Write `docs/design/security-model.md`. Acceptance: each consequential operation has an explicit principal and server-side authorization rule. |
+| GM-0109 | P1 | OPEN | 8–12m | GM-0007, GM-0005 | **Deployment, restore and operational contract.** Define supported runtime topology, migration ordering, readiness, backup/restore gates, version pins, resource limits and rollback. Write `docs/design/deployment-and-recovery.md`. Acceptance: exact RKB reuse points, observable readiness and a tested recovery checklist; no parallel infrastructure. |
+| GM-0110 | P0 | OPEN | 8–12m | GM-0101–GM-0109 | **Architecture decision review.** Reconcile all design notes into the canonical architecture and decision log. Write `docs/design/architecture-decisions.md` and update canonical architecture only for resolved decisions. Acceptance: no contradictions; every unresolved issue has an owner, evidence task or explicit go-live gate. |
+
+### Wave 3 — runnable service foundation and persistence
+
+| ID | Priority | Status | Estimate | Dependencies | Deliverable and acceptance |
+|---|---|---|---:|---|---|
+| GM-0201 | P0 | OPEN | 8–12m | GM-0001, GM-0110 | **Python package/build foundation.** Add only the minimal package structure, pinned supported Python range, dependency metadata, lint/type/test commands and CI smoke workflow. Acceptance: clean install/build and one minimal automated test; no application logic creep. |
+| GM-0202 | P0 | OPEN | 8–12m | GM-0201, GM-0011 | **Configuration and error contracts.** Add typed runtime configuration, secret references (not values), validation and structured error classes. Acceptance: invalid/missing config fails closed with actionable sanitized diagnostics; unit tests cover required/optional config. |
+| GM-0203 | P0 | OPEN | 8–12m | GM-0201, GM-0202, GM-0004 | **MCP server skeleton.** Implement the smallest runnable MCP server/transport supported by the deployment research. Acceptance: protocol initialize/list-tools smoke test and deterministic shutdown; no Goal Memory domain logic yet. |
+| GM-0204 | P1 | OPEN | 8–12m | GM-0203, GM-0005 | **Runtime health/readiness seam.** Add liveness vs readiness probes and report PG owner/generation/schema/tool registration state without exposing secrets. Acceptance: tests distinguish process alive from usable datastore/worker attachment. |
+| GM-0205 | P0 | OPEN | 8–12m | GM-0201, GM-0005, GM-0102 | **Migration framework.** Implement ordered, checksummed Goal Memory schema migrations under the chosen existing PG owner. Acceptance: clean apply, repeat/idempotent apply, version readback and refusal on drift. |
+| GM-0206 | P0 | OPEN | 8–12m | GM-0205, GM-0011 | **Least-privilege database grants.** Add separate read/write grants for the new schema using existing runtime roles/ownership patterns. Acceptance: allowed operations succeed; cross-schema/superuser/DDL misuse is denied in tests. |
+| GM-0207 | P0 | OPEN | 8–12m | GM-0205, GM-0009 | **Canonical domain persistence slice.** Implement or map the minimum typed Goal/Task/revision/requirement records according to GM-0102. Acceptance: one transaction creates/reads the canonical records and links exact source/revision; no generic memory table as a task store. |
+| GM-0208 | P1 | OPEN | 8–12m | GM-0207 | **Incident/Problem/Hypothesis persistence slice.** Add typed records and relations only where mapping audit proves they are absent. Acceptance: independent lifecycle/status and exact relation IDs; do not create duplicate stores. |
+
+### Wave 4 — Project Memory on the existing RKB substrate
+
+| ID | Priority | Status | Estimate | Dependencies | Deliverable and acceptance |
+|---|---|---|---:|---|---|
+| GM-0301 | P0 | OPEN | 8–12m | GM-0205, GM-0206, GM-0004 | **Memory schema migration.** Add the first `goal_memory` memory tables/indexes/source refs using the approved contract. Acceptance: migrations apply on the pinned database generation, constraints/indexes are covered by focused tests. |
+| GM-0302 | P0 | OPEN | 8–12m | GM-0301, GM-0004, GM-0005 | **Typed durable mutation envelope.** Implement the allowlisted Goal Memory append command on existing durable DISPATCH/RESULT/ACK semantics. Acceptance: exact operation identity, claim/generation checks and no arbitrary handler/SQL input. |
+| GM-0303 | P0 | OPEN | 8–12m | GM-0302 | **Canonical memory append transaction.** Implement one atomic PG append with stable idempotency key, source refs, scope validation and domain receipt. Acceptance: replay of same identity yields same memory ID and one row; conflicting payload under same identity is rejected. |
+| GM-0304 | P0 | OPEN | 8–12m | GM-0302, GM-0303 | **Commit/ACK/reconnect reconciliation.** Handle commit-before-ACK loss, stale connection generation, duplicate result and recovery cursor. Acceptance: fault tests prove no duplicate insert and no false Saved before canonical commit. |
+| GM-0305 | P0 | OPEN | 8–12m | GM-0301, GM-0004 | **Lexical memory.search.** Implement exact-ID and PostgreSQL FTS read path with scope/time filters and bounded result payloads. Acceptance: immediate search hit after PG commit, before any embedding exists. |
+| GM-0306 | P1 | OPEN | 8–12m | GM-0303, GM-0305 | **Memory provenance and lifecycle scopes.** Enforce global/project/role scopes, source fidelity, supersession/freshness and goal_id cleanup semantics. Acceptance: owner requirements are never confused with searchable memory; cleanup leaves persistent rows untouched. |
+| GM-0307 | P1 | OPEN | 8–12m | GM-0006, GM-0301 | **BGE producer registration.** Register memory projection as a producer of the existing BgeQueue/admission path. Acceptance: no second queue/model; backlog and resource accounting are visible and bounded. |
+| GM-0308 | P1 | OPEN | 8–12m | GM-0307 | **Chunking and document-vector projection.** Implement coherent chunking and asynchronous vector writes with model-space/version metadata. Acceptance: short entries remain one chunk; input bounds and parent/source identity are tested; lexical reads do not wait. |
+| GM-0309 | P1 | OPEN | 8–12m | GM-0305, GM-0308 | **Hybrid retrieval.** Combine lexical and ready dense candidates with bounded fusion/ranking on Kaggle. Acceptance: lexical-only degradation works; semantic branch joins only after vector readiness; provenance survives fusion. |
+| GM-0310 | P1 | OPEN | 8–12m | GM-0306, GM-0309 | **Memory retrieval evaluation.** Build a small labeled multilingual gold set from real project questions and compare exact/FTS, dense and hybrid. Acceptance: denominator, Recall@K/MRR, latency, stale-result and cross-scope checks are documented; no unsupported quality claim. |
+
+### Wave 5 — Goal, Task and multi-agent execution control
+
+| ID | Priority | Status | Estimate | Dependencies | Deliverable and acceptance |
+|---|---|---|---:|---|---|
+| GM-0401 | P0 | OPEN | 8–12m | GM-0207, GM-0103 | **Goal and Task tool slice.** Implement bootstrap/get/list/create/revise and status transitions for Goal/Task using typed schemas. Acceptance: authenticated CRUD and exact revision readback; existing work_item mapping is honored. |
+| GM-0402 | P0 | OPEN | 8–12m | GM-0401 | **Dependency readiness and task.next/list.** Implement acyclic all-of dependencies, readiness filtering and deterministic next selection. Acceptance: dependency cycles rejected; only truly READY tasks returned; no duplicates. |
+| GM-0403 | P0 | OPEN | 8–12m | GM-0401, GM-0011 | **Owner requirements tools.** Implement add/list/review/propose/owner-confirm using authenticated owner authority and immutable revisions. Acceptance: ordinary agents cannot withdraw/overwrite requirements; exact source/fidelity preserved. |
+| GM-0404 | P1 | OPEN | 8–12m | GM-0207 | **Role claims and attempt records.** Implement current role holder, task attempt, launcher IDs and durable checkpoints according to existing claim semantics. Acceptance: one active holder per role where required; death does not terminal-fail Task. |
+| GM-0405 | P1 | OPEN | 8–12m | GM-0402, GM-0404 | **Resume packet builder.** Build a compact successor packet with last checkpoint, task revision, operation IDs, evidence, dependencies and next safe action. Acceptance: packet avoids full-history replay and marks UNKNOWN distinctly. |
+| GM-0406 | P1 | OPEN | 8–12m | GM-0009, GM-0010, GM-0107 | **Preferred role worktree binding.** Implement/read back role→repo/path/branch/HEAD identity and dirty-state continuity using existing host operations. Acceptance: next same-role window receives same addressable checkout; no auto-clean/reset/new checkout. |
+| GM-0407 | P0 | OPEN | 8–12m | GM-0008, GM-0106, GM-0402, GM-0404 | **Task Launcher dispatch adapter.** Implement the thinnest adapter at the verified host boundary for READY Task → existing MAYAK Launcher. Acceptance: stable request_id; exact task packet; role/dependency/permit guards; no second queue or fallback device. If host callback is unavailable, deliver a narrow design decision plus periodic-only interim path, not a new service. |
+| GM-0408 | P0 | OPEN | 8–12m | GM-0008, GM-0407 | **Recurring coordinator goal package.** Produce the owner-ready generic `goal_prompt`, lane definition, cadence setting, status/reconcile instructions and stop criteria. Acceptance: `docs/operations/GOAL_RUN_PROMPT.md` and setup guide exist; no lane is enabled until exact target device/owner approval is verified. |
+| GM-0409 | P1 | OPEN | 8–12m | GM-0407, GM-0408 | **Dispatch idempotency and overlapping-window guard.** Test two coordinators, duplicate callback and lost response against existing claim/request identity. Acceptance: one child job for one logical dispatch; any missing atomicity becomes a narrow explicit blocker, not a new lease system. |
+| GM-0410 | P1 | OPEN | 8–12m | GM-0404, GM-0405 | **Incident/Problem/Hypothesis lifecycle tools.** Implement typed transitions and independent closure gates. Acceptance: incident resolution does not close linked problem or Goal; hypotheses require falsifiable criteria/evidence. |
+
+### Wave 6 — test, deployment, manual connection and production acceptance
+
+| ID | Priority | Status | Estimate | Dependencies | Deliverable and acceptance |
+|---|---|---|---:|---|---|
+| GM-0501 | P0 | OPEN | 8–12m | GM-0203, GM-0205, GM-0303, GM-0401 | **Unit and contract test baseline.** Add focused tests for schemas, auth, state transitions, idempotency and tool errors. Acceptance: tests run locally/CI with exact commands and deterministic fixtures. |
+| GM-0502 | P0 | OPEN | 8–12m | GM-0302–GM-0305 | **WSS append/search fault tests.** Cover lost ACK, reconnect, old generation, QUERY_RESULT vs RESOURCE_RELEASED and pending/backpressure. Acceptance: no duplicate append, no false resource release and no Saved-before-commit. |
+| GM-0503 | P0 | OPEN | 8–12m | GM-0007, GM-0301, GM-0304 | **Dataset recovery proof.** Restore the exact pinned Dataset/database/schema generation and verify Goal Memory rows, migrations and applied cursor. Acceptance: restore receipt/readback matches canonical memory and task records. |
+| GM-0504 | P1 | OPEN | 8–12m | GM-0310 | **Retrieval regression tests.** Turn the gold set into repeatable tests for exact identifiers, multilingual paraphrases, freshness and scope boundaries. Acceptance: baseline and thresholds are justified by measured results. |
+| GM-0505 | P0 | OPEN | 8–12m | GM-0407–GM-0409 | **Scheduled dispatch and liveness acceptance.** Execute G432–G438 from lifecycle model on the real host/Launcher: recurring lane, callback, catch-up, overlap, status states, offline target and productive throughput. Acceptance: exact job IDs/receipts and measured latency/throughput; connector contract alone is insufficient. |
+| GM-0506 | P1 | OPEN | 8–12m | GM-0006, GM-0307–GM-0309 | **Shared-resource and throughput test.** Measure productive memory indexing/search under concurrent RKB producers and BgeQueue permits. Acceptance: fairness, bounded backlog, lexical availability and no starvation are evidenced. |
+| GM-0507 | P1 | OPEN | 8–12m | GM-0011, GM-0206, GM-0403 | **Security regression test.** Verify cross-project scoping, owner-only actions, least privilege, secret redaction and prompt/tool injection boundaries. Acceptance: deny paths tested with exact principal context; no security claim from docs alone. |
+| GM-0508 | P1 | OPEN | 8–12m | GM-0201–GM-0507 | **Operator and developer documentation.** Produce install, local development, config, migration, health, deployment, troubleshooting, restore and rollback guides. Acceptance: a clean operator can follow them without undocumented knowledge; each guide links to tested commands. |
+| GM-0509 | P0 | OPEN | 5–10m | GM-0012, GM-0203, GM-0508 | **Owner manual ChatGPT connection.** Owner adds the deployed MCP in ChatGPT manually. This is an explicit external action, not an engineering blocker for the other tasks. Acceptance: owner confirms visible server/tools and records client/connection evidence; credentials are never committed. |
+| GM-0510 | P0 | OPEN | 8–12m | GM-0501–GM-0509 | **End-to-end Goal run.** From a connected ChatGPT window: bootstrap → memory.search → create/claim Task → dispatch child → worktree resume after interrupted window → memory.append → FTS then BGE search → review/acceptance → recurring coordinator catch-up. Acceptance: one full successful trace with exact task, job, operation, commit, PG, BGE and Dataset receipts. |
+| GM-0511 | P0 | OPEN | 8–12m | GM-0501–GM-0510 | **Release readiness and goal closure review.** Verify all MUST requirements, unresolved risks, performance and restore evidence; produce release decision and maintenance/rollback handoff. Acceptance: every criterion is accepted or explicitly owner-waived; Goal is not marked achieved on partial implementation. |
+
+## 5. Initial ready queue
+
+Only the repository baseline task is READY at initial registration. The remaining Wave 0/1 items become READY as their stated dependencies are accepted. This deliberately prevents premature parallel implementation against unverified donor behavior.
+
+**Next task:** `GM-0001` — repository baseline inventory. It must not implement product code; its result determines which existing files and source references are authoritative for the next window.
+
+## 6. Dependency and no-stall policy
+
+- Dependencies are AND-gates only when the downstream task could otherwise produce an unsafe or contradictory result.
+- Research tasks are short and independently addressable. When one donor source is unavailable, record the exact access failure and create a narrow alternative-source research task; do not block unrelated areas.
+- Every design task produces an artifact that later code tasks can consume. Architecture updates happen after the evidence is gathered, not during parallel raw research.
+- Every implementation task has a focused acceptance test. Broad integration is split across separate test tasks.
+- If a task reveals a new requirement, add a child task with its own acceptance before expanding the current task's scope.
+- Keep a visible `next_ready` list current. A coordinator may dispatch several independent READY tasks only when actual role claims, host capacity and resource permits allow it.
+- The owner-only manual ChatGPT connection task is intentionally near the end. Its pending state must not block research, architecture, coding, unit tests or provider-independent integration tests.
+- External runtime receipts are separate from local tests. Use `WAITING_EVIDENCE` when code is complete but a provider/restore/ChatGPT receipt is unavailable.
+
+## 7. Definition of accepted work
+
+For every accepted task record:
+- task ID and revision;
+- exact commit SHA and changed paths (or immutable research artifact SHA);
+- source refs and versions inspected;
+- exact test/command and outcome, or explicit reason no code test applies;
+- readback proving the output exists at the canonical path;
+- remaining UNKNOWNs and newly created child tasks;
+- next READY task(s).
+
+A task closeout without these fields is not acceptance.
+
+## 8. Source-of-truth links
+
+- [Canonical architecture](goal-memory-coordination-mcp-2026-12-27.md)
+- [Lifecycle model and scenarios](goal-lifecycle-modeling-2026-12-27.md)
+- [RKB mass book-import case study](case-studies/rkb-mass-book-import-incident-2026-12-28.md)
+- [README and repository identity](../README.md)
+
