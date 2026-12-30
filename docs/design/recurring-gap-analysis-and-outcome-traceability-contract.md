@@ -69,7 +69,8 @@ Read Goal, active requirements/decisions, criteria/guardrails, decomposition met
 - every included Task ID/revision, owning Goal and supporting-Goal links;
 - exact dependency edge set and the snapshot/read boundary;
 - accepted Task/checkpoint/evidence refs and the relevant source revisions;
-- review trigger, scope and the last accepted review Task/artifact reference;\n- where the accepted GM-0560 model is available, the exact effective instruction context (standard-library source/package revision, Project and Goal instruction-set revisions, rule/override IDs and revisions, author/scope/provenance) used for the review Task.
+- review trigger, scope and the last accepted review Task/artifact reference;
+- where the accepted GM-0560 model is available, the exact effective instruction context (standard-library source/package revision, Project and Goal instruction-set revisions, rule/override IDs and revisions, author/scope/provenance) used for the review Task.
 
 A deterministic digest may summarize the included Task nodes/edges and source revisions, but it is a computed snapshot identifier, not a new persisted DAG or registry. The normal review Task stores the source refs/digest and read time in its artifact/checkpoint.
 
