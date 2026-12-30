@@ -332,7 +332,7 @@ This is a minimal extension of GM-0210's existing relational authority, not a ne
 | GM-0534 — Incident-aware context | Reuse only relevant same-snapshot incident facts, freshness and exact operation references; no Incident status inference or duplicate projection. |
 | GM-0551 — closed-loop Goal execution | Reuse its Task liveness, partial re-plan and blocker-unblocking semantics. A Role packet must have an evidence-backed contribution and next action; no new Task lifecycle state. |
 | GM-0401 / GM-0402 | Implement Goal review/decomposition and Task CRUD/closeout; action.next composes them without changing their write authority. |
-| GM-0404 | Base revision-guarded role claim, Task attempt and checkpoint services; the linked Role target extension is GM-0557. |
+| GM-0404 | Existing owner of role-claim/attempt/checkpoint services. After GM-0554 is independently accepted, extend this implementation slice to support the GOAL_ROLE target shape alongside Task targets. GM-0557 is not the owner: it is a separate recurring gap-analysis architecture task. Create a distinct child only if the accepted design review proves the extension cannot fit GM-0404; do not begin implementation before acceptance. |
 | GM-0413 | Own Task readiness, project-wide DAG validation and task.next. action.next uses this Task-only capability for its Task branch. |
 | GM-0540 | Own role.recommend(task_id); keep advisory role suitability distinct from packet selection. |
 | GM-0501 | Own deterministic schema/auth/state/idempotency/security and selection contract regressions for both packet variants and no-packet outcomes. |
