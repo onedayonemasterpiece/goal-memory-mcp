@@ -36,6 +36,29 @@ _READ_ONLY_REPEATABLE_READ_SQL = (
     "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"
 )
 _REPEATABLE_READ_SQL = "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"
+_GOAL_RECORD_HEAD_READ_SQL = """
+SELECT
+    goal.goal_id,
+    goal.project_id,
+    goal.lifecycle_state,
+    goal.current_revision,
+    goal.created_at,
+    goal.updated_at,
+    revision.owner_principal_ref,
+    revision.title,
+    revision.outcome,
+    revision.source_ref_type,
+    revision.source_ref_id,
+    revision.source_ref_revision,
+    revision.change_reason,
+    revision.created_at AS revision_created_at
+FROM goal_memory.goals AS goal
+JOIN goal_memory.goal_revisions AS revision
+  ON revision.goal_id = goal.goal_id
+ AND revision.revision = goal.current_revision
+WHERE goal.project_id = %s
+  AND goal.goal_id = %s
+"""
 
 
 class RuntimeIdentityMismatchError(GoalMemoryError):
@@ -269,6 +292,21 @@ class PsycopgMigrationTransaction(MigrationTransaction):
         if not all(isinstance(row, Mapping) for row in rows):
             raise TypeError("PostgreSQL cursor did not return mapping rows.")
         return tuple(dict(row) for row in rows)
+
+
+def read_goal_record_head(
+    tx: MigrationTransaction, *, project_id: str, goal_id: str
+) -> Mapping[str, object] | None:
+    """Read one current Goal revision inside the caller's fenced transaction.
+
+    The caller must authorize the authenticated principal for ``project_id``
+    before exposing this result. The project predicate prevents cross-project
+    row selection, but an identifier is not itself proof of membership. Pass
+    the transaction yielded by the existing generation-bound database adapter.
+    Missing Goals and Goals outside the selected project both return ``None``.
+    """
+    rows = tx.fetch_all(_GOAL_RECORD_HEAD_READ_SQL, (project_id, goal_id))
+    return dict(rows[0]) if rows else None
 
 
 class PsycopgMigrationDatabase:
