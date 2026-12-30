@@ -72,7 +72,7 @@ The API must not accept fields such as `principal_id`, `owner=true`, `permission
 The first standard library is a small, version-controlled package resource, not a mutable database-wide setting:
 
 - Store it under `src/goal_memory_mcp/instructions/` and include it in the installed package using the existing package-resource mechanism.
-- Each rule has a stable `rule_id`, positive `rule_revision`, text, applicability selectors, an active/superseded lifecycle marker, and an `overridable_at` scope declaration (`none`, `project`, `goal`, or `project_and_goal`).
+- Each rule has a stable `rule_id`, positive `rule_revision`, text, applicability selectors, an active/superseded lifecycle marker, an `overridable_at` scope declaration (`none`, `project`, `goal`, or `project_and_goal`), an exact `source_ref` into the versioned library and a `source_author_ref` from its approved source-control record. These are provenance fields, not runtime authorization grants.
 - A rule revision is immutable. A semantic change increments `rule_revision`; a removed rule remains identifiable as superseded in the next library revision.
 - The library declares a stable library revision and source provenance. Every resolution reports the exact library/package revision, not a mutable `latest` label.
 - Standard-library edits are delivered through the repository's normal reviewed source-control/release process. The initial MCP API has no general-purpose runtime standard-rule write operation; this avoids inventing a global administrator identity or a new standard-policy control plane.
