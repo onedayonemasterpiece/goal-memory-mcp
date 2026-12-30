@@ -708,6 +708,33 @@ Slack остаётся удобной человекочитаемой синх�
 
 Это owner requirement, а не преждевременно утверждённая схема tools. GM-0553 выполняет source/coverage analysis; GM-0554 принимает минимальное архитектурное решение и обновляет typed MCP contract. До их acceptance не добавлять второй dispatcher, role/task registry, scheduler, queue, worker, lease или новые Task statuses. Использовать текущие Goal, Task/DAG, role-charter/claim, attempt/checkpoint и Launcher receipts.
 
+
+### 10.6. Регулярный gap analysis и сквозная трассировка зависимостей задач к продуктовому результату (owner requirement, 2026-12-30)
+
+Владелец требует, чтобы Goal Memory не полагался только на локальные решения исполнителя и ручное обнаружение разрывов. В рамках существующего recurring Goal execution должны регулярно автоматически запускаться ограниченные аналитические проходы двух взаимосвязанных видов:
+
+1. **Gap analysis:** сопоставить актуальный продуктовый результат, MUST-критерии/guardrails, применимую декомпозицию и подтверждённые результаты с каноническими Tasks и их acceptance/evidence. Найти, какие обязательные результаты ещё не покрыты исполнимой работой и доказательствами, где есть пропущенные prerequisites, устаревшие предположения или незакрытые зависимости.
+2. **Dependency-to-outcome trace analysis:** проверить, что связи depends_on не остаются изолированным графом задач, а образуют понятный причинный путь от корневых prerequisite Tasks через зависимые Tasks к capability/milestone (если вехи применимы), критерию/guardrail и конечному Goal outcome. Обратная проверка также обязательна: каждая обязательная часть результата должна иметь путь к необходимой работе и проверяемому доказательству.
+
+**Обязательная трассировка.** Для анализа направление ребра отображается как prerequisite → dependent Task, сохраняя каноническую семантику поля depends_on. Корневая задача в конкретном подграфе — задача без входящего prerequisite в этом подграфе; это не синоним «главной» или самой приоритетной задачи. Анализ должен показать:
+- для каждого обязательного критерия/guardrail и каждого применимого milestone/capability — связанный downstream Task path, его необходимые prerequisites и корневые задачи;
+- для каждой корневой задачи — какие downstream Tasks и какой milestone/criterion/Goal outcome она разблокирует или поддерживает;
+- для каждой Task — её owning Goal и точный contribution/criterion link; supporting-Goal связи сохраняются через уже принятый cross-Goal mapping, без копирования общей Task;
+- какие узлы/рёбра являются обязательными, альтернативными или optional enablers и почему; независимые полезные ветви остаются видимыми и не объявляются дефектом только потому, что они не входят в единственную линейную цепочку;
+- разрывы: критерии без Task/evidence path, orphan Tasks без объяснимого Goal contribution, dependency roots без downstream consumer, dangling/stale/missing edges, циклы, неисполняемые prerequisite цепочки, Tasks без acceptance proof и milestones без полного пути к наблюдаемому результату.
+
+Когда outcome-first milestones применимы по GM-0530, трассировка выполняется **по каждой обязательной вехе отдельно**, с возможностью общих prerequisite roots и нескольких параллельных ветвей. Когда Goal корректно использует прямую Goal → Task декомпозицию без формальных milestones, искусственные вехи не создаются: проверяется прямая связь критериев с Task/DAG/evidence. Наличие milestone label само по себе не доказывает покрытие.
+
+**Автоматический запуск и периодичность.** Аналитические проходы должны запускаться автоматически и регулярно через уже существующий recurring Goal coordinator/Task Launcher path; material changes к Goal/criteria/decomposition/milestone/Task dependency graph должны также делать затронутую трассировку кандидатом на повторную проверку. Требование не задаёт произвольный интервал и не предписывает запускать дорогой полный анализ в каждом окне: GM-0556 определяет фактические пробелы, GM-0557 — минимальную cadence/trigger/due/idempotency policy с учётом свежести и масштаба изменений. Исполнение использует обычные bounded analysis Tasks и один канонический Task Register; архитектура определит, достаточно ли одного совмещённого прохода или требуются два разных Task deliverable.
+
+Автоматизация не должна создавать дубликаты на каждом Launcher tick, терять пропущенный review при рестарте, бесконечно повторять один и тот же незавершённый анализ или выдавать status-only report за полезный результат. Новый prerequisite, если он действительно нужен, регистрируется через существующий authorized Task creation/closeout flow с точной связью к downstream result. Findings получают явную disposition: закрыто текущей проверкой, связано с существующей Task, зарегистрировано как новая bounded Task или доказательно non-actionable. Неизвестность источника остаётся UNKNOWN с точным next probe, а не превращается в «пустой граф» или ложный PASS.
+
+**Границы простоты и authority.** Использовать текущие Goal revisions/criteria, versioned decomposition, project-wide all-of Task DAG, supporting-Goal links, attempts/checkpoints и native run receipts. Не создавать второй dependency graph, milestone table/store, gap registry, scheduler, timer, queue, worker, lease, retry controller или отдельный background service. Не менять Goal acceptance и не принимать owner decisions автоматически. Полный deep-read всех Task packets на каждом цикле не требуется: сначала используется bounded canonical summary/dependency projection, затем читаются выбранные затронутые paths.
+
+Это требование дополняет GM-0530 (outcome-first milestones), GM-0550/0551 (periodic outcome review и blocker unblocking), GM-0105/0413 (Task lifecycle/readiness/DAG), GM-0527 (cross-Goal Task links) и GM-0501/0505/0518 (contract, recurring continuity и evidence trace). Оно не утверждает, что перечисленные аналитические проходы, runtime tools или live persistence уже реализованы.
+
+**Владельцы реализации по этапам:** GM-0556 — source-backed analysis текущего покрытия и периодичности; GM-0557 — architecture contract и минимальный integration design; GM-0558 — implementation с focused local/contract/fault tests.
+
 ## 11. Система задач, problems, hypotheses и handoff
 
 Существующий work_item/backlog из прежней версии становится одним каноническим Task Register: публичный объект называется task, а внутреннюю существующую запись/таблицу следует переиспользовать, если она уже есть. Не создавать второй backlog или параллельный task service.
