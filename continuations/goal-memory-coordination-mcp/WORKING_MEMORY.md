@@ -3086,3 +3086,26 @@ These are architecture review findings, not provider/target acceptance. Both rev
 - Next exact task: GM-0571 P1 OPEN — make the independently reviewed DAG-aware parallel execution and capacity-admission architecture decision, cross-reading GM-0565/0566 and extending existing adapter/claim/test owners before creating at most one justified implementation follow-up.
 - Overall product Goal is still enabled and active, not achieved. Required final window report must use status=done and goal_done=false.
 
+## Entry 0144 — GM-0568 context-efficient progressive instruction delivery analysis (2026-12-30)
+
+**Launcher window:** job_id `8a8a23d9-ecaa-4b42-9eed-7125732b3b81`; STARTED report acknowledged. Persistent Goal remains active/incomplete.
+
+**Canonical recovery and workspace safety**
+- Fresh origin/main source checkpoint `2ae5e3d62fe737bb3754498a665943301814e6ec`.
+- DevCoveer selected checkout remains dirty/divergent: `chatgpt/gm0204-health-readiness-20261229`, HEAD `946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`. Six modified tracked and four untracked source/test files were preserved. No reset, stash, clean, force-checkout, branch switch, write or test was run there.
+- Source Handoff inventory was inspected read-only: two clean/inactive handoffs marked cleanup-safe and two with unique dirty work. None was reused/reclaimed; detached handoffs/worktrees untouched.
+- No P0 READY task: GM-0557/GM-0560 CHECKPOINTED pending independent review; GM-0558/GM-0561 dependency-gated. GM-0568 was P1 READY with accepted dependencies. GM-0563 review receipt remained pending; no duplicate reviewer started.
+
+**Approved Skill**
+- Read `onedayonemasterpiece/codex-devcoveer-mcp` main `935af2f505f12467fd8335ea148e51d749c8e0df`, `skills/devserver-simplicity/SKILL.md`, blob `dbc6271eecf2ba12a261bdcf6f009424cc432412`.
+- Applied rule: establish who notices, concrete failure and root cause before proposing mechanisms; reuse existing selectors and Task attempt/checkpoint; reject caches/services/flags/fixed budgets without a distinguishing uncovered failure.
+
+**Analysis artifact**
+- Added `docs/research/context-efficient-progressive-instruction-delivery-analysis.md` (222 lines; artifact commit `3a202de372ebdcda09b8ce2b357e5ea6a9c88f19`; artifact blob recorded after fetch-back).
+- Recommendation: small responsibility-based kernel plus deterministic exact-context applicability, compact provenance and exact-pinned full-body JIT reads before matching actions. Preserve owner decisions, security, selected Task revision and checkpoint. Distinguish source unavailable from successful no-match.
+- RKB long-prompt observations (27,990 / 23,588 chars) are precedent only. No live Goal Memory prompt hash/full-request token count, measured quality regression, retrieval omission, latency or cost baseline was found.
+- Evaluation: frozen 18-Task A/B/C comparison, measured precision/recall, omissions, conflicts, token/latency, outcome, safety and rework; one mandatory-Skill falsification test.
+- Findings map to GM-0569 (architecture/evaluation), GM-0561 (effective instructions after GM-0560 acceptance), GM-0548 (Skill/client read-before-plan), GM-0546/0539 (Skill/Component foundations), GM-0105/0108/0112 (Task/security/idempotency). No new child Task is justified; do not pre-create before GM-0569's accepted decision.
+- No code/test, live client, PG, Kaggle, provider side effect, deployment or final ChatGPT MCP connection was performed.
+- Next exact task: GM-0569 P1 OPEN — normative decision after independent acceptance of GM-0560; choose reuse/no-change or minimum progressive delivery extension.
+- Overall Goal remains active/incomplete: `goal_done=false`.
