@@ -2668,3 +2668,32 @@ No review result/findings were returned; these failures are not ACCEPT, REVISE o
 No new Task ID was created. All material findings map to GM-0560 (review), GM-0561 (implementation prerequisite update), existing GM-0524 (membership/event implementation) and existing GM-0016/0501/0507/0516 (integration/security/target verification). No second registry or new infrastructure was added.
 
 **Next actionable work:** continue the GM-0560 independent review/correction path if an allowed reviewer route is available; otherwise advance independent P0 checkpointed runtime work without waiting for a consultation provider. The feature implementation GM-0561 remains gated on accepted GM-0560 and GM-0524. goal_done=false.
+
+
+## Entry 0128 — GM-0564 laboratory/prototype evidence-boundary research checkpoint — 2026-12-30
+
+**Launcher / Goal:** persistent Goal Memory MCP, lane `main`; exact Launcher job ID `8b55f656-157e-4dd1-9b27-13c0d807cb8c`. STARTED was reported. This window produced a partial, durable research increment; GM-0564 remains CHECKPOINTED and the overall Goal remains incomplete (`goal_done=false`).
+
+**Canonical source and workspace preservation:** repository `onedayonemasterpiece/goal-memory-mcp`, default branch `main`; fresh remote-head observation at close: `c5edf8f8b119d9654d84b2a251d77c65065aba05`. Main checkpoint artifact commit `c41c836266f3f26a7f8158f61822df409ef04481`; register update commit `c5edf8f8b119d9654d84b2a251d77c65065aba05`. The physical checkout `/home/dev/projects/goal-memory-mcp` remains untouched on `chatgpt/gm0204-health-readiness-20261229`, HEAD `946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`, tracked-workspace digest `3a61ab97f4286ffc31dfc808ad5e2abd12647df445884c8fd500d076e1f49e9f`, six modified tracked files and four untracked files. No reset, stash, clean, switch, checkout, stage or local edit occurred.
+
+**Skill routing / development operator:** classified as research/design; read the current project/home AGENTS and consulted the owner-approved `devserver-simplicity` skill source from `onedayonemasterpiece/codex-devcoveer-mcp` main, source commit `935af2f505f12467fd8335ea148e51d749c8e0df`, blob `dbc6271eecf2ba12a261bdcf6f009424cc432412`. Applied its reuse-first / no speculative infrastructure rule. Used DevCoveer project probes and current GitHub source fetches; no Codex or OpenCode agent was invoked.
+
+**Task selection and source audit:** current main register identifies GM-0564 [ANALYSIS] as P1 READY, independent of the P0 design-review checkpoints. Main source confirms the product has injectable PostgreSQL/migration boundaries, a generation-attested PostgreSQL transaction adapter, and synthetic migration-frontier tests, but runtime exposes only `goal.bootstrap`; the concrete production adapter composition is still absent and `server.py` fails closed when adapters are not injected. This is already owned by GM-0015/0016/0204/0206 and was not duplicated here.
+
+The dirty checkout contained an older, untracked `tests/test_migration_frontier.py` variant (SHA-256 `2da3906bf38d85f1ba546fff977eb44ddf10a494a9ef7fa74d2c7abb62bf5a3e`). Canonical main already has a newer `tests/test_migration_frontier.py` (Git blob `8dee6a1f9da3719ed782e3ee4cc535206af226a0`) and current `postgres.py`; the dirty variant was not copied. The clean historical Handoff compared against local tracking ref `dd5ebb945f0abed88e87cd08c2d1fe527c5ad349`, not the fresh remote main, and was not used for a code write/test. No stale test or source was transplanted.
+
+**Durable research increment:** created `docs/research/laboratory-prototype-patterns-and-evidence-boundaries.md`, 74 lines / 8,968 characters; blob `96ba5db2884ac738d062a4b52ec1c0da752de7fe`; artifact commit `c41c836266f3f26a7f8158f61822df409ef04481`. Full file fetch-back returned the same blob and exact size. The checkpoint:
+- distinguishes dummy, stub, spy, fake and mock behavior;
+- uses Pact consumer tests/provider verification to show how contract checks can detect mock drift without claiming provider functional/performance proof;
+- incorporates Azure Well-Architected recommendations on mocks, contract verification, injection, sandbox substitution and environment drift;
+- defines a six-level evidence ladder from exploratory/design through synthetic, adapter contract, replay/sandbox, live operation and production acceptance;
+- proposes side-effect tiers from local synthetic through replay, external read-only, sandbox writes, controlled reversible writes and irreversible production effects;
+- confirms no new lab registry, queue, scheduler, lease, worker or production mock mode is justified by this first evidence slice.
+
+Sources and accessed URLs are recorded in the artifact: Martin Fowler Test Double; Pact introduction/how-it-works/FAQ; Microsoft Azure Well-Architected testing guidance. This is **not** task acceptance: taxonomy, isolation/reproducibility comparison, three heterogeneous worked examples and complete conclusion remain open.
+
+**Canonical register update:** `docs/IMPLEMENTATION_TASK_REGISTER.md` changed in commit `c5edf8f8b119d9654d84b2a251d77c65065aba05`, new blob `21dedd3200cedfdc8ef26c6511a2e56c19aa603c`. Fetch-back verifies GM-0564 is P1 CHECKPOINTED (not ACCEPTED) and references the artifact commit/blob and exact remaining work. GM-0565/0566 remain unchanged. No new task was warranted: all findings from this partial research are within GM-0564's scope; the runtime adapter gap remains assigned to GM-0015/0016/0204/0206.
+
+**Verification and limits:** full canonical artifact fetch-back and register fetch-back succeeded. No code change or test run applies to this research slice. No live PG, Kaggle, BGE, provider sandbox, authenticated target MCP, deployment, backup/restore or owner ChatGPT connection was performed. Local synthetic tests are not live-provider proof. No provider writes or side effects were executed.
+
+**Next task:** resume GM-0564 to finish the source-pinned taxonomy, isolation/reproducibility matrix, three worked cases and promotion/rejection criteria; then use GM-0565/GM-0566 for the product-specific audit and minimum architecture decision. `goal_done=false`.
