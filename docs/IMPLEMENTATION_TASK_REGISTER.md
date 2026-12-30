@@ -459,7 +459,7 @@ Accepted artifact: docs/design/skill-discovery-and-routing-contract.md; 279 line
 ### GM-0561 — [IMPLEMENTATION] Implement effective instruction composition and narrow overrides
 
 - **Priority / status / estimate:** P0 / OPEN / 12–16 minutes for the first bounded vertical slice.
-- **Parent / discovery:** GM-0560 accepted architecture; direct owner requirement 2026-12-30.
+- **Parent / discovery:** GM-0560 accepted architecture (implementation begins only after parent acceptance); direct owner requirement 2026-12-30.
 - **Dependencies:** GM-0560, GM-0015, GM-0108, GM-0112, GM-0205, GM-0206, GM-0524, GM-0531 and GM-0539.
 - **Deliverable:** minimal executable Goal Memory MCP implementation plus focused deterministic tests for layered instructions.
 - **Goal alignment:** ensure a new Goal/Task executor can obtain the correct standard + Project + Goal instructions with an auditable, rule-specific override result.
