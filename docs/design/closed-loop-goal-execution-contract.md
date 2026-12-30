@@ -415,7 +415,7 @@ The logical response shape is:
     "source_coverage": [
       {
         "source": "task_dag",
-        "status": "complete | partial | unavailable | not_configured | not_applicable | not_inspected",
+        "status": "complete | partial | stale | unavailable | not_configured | not_applicable | not_inspected",
         "source_revision": "exact revision or UNKNOWN",
         "observed_at": "RFC3339 timestamp or UNKNOWN",
         "scope_ref": "authorized scope/source reference",
@@ -451,7 +451,7 @@ This is a logical extension of the existing response envelope, not a new stored 
 | `canonical_snapshot_ref` | non-empty typed snapshot reference | Required only when the canonical Goal Memory read snapshot is established; otherwise overall coverage is `unknown`. |
 | `source_coverage` | bounded array of source records | Server-owned limit inherited from GM-0103 response bounds; no caller-controlled limit. One row per applicable source domain; no duplicate source/scope/revision tuple. |
 | `source` | fixed source key: `goal_criteria`, `task_dag`, `problem_hypothesis_incident`, `memory`, `components_skills_tools`, `identity_membership`, `resource_admission`, `external_operations`, `continuity_evidence` | Unknown source keys are rejected; a source domain can be `not_applicable` only with an evidence-backed reason. |
-| `status` | string enum: `complete`, `partial`, `unavailable`, `not_configured`, `not_applicable`, `not_inspected` | `complete` requires a successful bounded read; `not_applicable` requires a source-backed reason; all other states prevent overall `complete`. |
+| `status` | string enum: `complete`, `partial`, `stale`, `unavailable`, `not_configured`, `not_applicable`, `not_inspected` | `stale` means a bounded source read succeeded but its exact observation is no longer current under that source's own freshness contract; `complete` requires a successful bounded read that is current; `not_applicable` requires a source-backed reason; all other states prevent overall `complete`. |
 | `source_revision`, `scope_ref` | exact typed source/revision/scope refs or `UNKNOWN` | Never infer a revision, project membership, host permit or source scope. |
 | `observed_at` within source row | RFC3339 timestamp or `UNKNOWN` | Preserve source-local observation time and freshness. |
 | `reason` | bounded sanitized text or `UNKNOWN` | No credentials, raw provider payloads or foreign-scope existence details. |
@@ -470,10 +470,10 @@ Every array and string reuses the accepted GM-0103/GM-0112 server-side limits an
 Coverage rules:
 
 - `complete` means the canonical Goal/Task/DAG/Problem/Hypothesis/Incident reads succeeded at the stated snapshot and every applicable source dimension was either read successfully within its declared scope/bounds or was source-backed as `not_applicable`. Each non-database source has its own current observation and scope. It does not mean every possible external system on the Internet was searched.
-- `partial` means some known items are available but at least one applicable source was truncated, stale, not inspected, not configured or unavailable. The response must name the affected dimension and reason, keep already verified items, and mark conclusions that depend on the missing source UNKNOWN.
+- `partial` means some known items are available but at least one applicable source is truncated, stale, not inspected, not configured or unavailable. The response must name the affected dimension and reason, keep already verified items, and mark conclusions that depend on the missing source UNKNOWN. Use the per-source `stale` status when the source was read successfully but is outdated; use `partial` for a source result that is incomplete for another reason or when a bounded composite source read mixes current and missing/truncated evidence.
 - `unknown` means the required canonical Goal/Task snapshot or authorization context could not be established, so a coherent Goal-wide inventory cannot be asserted. Return the existing sanitized error/projection outcome; never fabricate `items: []` as success.
 - A verified empty inventory is allowed only when the relevant bounded reads completed, all applicable source coverage is complete, the response is not truncated, and there are no material blocker items. `items: []` by itself is not proof of no blockers.
-- `unavailable`, `not_configured`, `not_inspected`, `not_applicable`, stale and truncated remain distinct. A partial read or Memory no-hit over a narrower scope cannot be described as a complete search. For Memory, apply accepted GM-0552 cross-project authorization; until its runtime search implementation exists, mark that source unavailable/UNKNOWN.
+- `stale` is distinct from `unavailable`, `not_configured`, `not_inspected`, `not_applicable` and truncation: it means the source returned an observation, but the source's own revision/freshness contract says that observation is no longer current. Preserve its exact revision, `observed_at` and source-native reason; do not invent a global age threshold. A stale source makes overall coverage `partial`, and conclusions depending on it remain UNKNOWN. A partial read or Memory no-hit over a narrower scope cannot be described as a complete search. For Memory, apply accepted GM-0552 cross-project authorization; until its runtime search implementation exists, mark that source unavailable/UNKNOWN.
 - Do not disclose foreign project/tenant existence, identifiers, counts, snippets or private evidence when authorization fails. Report only a safe denial/coverage reason within the caller's known authorized scope.
 
 ### 12.3 Inventory coverage and what counts as a blocker
