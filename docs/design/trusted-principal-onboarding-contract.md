@@ -106,7 +106,7 @@ The following sources were read from canonical `main` at `5539a064edbeb7e3c429cb
 | `docs/research/trusted-principal-provisioning.md` | `e0b62afa5729bc0ab7e948ce51ae520016b2bd30` | GM-0525 source audit: no concrete target resolver, owner binding or additional-principal path. |
 | `docs/research/tenant-first-project-provisioning.md` | `9f9cd676cf9f4490945cb018626beb66723b7df7` | GM-0526 puts initial project context in trusted owner bootstrap, preserving project-scoped receipts. |
 | `docs/design/mcp-bootstrap-contract.md` | `c868d94da7c98ce1e0a4a07410bd4492d9f854f6` | Bootstrap is an authorized bounded read, not an enrollment path. |
-| `docs/goal-memory-coordination-mcp-2026-12-27.md` | `dd0b671a4e897ac5ca6e1da366a28785027b5e0f` | Normative architecture fixes Goal Memory-owned identity/persistence; it does not select an identity provider for this path. |
+| `docs/goal-memory-coordination-mcp-2026-12-27.md` | `fa1abd618f60ba45302d9cef6946815a741a9892` | Normative architecture fixes Goal Memory-owned identity/persistence; it does not select an identity provider for this path. |
 
 Unresolved and intentionally not guessed:
 
