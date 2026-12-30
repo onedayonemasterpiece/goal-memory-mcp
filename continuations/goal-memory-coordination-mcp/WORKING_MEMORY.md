@@ -3101,7 +3101,7 @@ These are architecture review findings, not provider/target acceptance. Both rev
 - Applied rule: establish who notices, concrete failure and root cause before proposing mechanisms; reuse existing selectors and Task attempt/checkpoint; reject caches/services/flags/fixed budgets without a distinguishing uncovered failure.
 
 **Analysis artifact**
-- Added `docs/research/context-efficient-progressive-instruction-delivery-analysis.md` (222 lines; artifact commit `3a202de372ebdcda09b8ce2b357e5ea6a9c88f19`; artifact blob recorded after fetch-back).
+- Added `docs/research/context-efficient-progressive-instruction-delivery-analysis.md` (222 lines; artifact commit `3a202de372ebdcda09b8ce2b357e5ea6a9c88f19`; canonical main blob `be6d1025d3f957a09e73555cb07150c9e3ce1379`; squash merge commit `6acc8061bde1db7a6cb6e71ee0901d3997557d96`).
 - Recommendation: small responsibility-based kernel plus deterministic exact-context applicability, compact provenance and exact-pinned full-body JIT reads before matching actions. Preserve owner decisions, security, selected Task revision and checkpoint. Distinguish source unavailable from successful no-match.
 - RKB long-prompt observations (27,990 / 23,588 chars) are precedent only. No live Goal Memory prompt hash/full-request token count, measured quality regression, retrieval omission, latency or cost baseline was found.
 - Evaluation: frozen 18-Task A/B/C comparison, measured precision/recall, omissions, conflicts, token/latency, outcome, safety and rework; one mandatory-Skill falsification test.
