@@ -203,9 +203,9 @@ Tool name: `memory.search`
 | Field | Required | Constraint / semantics |
 |---|---:|---|
 | `query` | Yes | 1–2,000 Unicode characters. Natural-language terms or an exact memory ID. No SQL or raw query language. |
-| `project_id` | No | Exact authorized project selector. When present, project-context defaults include global + that project's project + role entries. When absent, only global memory is searchable. |
+| `project_id` | No | Optional exact authorized project filter. When present, project/role hits are limited to that project; caller-global hits remain the caller's own global namespace. When absent, project/role search spans every project currently authorized to the authenticated principal. It is never an authorization grant. |
 | `goal_id` | No | Exact Goal tag; requires `project_id`. For project/role entries, include untagged persistent context and entries tagged to this Goal; exclude entries tagged to a different Goal. Global entries remain eligible when global scope is selected. |
-| `scopes` | No | Optional non-empty unique subset of `global`, `project`, `role`. Default with `project_id`: all three. Default without it: `global` only. Project/role scopes require `project_id`; filters may narrow but never widen authorization. |
+| `scopes` | No | Optional non-empty unique subset of `global`, `project`, `role`. Default: all three, with or without `project_id`. Without `project_id`, project/role scopes resolve across all currently authorized projects; with it, they are limited to the exact selected project. Filters may narrow but never widen authorization. |
 | `role_keys` | No | Optional 1–8 exact role keys, each at most 128 characters. Narrows only role-scoped entries; it does not change access control or remove global/project entries. |
 | `created_after`, `created_before` | No | Inclusive RFC 3339 bounds; when both are supplied, after must not exceed before. |
 | `retrieval_mode` | No | `lexical` or `hybrid`; default `hybrid`. Hybrid may use compatible ready vectors in addition to lexical retrieval. |
@@ -215,14 +215,19 @@ No other input properties are accepted. Search has no idempotency key and create
 
 ### 5.2 Search behavior and scope
 
-1. The server derives and authorizes the project boundary before applying caller-selected filters.
-2. With no `project_id`, only the caller's authorized global memory is eligible. Supplying `scopes` that requests project/role without `project_id` is `INVALID_ARGUMENT`.
-3. With `project_id`, the default candidate set is authorized global + project + role entries for that project. Explicit `scopes` can narrow this set only.
-4. `role_keys` narrows role-scoped hits to entries with a matching key; it does not grant access and does not act as a project filter.
-5. `goal_id` keeps untagged persistent project/role knowledge and the exact Goal-tagged context, while excluding entries explicitly tagged to another Goal. It never creates a fourth scope.
-6. Exact `memory_id` lookup is supported through the same authorized read path. It must not bypass scope or project authorization.
-7. Lexical retrieval supports exact identifiers and PostgreSQL FTS. Hybrid retrieval considers lexical and compatible dense candidates independently; FTS is not a prefilter that can suppress a semantic-only candidate.
-8. The result set is capped by `limit`. `truncated=true` means additional hits were available beyond the returned page; the caller can narrow its query or filters. No unbounded history retrieval is exposed.
+1. The server derives the principal from the verified transport context on every request. It resolves authorization before exposing or materializing memory rows; caller selectors, role labels and prior search results are not permission proofs.
+2. The default `scopes` set is `global` + `project` + `role`, whether or not `project_id` is supplied. Omitting `project_id` is not an implicit global-only restriction. Omitting `role_keys`, `goal_id`, `created_after` and `created_before` likewise means no implicit role, Goal or time narrowing.
+3. For an unfiltered project/role search, the server resolves the complete set of projects currently readable by the authenticated principal from the canonical Goal Memory membership model. A project is eligible when the principal has an active project membership with `reader` or higher permission, or is an active `tenant_owner` of that project's authoritative tenant. A tenant `member` alone does not grant project access. Tenant-owner inheritance never crosses its tenant. These are the GM-0108/GM-0524 authorization rules; the query must use the same project/tenant identities that were authorized.
+4. Global entries are always restricted to the authenticated principal's own global-memory namespace. They are not shared with other principals or made tenant-wide by project membership. Project and role entries are included only from the complete authorized project set. Role retrieval spans all role keys in those projects unless the caller explicitly supplies `role_keys`.
+5. When `project_id` is supplied, the server resolves and authorizes that exact project. Project/role hits are limited to it; global hits, when requested, remain the same principal's private global entries. A missing or inaccessible selector follows the existing non-disclosing `FORBIDDEN`/`NOT_FOUND` behavior and does not reveal whether another project or tenant exists.
+6. An omitted `project_id` permits `project` or `role` in `scopes`; the server searches all currently authorized projects rather than rejecting the request. An explicit `project_id`, `scopes`, `role_keys`, time bound or `goal_id` can narrow the eligible set only. No caller-supplied list of project IDs, tenant IDs, principal IDs or permissions is accepted.
+7. The authorization predicate is applied inside the database query, before rows or counts are returned. The server must not query a broader corpus and filter unauthorized rows in application memory. It must not expose the resolved membership/project list or unauthorized project counts.
+8. `role_keys` narrows only role-scoped hits to matching keys. It neither grants access nor removes otherwise eligible global/project hits. The active executor's role is not a default search filter.
+9. `goal_id` remains an optional narrowing filter that requires one exact `project_id`: it includes untagged persistent project/role context and entries tagged to that Goal, while excluding entries explicitly tagged to a different Goal. With no `goal_id`, prior and parallel Goals remain eligible. Global entries remain caller-global and are not partitioned by a Goal tag.
+10. `created_after` and `created_before` are applied only when explicitly supplied. They do not form a default recency window. Exact memory-ID lookup follows the same principal, membership and scope checks as every other search; it cannot bypass authorization.
+11. Membership resolution and candidate retrieval use one coherent Goal Memory read snapshot. The authorization boundary applied to both retrieval branches is therefore the same boundary represented by the result's existing `observation.snapshot_ref`; the reference does not disclose the project set. A committed membership revoke is reflected by the next request.
+12. Lexical retrieval (exact identifiers/PostgreSQL FTS) and dense retrieval (compatible ready vectors) run as independent candidate branches over the same authorized scope and explicit filters. FTS is never a prefilter for dense. Fusion/ranking is across the complete eligible project set, not a separately capped top-N per project.
+13. `limit` bounds one returned page across the eligible search universe. `truncated=true` means additional authorized matching hits exist beyond that page; it does not mean authorization/search coverage was incomplete. A bounded page does not cap the number of authorized projects or roles in scope.
 
 ### 5.3 Success result
 
@@ -278,7 +283,7 @@ Each hit contains:
 
 Hits are ordered by the runtime's accepted retrieval/ranking policy; the order is not authority or freshness proof. Similarity scores are intentionally not exposed as verification. The currentness of the underlying fact remains unverified until its referenced authoritative source is inspected at the needed revision.
 
-A successful empty search is `status=ok` with `hits=[]`. It means no hit matched these terms and filters; it is not proof that no related knowledge exists outside the retrieved scope or query.
+A complete search with no matching hit returns `status=ok` and `hits=[]` (unless the requested hybrid search is degraded because dense retrieval was unavailable). It means no hit matched the query in the complete authorized scope, snapshot and retrieval branch reported; it is not proof that related knowledge does not exist outside that query. An unresolved/incomplete authorization or unavailable source must return its explicit error, never a successful empty or partial page.
 
 ### 5.4 Honest semantic degradation
 
@@ -290,6 +295,36 @@ When `retrieval_mode=hybrid` but BGE/query encoding or compatible dense projecti
 - `retrieval.degraded=true` and a reason such as `SEMANTIC_UNAVAILABLE` or `NO_COMPATIBLE_PROJECTIONS`.
 
 A cold, failed or delayed embedding path is not a memory-store failure and must not suppress lexical results. Search must not claim dense/hybrid success when only lexical retrieval ran. An explicit `lexical` request is not marked degraded merely because BGE was not used.
+
+### 5.5 Cross-project diagnostic retrieval and memory-first use
+
+The same `memory.search` tool also serves the memory-first diagnostic behavior in master architecture §56 (C206–C223). This is a caller behavior and an authorization default for an ordinary fixed tool, not a new tool, flag, scope, index or workflow. The normal `goal.bootstrap` projection remains compact and current-project scoped; diagnostic retrieval is invoked when the work encounters friction and does not widen every bootstrap or every action.
+
+**Trigger and query construction.** Search before concluding that a next step is impossible, asking the Owner for help, or creating a Task whose only purpose is to repeat an earlier diagnosis. Relevant triggers include an unexpected error; expected/actual mismatch; missing tool, file, module or output; permission/provider denial; failed run; repeated no-progress attempt; or a contemplated abandonment of the next action. The executor does not need to label the condition a blocker, create a BlockerClaim or change Task status.
+
+The query should describe the observed phenomenon and the intended result, the difference between expected and actual behavior, the exact affected component/step/boundary, and only the runtime/version/identity/input context that materially distinguishes possible causes. Use the natural language of the source task, relevant technical terms and known synonyms/translations where the corpus is multilingual. An exact error string, symbol or tool name may supplement the query but is not the sole search key. Do not require the donor project name, file path or internal record ID to discover an analogous case.
+
+When no applicable source-backed result appears, reformulate by mechanism, by boundary and by expected/actual outcome. Continue while reformulations add relevant evidence; stop after finding a useful source-backed route or when successive materially different formulations no longer add relevant candidates. The page `limit` is only a response-size bound; it is not permission to stop searching after an arbitrary small number of project/role scopes. No fixed project list, role list or blocker-keyword index is introduced.
+
+**How to use a result.** A hit supplies context and provenance, not VERIFIED fact, current configuration or ACCEPTED_DECISION. The executor decides whether an analogy is useful and may reuse, adapt, combine or reject it without a Memory-specific validation, applicability form, approval or extra gate. Existing source/permission checks required by the ordinary target operation still apply; this clause does not weaken consequential-action controls or promote a memory hit to authority.
+
+When a previous result explains the current failure, use or adapt it and avoid repeating the same full investigation without a material difference or new evidence. Recheck only the part that is actually different. If the result reveals a reusable procedure, explanation, negative finding or Owner correction, preserve it through the ordinary `memory.append` command with the existing idempotency and provenance contract. Choose the existing scope by portability: principal-global knowledge as `global`, project-private knowledge as `project`, and role-specific knowledge as `role`. A role label never grants visibility, and no new Solution scope or approval step is added.
+
+**No-hit, degradation and availability.** A complete search with no matching hit is an ordinary no-hit, not proof that the work is impossible and not a blocker by itself. A no-hit is complete only for the full authorized scope and retrieval branch actually requested. If the authorized project set cannot be resolved completely, or the database cannot apply the authorization predicate/read snapshot, return `SOURCE_UNAVAILABLE` or `NOT_READY` as appropriate; never return a misleading successful empty result or a partial subset presented as complete. Inaccessible rows and project membership are not disclosed. If the dense branch alone is unavailable, preserve available lexical results and return the existing truthful degraded result; do not claim that semantic search found no analogues. No-hit or Memory unavailability never stops independent work or substitutes for the normal source/capability check and cheapest distinguishing experiment.
+
+**C206–C223 coverage.** The rules above implement the accepted master requirements as follows:
+
+| Criteria | Contract behavior |
+|---|---|
+| C206–C207 | Search is triggered by operational friction without requiring a blocker label; query includes expected/actual behavior and the affected boundary. |
+| C208–C211 | With no explicit `project_id`, search global + project + role across every currently authorized project and role; no implicit Goal or time restriction. |
+| C212–C213 | FTS and dense retrieval remain independent; missing exact phrasing triggers mechanism/boundary/outcome reformulation, including cross-language analogues. |
+| C214–C216 | The caller exercises ordinary judgment without a Memory-specific hit-validation gate; existing authority and target controls remain unchanged. |
+| C217–C218 | Reuse/adapt a useful route without repeating the full investigation; recheck only when material circumstances differ. |
+| C219–C221 | Preserve useful knowledge and negative findings through ordinary `memory.append` with the existing three scopes and provenance. |
+| C222–C223 | No-hit/unavailable Memory does not halt independent work; no new service, tool, flag, index, queue, role, status, store or approval workflow is introduced. |
+
+This section supersedes only GM-0111's former implicit global-only default when `project_id` is absent and its former requirement that project/role scopes require that selector. GM-0104's explicit single-project context remains supported by supplying `project_id`; ordinary bootstrap remains project-scoped. GM-0108's current per-request membership rules, GM-0531's global/project/role ownership and GM-0533's source fidelity are preserved.
 
 ## 6. Errors and outcome semantics
 
@@ -311,8 +346,8 @@ Tool errors use an MCP error result (`isError=true`) with structured content:
 | `UNAUTHENTICATED` | Both | No trusted authenticated principal is present. Do not retry with a caller-supplied identity. |
 | `FORBIDDEN` | Both | Principal is not authorized for the project/Goal/scope. Do not broaden a query to bypass the denial. |
 | `NOT_FOUND` | Both | An exact authorized-scope project/Goal/memory selector does not resolve. No cross-scope content is disclosed. |
-| `NOT_READY` | Both | Goal Memory's own PG/schema generation is not ready for this operation. This is not a successful empty result. |
-| `SOURCE_UNAVAILABLE` | Both | Goal Memory's own authoritative PostgreSQL source is unavailable. Search does not return a fabricated empty page; append is not reported Saved. |
+| `NOT_READY` | Both | Goal Memory's own PG/schema or required membership schema generation is not ready for this operation. This is not a successful empty result. |
+| `SOURCE_UNAVAILABLE` | Both | Goal Memory's authoritative PostgreSQL source, the current membership/project authorization source, or the coherent read snapshot needed for complete search is unavailable/incomplete. Search does not return a fabricated empty or partial-success page; append is not reported Saved. |
 | `IDEMPOTENCY_CONFLICT` | Append | The key already belongs to a different semantic request digest. The original entry is unchanged; do not retry the changed payload under that key. |
 | `WRITE_FAILED` | Append | The transaction failed before commit and rolled back. No Saved result exists; the same key may be retried. |
 | `WRITE_OUTCOME_UNKNOWN` | Append | Connection loss prevented the server from resolving whether commit occurred. Reconcile/retry only with the original key; the canonical receipt remains the resolution authority. |
@@ -320,6 +355,8 @@ Tool errors use an MCP error result (`isError=true`) with structured content:
 BGE unavailability is not a tool error. A search can return a successful degraded lexical result; an append can return `SAVED` with semantic projection `PENDING` or `ERROR`. Neither case weakens PG durability.
 
 No success result may use an empty collection to conceal a failed/unavailable source. No pre-commit error may be represented as `SAVED`. An ambiguous commit response is an outcome to resolve by the original key, never a reason to append under a new key.
+
+For an unfiltered cross-project search, inability to enumerate the complete current authorized project set is an authorization-source failure, not a partial success: return `SOURCE_UNAVAILABLE`/`NOT_READY`, do not return the projects that happened to be readable, their counts, or `hits=[]`. `FORBIDDEN`/`NOT_FOUND` for an explicit selector remain non-disclosing. An ordinary complete no-hit is distinct from a dense-degraded result, truncation, unavailable authorization data and a failed search.
 
 ## 7. Security and data-integrity invariants
 
