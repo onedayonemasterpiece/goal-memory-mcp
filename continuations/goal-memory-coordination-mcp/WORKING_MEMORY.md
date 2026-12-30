@@ -3255,3 +3255,27 @@ These are architecture review findings, not provider/target acceptance. Both rev
 - Finding disposition: all new implementation behavior is already covered by GM-0575 and existing owner map; tests/continuity/trace/live target are already covered by GM-0501/0505/0518/0016/0502. No additional child task is warranted. GM-0563's separate P1 AMEND checkpoint remains untouched while this sole P0 READY task is addressed.
 
 **Next action:** publish this exact GM-0574 candidate to canonical main, independently review its final blob, then accept GM-0574 only on explicit reviewer ACCEPT/full readback. GM-0575 remains P0 OPEN until all its existing implementation prerequisites and the accepted design are satisfied. Overall Goal remains active/incomplete (`goal_done=false`).
+
+
+
+## Entry 0152 — GM-0574 independent AMEND review and correction checkpoint — 2026-12-31
+
+**Independent reviewer receipt**
+- Read-only provided-evidence review task: `dvt_303afa09777d467f9c1f8eecec32c1e5`; model `gpt-6-luna`, reasoning `high`, backend `codex_consult`, provider `codex`, `context_mode=provided_only`, `access=read`, no automatic fallback. Final verdict: `AMEND`; consultation artifact SHA-256 `5047086f0ac37760b8d3318a2303b575ca5e01e0179980a5a37628a6e4687b3c` (2,971 bytes). The exact reviewed main was `9e9e1f927fdef25042d94fdcabb28ad89035dabf`, contract doc blob `0c4d413a29dc17f860cd2f83c30e627f476f861d`, SHA-256 `a08d94c1547250b3e97dbe622c2cdaaced1ae7f2b532ecaf0a31e8a992c2f818`.
+- P1 finding: `docs/design/memory-tool-contract.md` front matter still said GM-0552 r2 was checkpointed/pending review, while canonical register and Worklog Entry 0135 record the independent source-level ACCEPT. This made GM-0574's normative source crosswalk contradictory.
+- P2 finding: §12.2 said stale sources are distinct but `source_coverage.status` had no `stale` enum value, so a successful but outdated source read could not be represented explicitly.
+- Edge case adjudication: no separate `attempt_refs` field was required because exact typed `evidence_refs` and the existing provenance reference contract can represent attempts/operations; no extra task created.
+- A prior Claude Opus consultation `dvt_7c715d38122e4813bdf6e0a28eac3813` failed before a final response (`Claude consultation: failed`); no verdict or acceptance credit was claimed from it.
+
+**Corrections authored; canonical publication/re-review pending**
+- GM-0552 header correction committed on branch `chatgpt/gm0574-review-amend-fixes-20261231-r2` as `0e102c9f46d559677db73592e57609b0b4751e70`; resulting Git blob `f6c8db589e05e964e5b200cb8cb89c444f1d5c70`. It now states GM-0552 r2 is accepted for source-level architecture only by the independent review/17-point evidence in Entry 0135 and register; runtime, production and live acceptance are expressly not implied.
+- §12.2 correction committed on the same candidate branch as `bd19e604d196fd31804d95fc97a0976f94c2e239`; document blob `1f896f679b0530a57311915dfcbaef2e3ab0666d`, SHA-256 `13394237600a8c04b7ddea6bd2fadb7a70194e46db158240a417d1ebdc24a7e9`. The JSON example and enum table now include `stale`; stale means the source read succeeded but the exact observation is no longer current under that source's own freshness/revision contract. It preserves exact revision, `observed_at` and source-native reason, sets overall coverage to `partial`, and invents no global age threshold. Partial/missing/truncated composites remain separately represented.
+- This Handoff `src_1b7181c33cd9ba93a4c3208f` is based on exact prior candidate commit `bd19e604d196fd31804d95fc97a0976f94c2e239`. It updates §12.12's GM-0552 source pin to the new blob `f6c8db589e05e964e5b200cb8cb89c444f1d5c70`, and synchronizes the single canonical register: GM-0574 remains P0 CHECKPOINTED with both AMEND findings and corrected-branch evidence; GM-0575 remains P0 OPEN.
+- The current candidate branch includes the corrected memory header and stale-source contract. PR/merge and final canonical readback remain pending at this checkpoint; the correction is not yet a production or target acceptance.
+
+**Verification boundary**
+- The corrected JSON example parses successfully. The modified `source_coverage.status` Markdown schema row has consistent three-column structure. Source freshness is defined against source-native contracts with no invented SLA. Documentation-only: code tests are not applicable; native `git diff --check` was not run.
+- No live MCP `goal.review`, PG snapshot/ACL/transaction, Memory runtime search, Launcher host capacity/child dispatch, provider/Kaggle, deployment, restore or production behavior was exercised. Those properties remain UNKNOWN or assigned to GM-0575/GM-0501/GM-0505/GM-0518/GM-0016/GM-0502. No manual ChatGPT MCP connection was made.
+- Finding disposition: both review defects are corrected within GM-0574's existing design acceptance scope; no new child Task is necessary. A fresh independent review must be run only after the corrected exact blob is on canonical main. Change GM-0574 to ACCEPTED only if that final review returns ACCEPT and exact canonical readback passes; otherwise keep CHECKPOINTED and apply the smallest evidence-backed correction.
+
+**Next action:** publish the corrected GM-0574 contract, GM-0552 status metadata, register and this Worklog checkpoint to canonical main; then request a fresh read-only independent review against the final canonical commit/blob. Persistent Goal remains active/incomplete (`goal_done=false`).
