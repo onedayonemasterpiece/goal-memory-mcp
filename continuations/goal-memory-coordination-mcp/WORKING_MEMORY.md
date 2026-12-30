@@ -2659,10 +2659,11 @@ A second Task or instruction registry was not created.
 - Kimi K3 failed at dispatch because the requested model endpoint was unavailable.
 No review result/findings were returned; these failures are not ACCEPT, REVISE or evidence of reviewer approval. Therefore GM-0560 is CHECKPOINTED, not ACCEPTED. Its precise next action is one valid owner-permitted non-Codex/non-OpenCode independent architecture review, corrections for any material findings, then complete final artifact readback. No code change or unit test applies to this design-only checkpoint. No live PostgreSQL, principal/membership, MCP tool discovery/readback, Kaggle, deployment/readiness, backup/restore or owner ChatGPT connection was performed.
 
-**Canonical register update:** docs/IMPLEMENTATION_TASK_REGISTER.md final commit 9f4f9d44736b94a59204af5ecf9d81d5bf579bdd, blob f061425746b0454fbef85d3a0eb287896394ec68. Fetch-back confirms:
+**Canonical register update:** docs/IMPLEMENTATION_TASK_REGISTER.md checkpoint commit 9f4f9d44736b94a59204af5ecf9d81d5bf579bdd (blob f061425746b0454fbef85d3a0eb287896394ec68), followed by final consistency commit 36e44d2bef52e4bcecc2df458acdbc0933a5e3e9 (final blob 210b3f657eac02cbdfa6fe4826f8d101627701e6). Fetch-back confirms:
 - GM-0560 is P0 CHECKPOINTED with the exact artifact blob/commit, no-review-verdict evidence and next action.
 - GM-0561 remains P0 OPEN; dependencies include GM-0524 and the parent design acceptance condition.
 - Current READY summary no longer advertises GM-0560 as READY; a scan found no P0 READY rows, while GM-0562 is P1 READY and does not displace the P0 acceptance work.
+- Final consistency audit caught a stale detailed GM-0556 packet marked READY despite its accepted Task Register row and accepted artifact. Updated the packet to ACCEPTED with the same exact artifact/commit evidence; a full scan then found no remaining P0 / READY packet status. This was a synchronization correction to an existing accepted Task, not new work or a new ID.
 - GM-0557 remains CHECKPOINTED behind GM-0560; its separate prior review blocker is not duplicated here.
 No new Task ID was created. All material findings map to GM-0560 (review), GM-0561 (implementation prerequisite update), existing GM-0524 (membership/event implementation) and existing GM-0016/0501/0507/0516 (integration/security/target verification). No second registry or new infrastructure was added.
 
