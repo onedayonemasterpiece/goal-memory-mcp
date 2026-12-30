@@ -166,7 +166,7 @@ class MigrationTests(unittest.TestCase):
                 apply_migrations(database, directory)
 
 
-    def test_runtime_identity_migration_applies_once_and_fences_singleton(self) -> None:
+    def test_goal_migrations_apply_once_and_preserve_identity_and_goal_contracts(self) -> None:
         migration_dir = (
             Path(__file__).resolve().parents[1]
             / "src"
@@ -178,10 +178,11 @@ class MigrationTests(unittest.TestCase):
         first = apply_migrations(database, migration_dir)
         second = apply_migrations(database, migration_dir)
 
-        self.assertEqual(first.current_version, 1)
-        self.assertEqual(first.applied_versions, (1,))
-        self.assertEqual(second.current_version, 1)
+        self.assertEqual(first.current_version, 2)
+        self.assertEqual(first.applied_versions, (1, 2))
+        self.assertEqual(second.current_version, 2)
         self.assertEqual(second.applied_versions, ())
+        self.assertEqual([row["version"] for row in database.rows], [1, 2])
         identity_ddl = [
             statement
             for statement in database.statements
@@ -199,6 +200,45 @@ class MigrationTests(unittest.TestCase):
         ):
             self.assertIn(clause, normalized)
         self.assertNotIn("INSERT INTO goal_memory.runtime_identity", identity_ddl[0])
+
+        goal_ddl = [
+            statement
+            for statement in database.statements
+            if "CREATE TABLE goal_memory.goals (" in statement
+        ]
+        self.assertEqual(len(goal_ddl), 1)
+        goal_sql = " ".join(goal_ddl[0].split())
+        for relation in (
+            "goals",
+            "goal_revisions",
+            "goal_metrics",
+            "goal_metric_observations",
+            "goal_acceptance_criteria",
+        ):
+            self.assertIn(f"CREATE TABLE goal_memory.{relation} (", goal_sql)
+        for clause in (
+            "lifecycle_state TEXT NOT NULL DEFAULT 'draft'",
+            "FOREIGN KEY (goal_id, current_revision)",
+            "DEFERRABLE INITIALLY DEFERRED",
+            "owner_principal_ref TEXT NOT NULL",
+            "source_ref_type TEXT NOT NULL",
+            "source_ref_id TEXT NOT NULL",
+            "target_spec JSONB NOT NULL",
+            "metric_revision INTEGER NOT NULL",
+            "measured_at TIMESTAMPTZ NOT NULL",
+            "period_start TIMESTAMPTZ",
+            "period_end TIMESTAMPTZ",
+            "value JSONB NOT NULL",
+            "criterion_kind TEXT NOT NULL CHECK (criterion_kind IN ('success', 'guardrail'))",
+            "CREATE FUNCTION goal_memory.reject_immutable_row_mutation()",
+            "CREATE TRIGGER goal_revisions_are_immutable",
+            "CREATE TRIGGER goal_metrics_are_immutable",
+            "CREATE TRIGGER goal_metric_observations_are_immutable",
+            "CREATE TRIGGER goal_acceptance_criteria_are_immutable",
+        ):
+            self.assertIn(clause, goal_sql)
+        self.assertNotIn("CREATE TABLE goal_memory.memory_entries", goal_sql)
+        self.assertNotIn("CREATE TABLE goal_memory.milestones", goal_sql)
 
 
 if __name__ == "__main__":
