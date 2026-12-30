@@ -8,7 +8,7 @@
 | Canonical repository | onedayonemasterpiece/goal-memory-mcp |
 | Source checkpoint | main at 2de6b3fd2d44913516cded1bf5a94d37b0853bad |
 | Owner requirement | docs/goal-memory-coordination-mcp-2026-12-27.md §10.5 |
-| Follow-on architecture | GM-0554 — remains OPEN until this analysis is accepted |
+| Follow-on architecture | GM-0554 — READY after this closeout; architecture itself remains unaccepted |
 | Scope | Decide the smallest evidence-backed integration point for one request-level choice: Role work packet or Task work packet |
 
 ## 1. Finding
