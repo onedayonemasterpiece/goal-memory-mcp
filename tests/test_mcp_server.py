@@ -9,6 +9,7 @@ from mcp import Client
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings
+from mcp.server.transport_security import TransportSecuritySettings
 from goal_memory_mcp.config import Settings
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -272,7 +273,10 @@ class MCPHTTPAuthTest(unittest.TestCase):
                 {"principal_ref": principal.principal_ref if principal else None}
             )
 
-        app = server.streamable_http_app(host="127.0.0.1")
+        app = server.streamable_http_app(
+            host="127.0.0.1",
+            transport_security=TransportSecuritySettings(allowed_hosts=["127.0.0.1"]),
+        )
         with TestClient(app, base_url="http://127.0.0.1") as client:
             missing = client.get("/mcp")
             invalid = client.get(
