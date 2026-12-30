@@ -12,7 +12,7 @@
 | Existing contracts | GM-0530 blob `bbb88ab72521f9357d95dcb447f42329a2b048ab`; GM-0551 blob `a85149b4e5c69eb2359891f736da2a6d4f5b7a13` (§3.1 periodic-review source); lifecycle v7 blob `6c0cf8b449436d78e6a3b0052102b75f4fff9261`; GM-0560 instruction-layer design candidate blob `de5a10b3cfd9b6d6d90c2de3cc17c062ea413202` (still CHECKPOINTED, not yet accepted). |
 | Active cadence evidence | Launcher `chatgpt_goal_status` readback on 2026-12-30: Goal `goal-memory-mcp`, lane `main`, active, `interval_minutes=20`, prompt `updated_at=2026-12-30T19:09:15.982Z`, `run_count=125`; the active prompt states “Periodically reprioritize the backlog (at least every 3 completed windows...)”. This prompt readback plus GM-0551 §3.1 is the cadence authority; the generic template is not. |
 | Primary consumers | Recurring Goal executor, Goal Integrator/Prioritizer, Task executor and verifier |
-| Next implementation owner | GM-0558, gated on this accepted design and its existing runtime prerequisites |
+| Next implementation owner | GM-0558, gated on GM-0557 acceptance, GM-0560 acceptance for instruction-layer integration, and its existing runtime prerequisites |
 
 ## 1. Decision
 
