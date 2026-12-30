@@ -1,7 +1,7 @@
 # Memory tool contract — GM-0111
 
-**Task:** GM-0111 / r1 accepted baseline; GM-0552 / r2 candidate revision
-**Status:** GM-0111 r1 remains accepted; GM-0552 r2 is checkpointed pending independent architecture review. Implementation and live acceptance are not implied.
+**Task:** GM-0111 / r1 accepted baseline; GM-0552 / r2 accepted revision
+**Status:** GM-0111 r1 and GM-0552 r2 are accepted for source-level architecture only. GM-0552's independent read-only architecture review and 17-point checklist acceptance are recorded in Worklog Entry 0135 and the canonical Task Register. Runtime implementation, production behavior and live acceptance are not implied.
 **Date:** 2026-12-30
 **Canonical repository:** `onedayonemasterpiece/goal-memory-mcp`
 **Selected runtime:** standalone authenticated Goal Memory Streamable HTTP MCP application + separate Goal Memory-owned PostgreSQL
