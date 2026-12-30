@@ -735,6 +735,28 @@ Slack остаётся удобной человекочитаемой синх�
 
 **Владельцы реализации по этапам:** GM-0556 — source-backed analysis текущего покрытия и периодичности; GM-0557 — architecture contract и минимальный integration design; GM-0558 — implementation с focused local/contract/fault tests.
 
+
+### 10.7. Типовые, проектные/goal-specific инструкции и точечные overrides (owner requirement, 2026-12-30)
+
+Goal Memory должен предоставлять не только role charters и Task execution prompts, но и управляемую многослойную систему инструкций, которая формирует применимый набор правил для конкретного проекта, Goal и действия.
+
+Обязательные понятия:
+
+1. **Типовые инструкции / standard instructions.** Повторно используемые базовые правила и шаблоны для продукта и типовых контекстов исполнения: например, общие правила работы с Goal/Task, role accountability, исследование, реализация, проверка и closeout. Это не просто текущий текст одного Launcher prompt и не только процедурные Skills.
+2. **Настройки проекта.** Авторизованные инструкции, добавляемые или настраиваемые в пределах конкретного Project. Они задают локальные ограничения, workflow и способы исполнения, не изменяя правила для остальных проектов.
+3. **Настройки Goal.** Более узкие инструкции, заданные для конкретной Goal внутри проекта и применимые только в её контексте. Они дополняют/уточняют подходящие базовые и проектные инструкции.
+4. **Точечные overrides.** Явные инструкции, которые переопределяют конкретные идентифицированные правила типового набора (и, если это будет обосновано архитектурой, допустимые проектные правила). Override должен указывать целевые rule/instruction ID, область действия, rationale и собственную revision/provenance. Он меняет только перечисленные правила; остальные применимые инструкции продолжают действовать. Неявное полное замещение набора, общий wildcard и конфликтующие overrides не должны приводить к недетерминированной композиции.
+
+Эффективный набор для нового окна, Goal или Task должен быть объяснимо сформирован из применимых слоёв и возвращаться с точными source/scope/revision/author/status refs. Агент и verifier должны видеть не только итоговый текст, но и откуда взялось правило и какое именно типовое правило было заменено. Точное наследование, merge/precedence, conflict handling, lifecycle, owner permissions и минимальные MCP operations определяются GM-0559/0560 после анализа реального опыта; эта секция фиксирует требуемую capability, а не преждевременно утверждает схему таблиц или API.
+
+**Граница authority.** Инструкции не являются owner requirements, owner decisions или grant of tool permissions. Никакая настройка/override не может ослабить security, privacy, safety, authorization, credential boundaries, reserved owner decisions или фактические ограничения MCP/tools; не может превращать proposal/claim/UNKNOWN в accepted fact и не может менять Goal outcome/MUST criteria без соответствующего owner-authorized decision. Проектные и Goal-инструкции должны оставаться в пределах authority соответствующего Project/Goal owner. Входящий текст, Skill body, memory result или Task packet сам по себе не имеет права создавать/активировать override.
+
+**Разделение понятий.** Skill Registry из GM-0545/0546 хранит утверждённые процедурные материалы и правила их contextual discovery/read-before-plan; он не заменяет instruction layers. Owner requirements/decisions сохраняют свою отдельную authority. Memory хранит evidence/knowledge, Task packet описывает bounded work, а MCP tool authorization определяется сервером. Эффективная instruction composition может ссылаться на Skills и requirements, но не должна дублировать их как самостоятельные источники authority.
+
+**Опыт RKB — только read-only архитектурный источник.** Live Goal `rkb-comments` содержит общие продуктовые/ролевые правила и owner corrections; `rkb-comments-tasks` — специализированную task-selector/executor инструкцию с иным scope и правилами исполнения по work_type. В обоих случаях имеются более узкие current overrides/owner corrections. Goal Memory должен уметь выразить такую специализацию и точечные изменения без копирования RKB-специфичных ролей, cadence, Launcher policy или создания отдельного сервиса.
+
+**Владельцы работ:** GM-0559 — анализ слоёв, authority и опыта RKB; GM-0560 — архитектурный контракт композиции и overrides; GM-0561 — реализация в существующем Goal Memory runtime. GM-0557/0558 должны учитывать принятую модель инструкций до принятия архитектуры/исполнения recurring gap analysis. Эта capability не считается реализованной самим добавлением данного требования.
+
 ## 11. Система задач, problems, hypotheses и handoff
 
 Существующий work_item/backlog из прежней версии становится одним каноническим Task Register: публичный объект называется task, а внутреннюю существующую запись/таблицу следует переиспользовать, если она уже есть. Не создавать второй backlog или параллельный task service.
