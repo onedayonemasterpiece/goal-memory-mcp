@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Task | GM-0557 / P0 / [ARCHITECTURE] |
-| Status | Architecture decision; runtime implementation and target acceptance remain separate |
+| Status | Architecture candidate; independent review, runtime implementation and target acceptance remain separate |
 | Date | 2026-12-30 |
 | Canonical repository | `onedayonemasterpiece/goal-memory-mcp` |
 | Design base | `main` at `bf6f99487ac0d63433616f25646e4daf534b47ce` |
@@ -26,7 +26,8 @@ Use the existing **recurring Goal lane** for wake-up and serial progress, the ex
 
 The smallest integration is an enriched **read-only `goal.review` projection** plus the existing Task flow:
 
-- `goal.review` supplies the due decision, bounded coverage/lineage projection and exact evidence pins. It never writes, creates work, claims or accepts anything.
+- `goal.review` supplies domain-source freshness, material-change triggers, the bounded coverage/lineage projection and exact evidence pins. It never writes, creates work, claims or accepts anything.
+- The recurring executor evaluates the owner-configured periodic cadence from its own native Launcher receipts. This host-side decision is not a Goal Memory MCP runtime feature and must not be implemented by embedding a Launcher/DevCoveer client in the product.
 - Existing `task.create` creates the composite review Task when due; existing `task.next`, `task.start`, `task.checkpoint` and `task.closeout` execute and close it under their current guards.
 - The recurring Goal executor itself remains the default serial worker. After creating a due Task it can select that Task through `task.next`; it does not depend on an optional child-window callback.
 - The analysis Task records findings and their explicit dispositions in its normal artifact/checkpoint/closeout. Missing prerequisites are created through the normal Task creation path before closeout.
@@ -49,7 +50,7 @@ The review operates on the following existing authoritative records:
 | Task acceptance | Canonical Task closeout, criterion-to-evidence refs and artifact/source readback |
 | Runtime or provider result | Original native request/job/run/operation ID, provider-owned terminal receipt and same-run output/domain readback |
 | Execution continuity | Existing claim, attempt, checkpoint, worktree binding and domain-event/idempotency records |
-| Periodic wake-up/completion | Existing persistent Goal lane and its native Launcher job/report receipts |
+| Periodic wake-up/completion | Owner-authorized external Goal/Launcher control plane; the recurring executor reads its native receipts. The Goal Memory MCP runtime has no Launcher client dependency. |
 
 The Markdown implementation register remains the only bootstrap backlog until the runtime Task Register has been implemented, populated with stable IDs/provenance and accepted. Once migrated, the runtime register alone is authoritative. A report, memory note, Launcher prompt or derived trace is not a second Task store.
 
@@ -95,11 +96,12 @@ The current owner-specific recurring Goal instructions require a proportionate o
 
 - On **every** normal Goal-lane wake-up, perform only the bounded read-only freshness/due comparison.
 - A full composite analysis must run on activation/first review, a material trigger above, or no later than the third completed Goal window after the last accepted composite analysis.
-- Count completed windows from the existing native Launcher job/report receipts for this Goal lane. Store the exact receipt IDs that establish the periodic boundary in the review Task's provenance; do not introduce a local counter, timer or scheduler.
-- A 20-minute interval is the wake-up configuration, **not** a new 20-minute deep-analysis cadence or a service-level guarantee. A queued/sent/read job is not a completed window; only its matching terminal window report counts.
-- If the required native receipts cannot be read or reconciled, periodic due state is `UNKNOWN`, not `NOT_DUE`. The executor takes the narrowest safe receipt-reconciliation/probe action and does not invent a completion count.
+- The recurring Goal executor counts completed windows from the native Launcher job/report receipts for this Goal lane and compares them with the exact `review_through_job_id` recorded by the last accepted composite analysis Task. The executor must reconcile ambiguous jobs by their original IDs. A queued/sent/read job is not a completed window; only a matching terminal window report counts. Store the exact receipt IDs establishing a periodic trigger in the review Task's provenance; do not introduce a local counter, timer or scheduler.
+- A 20-minute interval is the wake-up configuration, **not** a new 20-minute deep-analysis cadence or a service-level guarantee.
+- The Goal Memory MCP runtime does not call the Launcher or DevCoveer. The recurring executor supplies the exact current/periodic Launcher receipt reference when it creates a due review Task, classified as an external observation (`OBSERVED`), not as a verified Goal Memory product result. `goal.review` remains independent of the Launcher and reports only current domain-source freshness and material-change triggers.
+- If the executor cannot read/reconcile the relevant native receipts, periodic due is `UNKNOWN`, not `NOT_DUE`. It reconciles the original IDs; if still unresolved, it conservatively creates or resumes one bounded review Task using the current exact Launcher job ID as its trigger anchor and preserves the cadence uncertainty. This may cause an extra review, but cannot create a false `NOT_DUE` or duplicate a same-trigger Task.
 
-The due result is a field in the read projection (`DUE`, `NOT_DUE` or `UNKNOWN`), not a Task lifecycle status. Its payload includes trigger(s), exact source revisions/receipts compared, last accepted analysis Task/revision, affected paths and the next safe action. A normal window, heartbeat, wording edit or Task completion that leaves the causal/evidence path unchanged does not alone invalidate the whole plan.
+The read projection returns domain-source freshness, material trigger(s), exact source revisions compared, last accepted analysis Task/revision, affected paths and next safe read/probe. The external recurring executor combines that result with its native periodic-cadence decision. Neither a normal window nor a heartbeat, wording edit or Task completion that leaves the causal/evidence path unchanged alone invalidates the plan.
 
 ### 3.3 Full versus targeted review
 
@@ -163,7 +165,7 @@ The review result is read-only and bounded. It is a response projection/artifact
 | Field | Meaning |
 |---|---|
 | `goal_ref` | Goal ID, immutable revision, owner scope and active outcome/guardrail refs |
-| `review_due` | `DUE`, `NOT_DUE` or `UNKNOWN`; trigger, last accepted analysis Task/revision and exact due evidence |
+| `domain_freshness` | Whether Goal/decomposition/Task evidence is current, materially stale or UNKNOWN; exact source revisions, changed paths and read reason |
 | `snapshot` | Authorized database observation boundary, Goal/requirement/criterion/decomposition revisions, Task/edge digest and read time |
 | `scope` | `FULL` or `TARGETED`, affected criteria/capabilities/Tasks and reason |
 | `applicability` | Formal milestones apply, or direct Goal→Task with the concise GM-0530 rationale |
@@ -257,10 +259,10 @@ The report shows R once as a shared root with two forward consumers. It shows th
 | Existing owner | Contract responsibility |
 |---|---|
 | GM-0207 / GM-0208 | Persist/read the authoritative Goal and Task revisions/links used by the projection; no memory table as a Task database |
-| GM-0401 | Implement `goal.review` read projection, including applicability, due/freshness, criterion coverage, affected paths, same-snapshot incident context and the bounded gap/lineage response |
+| GM-0401 | Implement `goal.review` read projection, including applicability, domain-source freshness/material triggers, criterion coverage, affected paths, same-snapshot incident context and bounded gap/lineage response; no Launcher client |
 | GM-0402 | Existing Task create/revise/closeout boundary, project-wide DAG validation and explicit child-task disposition; no closeout shortcut |
 | GM-0413 | Read-only `task.next` selection against current Goal/decomposition/Task revisions and the existing DAG; preserve independent branches |
-| GM-0408 | Existing recurring Goal prompt/setup and serial-progress wake-up; no second scheduler or child-callback dependency |
+| GM-0408 | Existing recurring Goal prompt/setup and serial-progress wake-up; its executor reads native cadence receipts outside the MCP runtime; no Launcher client or second scheduler in Goal Memory |
 | GM-0530 | Goal decomposition applicability, milestone sections, backward necessity and forward consistency; no separate milestone record |
 | GM-0551 | Existing Task status, nonterminal reason/owner/next action, outcome-review triggers, blocker and failure semantics |
 | GM-0501 | Synthetic unit/contract/fault regressions for projection completeness, graph semantics, authorization, idempotency and stale revisions |
@@ -275,8 +277,8 @@ GM-0558 is the implementation task for the first executable vertical slice. It m
 |---|---|---|
 | One recurring composite analysis Task | GM-0556 established two required analyses over the same snapshot; one coherent artifact has one consumer and one closeout | Keep one Task with two mandatory sections |
 | Two independent analysis Tasks | No separate consumer, input boundary or proof boundary; risks contradictory snapshots and duplicate work | Reject by default |
-| Due check on each recurring wake-up | Existing Goal lane already wakes the serial executor; review freshness must be reconciled without status-only windows | Use a cheap read-only comparison inside existing `goal.review` |
-| Periodic full review | Owner's current prompt requires outcome/backlog review at least every three completed windows; static revision changes alone cannot reveal every stale assumption | Reuse existing Goal-lane and native Launcher receipts; no new clock/counter |
+| Due check on each recurring wake-up | Existing Goal lane already wakes the serial executor; domain freshness must be reconciled without status-only windows | Use a cheap read-only comparison inside existing `goal.review`; periodic cadence remains host-side |
+| Periodic full review | Owner's current prompt requires outcome/backlog review at least every three completed windows; static revision changes alone cannot reveal every stale assumption | Reuse external Goal-lane receipts in the recurring executor; no Launcher client, clock or counter in Goal Memory |
 | New review scheduler, timer, queue, worker, lease or registry | No uncovered failure requires another runtime component; existing recurring Goal lane, Task DAG, Task lifecycle and idempotency envelope cover execution | Reject |
 | New milestone table or dependency graph | GM-0530 and GM-0413 already own versioned Goal decomposition and one project-wide all-of DAG | Reject |
 | Persist a second gap/lineage store | The canonical Task artifact/checkpoint and source refs preserve the result and revision | Reject |
