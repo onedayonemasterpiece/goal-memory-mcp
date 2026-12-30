@@ -422,7 +422,7 @@ Accepted artifact: docs/design/skill-discovery-and-routing-contract.md; 279 line
 ### GM-0558 — [IMPLEMENTATION] Implement recurring automatic gap analysis and root-to-outcome lineage
 
 - **Priority / status / estimate:** P0 / OPEN / 12–16 minutes for the first bounded vertical slice.
-- **Parent / discovery:** GM-0557 accepted architecture; owner requirements §§10.6 and 10.7, including the accepted GM-0560 instruction-layer contract.
+- **Parent / discovery:** GM-0557 architecture; owner requirements §§10.6 and 10.7; GM-0560 acceptance is a direct dependency for effective-instruction integration.
 - **Dependencies:** GM-0557, GM-0560, GM-0207, GM-0208, GM-0401, GM-0402, GM-0408 and GM-0413.
 - **Deliverable:** an executable Goal Memory runtime increment and focused automated test coverage implementing the accepted design.
 - **Goal alignment:** automatically run due source-grounded gap and dependency-trace analysis, so each required product outcome can be traced through milestone/Task/dependency prerequisites to verifiable evidence.
