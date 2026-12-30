@@ -193,9 +193,9 @@ An executor's statement that there is “no access”, “no tool”, “no data
 
 Use the existing authorized sources in this order as relevant to the claim:
 
-1. Current repository source, instructions, package/runtime configuration and registered tool schemas.
-2. Existing Component Catalog cards and exact compatible source/interface/version pins where the catalog capability is available.
-3. Existing narrative Memory search for source-grounded prior solutions, retaining exact memory/source/scope refs and freshness. A Memory hit is experience/evidence, not a Task, owner decision or current provider fact.
+1. **Memory-first on friction:** capture the exact expected-versus-observed symptom, then use the existing memory.search contract for source-grounded prior knowledge within the authorized scope. With an exact project selector, the default search context is authorized global + that project's project + role entries; without a project selector, only authorized global Memory is searched. Role keys narrow role entries; they never grant access. A successful empty result means only that no hit matched that query and scope, not that no applicable knowledge exists elsewhere. Preserve exact memory IDs, source refs, scope and freshness. A Memory hit is experience/evidence, not a Task, owner decision or current provider fact.
+2. Current repository source, instructions, package/runtime configuration and registered tool schemas.
+3. Existing Component Catalog cards via the existing component.search/component.get surfaces, with exact compatible source/interface/version pins where available. These are typed capability records, not narrative Memory entries; they do not grant permission or prove semantic fit.
 4. Existing role/accountability/capability and role.recommend evidence. Recommendations are read-only and advisory; they do not assign, claim or grant.
 5. Exact current provider/Launcher operation receipts and permitted read-only target/runtime probes.
 6. Already authorized alternative execution routes, with explicit scope/permission and the expected evidence boundary.
@@ -306,6 +306,9 @@ No Kaggle/PG run is required for this documentation-only architecture decision. 
 | GM-0412 | Problem/Hypothesis create/get/revise/review/evaluate and evidence-backed verdicts | Falsifiable hypothesis and same-experiment evidence tests; real record/readback |
 | GM-0209 / GM-0410 | Canonical Incident/Problem/Hypothesis persistence, exact links, Incident timeline/read and evidence-backed lifecycle | Real Goal Memory PG relation/freshness/authorization tests; independent Incident and Problem closure proof |
 | GM-0413 | Project DAG readiness, deterministic task.next, no-candidate blocker reasons and independent branches | Cycle/concurrency/readiness tests; exact current-revision selection/readback |
+| GM-0210 / GM-0404 | Canonical role-claim, attempt, checkpoint and stale-writer/target guard foundation | Real Goal Memory records and transaction receipts; claim revision, duplicate start and stale writer tests |
+| GM-0405 / GM-0406 / GM-0511 | Successor packet, preferred-worktree/DevCoveer route continuity and interrupted Task resume | Exact task/attempt/checkpoint/operation/workspace identity across a separate successor window; dirty-state preservation and no duplicate work |
+| GM-0407 / GM-0408 / GM-0505 | Optional child dispatch remains optional; accepted recurring prompt/setup is not runtime proof; actual recurring serial progress and cadence continuity | Exact schedule/start/report/job/task/checkpoint receipts and multi-window successor readback; no reliance on a child callback |
 | GM-0539 / GM-0540 | Component Catalog discovery and advisory role recommendation | Bounded authorized search and no role invention/assignment/claim tests |
 | GM-0303–0306 / GM-0504 | Source-grounded Memory append/search and retrieval evidence used during blocker escape | Scope/provenance/idempotency/lexical retrieval tests; measured retrieval evaluation where required |
 | GM-0501 | Unit/contract/security coverage for states/transitions, revision and DAG invariants, review triggers, affected-path preservation, blocker/hypothesis/experiment decisions and follow-up disposition | Deterministic synthetic local fixtures explicitly labelled synthetic |
