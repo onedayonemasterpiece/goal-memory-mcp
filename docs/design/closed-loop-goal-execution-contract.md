@@ -200,7 +200,7 @@ Use the existing authorized sources in this order as relevant to the claim:
 
 1. **Memory-first on friction:** capture the exact expected-versus-observed symptom, then query existing `memory.search` before declaring a blocker, asking the owner or creating duplicate diagnostic work. The currently accepted GM-0111 request contract supports only (a) an exact `project_id`, whose default set is the caller's authorized global + that project's project + role Memory, or (b) no `project_id`, which searches only authorized global Memory; `role_keys` further narrows role hits and never grants access. A successful empty result means only that no hit matched that exact authorized query/scope, not that no applicable knowledge exists elsewhere. Preserve exact memory IDs, source refs, scope and freshness. A Memory hit is experience/evidence, not a Task, owner decision or current provider fact.
 
-   **Material contract mismatch — keep it explicit:** the normative master architecture §56 C208–C211 requires diagnostic retrieval across global + project + role Memory in *all* projects accessible to the authenticated principal/tenant, without an implicit current-`project_id`, role-key, Goal or time restriction; GM-0111's accepted schema cannot express that behavior. Until follow-up **GM-0552** revises the one canonical Memory search contract and GM-0305/0306 implement it, a current-project/global search is only a partial probe. Mark cross-project diagnostic retrieval `UNKNOWN`; do not claim that all available Memory was searched, and do not infer that no reusable solution exists from a scoped no-hit. Do not bypass project membership or tenant authorization. This is a contract gap, not permission to add a second search service or store.
+   **Current contract and implementation boundary (GM-0552):** canonical `memory.search` contract revision 2 is accepted on `main` (blob `0c2b4326d488dccbe5514811aab5b35bf017ec71`). Its no-`project_id` diagnostic scope is the authenticated principal's global Memory plus project/role Memory across all projects currently accessible to that principal, without implicit project, role, Goal or time narrowing; every project is re-authorized for the request, and explicit filters only narrow. This supersedes the earlier GM-0111 schema-mismatch note above. **The runtime implementation is still not established:** the current MCP runtime registers only `goal.bootstrap`; until GM-0305/0306/0309 and the relevant integration/security tests make this read path executable, record Memory coverage as unavailable/UNKNOWN rather than claiming that a search ran. A successful scoped no-hit proves only that exact authorized query and scope. Never query another principal's global Memory or bypass tenant/project membership. No second search service or store is permitted.
 2. Current repository source, instructions, package/runtime configuration and registered tool schemas.
 3. Existing Component Catalog cards via the existing component.search/component.get surfaces, with exact compatible source/interface/version pins where available. These are typed capability records, not narrative Memory entries; they do not grant permission or prove semantic fit.
 4. Existing role/accountability/capability and role.recommend evidence. Recommendations are read-only and advisory; they do not assign, claim or grant.
@@ -257,7 +257,7 @@ The following sequence runs inside the existing recurring Goal lane. It adds no 
 2. Read current Goal, owner requirements/decisions, Goal/Task/decomposition revisions and relevant evidence. Reconcile ambiguous provider operations by their original IDs. Do not create a duplicate writer for a live or uncertain target.
 3. Determine whether a material review trigger exists. Use goal.review when implemented; until then the review behavior is not product-available and must not be simulated as a successful MCP tool call. Use the existing source/receipt inspection procedure for the current manual execution window.
 4. If review is due, perform the coverage/applicability and affected-path decision in §§4.2–4.4. Keep review read-only until an authorized Goal/Task mutation is actually needed.
-5. Query read-only `task.next` against current Goal/plan/Task revisions. Use only its highest-priority eligible READY candidate and exact selection basis, or its bounded blocker/`NO_SUITABLE_EXECUTOR`/`UNKNOWN` result. If the current window is resuming known work or `task.next` returns no READY candidate, call `task.continuation_context` for the exact Task/attempt identity and reconcile its claim, checkpoint, worktree and native operation receipts before resuming; do not infer continuation from the task.next response or choose an arbitrary attempt. Only when no safe resumable attempt and no eligible READY Task exist, perform the bounded unblock/analysis procedure in §5.5 and register a new Task only when that procedure proves a distinct causal deliverable is necessary. Independent runnable branches remain eligible.
+5. Query read-only `task.next` against current Goal/plan/Task revisions and preserve its exact selection basis, or bounded blocker/`NO_SUITABLE_EXECUTOR`/`UNKNOWN` result. If resuming known work, call `task.continuation_context` for the exact Task/attempt and reconcile claim, checkpoint, worktree and native operation receipts before resuming. **In parallel with normal Task selection, when a due/material-triggered Goal review finds a validated material blocker on a mandatory criterion, critical path or shared prerequisite, apply the Goal-wide inventory/selection rules in §12.** Reuse or create one distinct bounded unblocker Task and dispatch an independent child window only when every GM-0571 dependency, claim, write-target and authoritative resource-admission condition is implemented and proven. Do not wait for all unrelated READY work to disappear. If child dispatch is not safe or its capacity/host permit is UNKNOWN, do not launch a child; keep the blocker Task in the canonical DAG and let the existing recurring coordinator continue its ordinary safe READY/resumable work and catch up later. This does not create a second scheduler or make the Goal wait globally.
 6. Validate any material blocker against its exact source. Search existing Memory/components/tools/authorized routes before proposing a new component. Reuse or revise the existing Problem/Hypothesis/Incident record and select the cheapest differentiating probe.
 7. Execute one bounded work unit in the exact safe workspace/target. Capture its durable artifact and readback; for a native external action, preserve the original operation ID and observe it through terminal status and same-run output/domain readback where applicable.
 8. Persist the checkpoint/Task evidence through the existing mutation receipt path when implemented. Record any follow-up Task in the canonical register before closeout; do not leave actionable work only in a report or Memory note.
@@ -379,8 +379,224 @@ All sources below were fetched from the canonical default branch main at source 
 | docs/operations/GOAL_RUN_SETUP.md | 655d52214841ebc77d632b654b0594940c1cd97a | Owner-configured schedule/interval, exact Launcher state and delivery-versus-execution verification boundaries |
 | docs/research/closed-loop-goal-execution-gap-analysis.md (GM-0550) | 4fc00ba8ba1390f240b561955d517d71c2e3ea4b | Designed/implemented/local/integration/live coverage matrix, UNKNOWNs and existing implementation crosswalk |
 
-**Precedence:** GM-0014's separate Goal Memory application/PostgreSQL ownership, GM-0102/GM-0527 canonical record and project-DAG mapping, GM-0103 read semantics, GM-0105 Task lifecycle and GM-0112 write/authority/idempotency contract govern this document. GM-0111 is the current accepted Memory request contract but is narrower than master §56 C206–C223; GM-0552 owns reconciliation and revision. GM-0530/GM-0542 govern milestone applicability and targeted re-planning; GM-0531 governs Component Catalog versus Solution Memory; GM-0532/GM-0534 refine advisory role and Incident context only. Lifecycle-model PASS labels are scenario-model outcomes, not implementation or target acceptance.
+**Precedence:** GM-0014's separate Goal Memory application/PostgreSQL ownership, GM-0102/GM-0527 canonical record and project-DAG mapping, GM-0103 read semantics, GM-0105 Task lifecycle and GM-0112 write/authority/idempotency contract govern this document. GM-0552 supersedes GM-0111 with the accepted cross-project diagnostic Memory contract (blob `0c2b4326d488dccbe5514811aab5b35bf017ec71`); its runtime implementation remains unproven and is not upgraded by this architecture. GM-0530/GM-0542 govern milestone applicability and targeted re-planning; GM-0531 governs Component Catalog versus Solution Memory; GM-0532/GM-0534 refine advisory role and Incident context only. Lifecycle-model PASS labels are scenario-model outcomes, not implementation or target acceptance.
 
 ## 11. Closeout boundary
 
 This Task is complete only as an architecture artifact after full canonical main readback and independent architecture review. Acceptance of GM-0551 does not close the parent Goal, mark implementation tasks done or prove any live runtime behavior. The next execution continues the existing implementation critical path and the mapped implementation/test tasks above. Keep the overall Goal open and goal_done=false until every owner-defined product, security, fault/recovery, target integration, deployment/readiness and operator-documentation criterion has been implemented and independently verified.
+
+
+## 12. Goal-wide blocker inventory and autonomous unblocking windows — GM-0574
+
+**Task boundary:** this section is the GM-0574 architecture extension to this accepted closed-loop contract. It defines a bounded, read-only view and a conditional execution policy. It does not claim that the tools, stores, Launcher dispatch, PostgreSQL records or parallel capacity are already implemented.
+
+### 12.1 Consumer, value and architecture decision
+
+The consumer is the authenticated Goal Integrator / recurring Goal executor and the authorized reviewer at `goal.review`. The value is earlier detection and removal of verified factors that threaten a mandatory Goal criterion or necessary dependency path, without pausing unrelated work that can already advance the Goal.
+
+**Decision: extend the existing read-only `goal.review` projection.** `goal.review` is sufficient as the single Goal-wide inventory surface; it returns a coherent Goal/Task/plan view and a bounded blocker inventory with source-coverage/freshness metadata. It reuses the existing Goal revision, MUST/criterion/guardrail refs, optional decomposition/milestone artifact, project-wide Task DAG and supporting-Goal links, Problem/Hypothesis/Incident records, current role/claim/attempt/checkpoint refs, and source-owned external receipts. `incident_context` remains the GM-0534 projection within the same authorized read context. The recurring Goal prompt remains the wake-up and serial catch-up path.
+
+This adds no `blocker.*` tool family, blocker entity/table, second Task graph, queue, scheduler, timer, service, worker, lease, role, status, registry, milestone store or durable diagnostic counter. The inventory is a computed read projection over existing domain state and evidence. A review finding without an existing durable Problem/Incident/Task identity is transient until the normal typed Task/Problem operation records the required deliverable.
+
+### 12.2 Coherent observations, source coverage and honest completeness
+
+Canonical Goal, criterion/decomposition, Task/DAG, Problem/Hypothesis and Incident records that share Goal Memory PostgreSQL are read under one authorized database snapshot. The response carries the existing observation envelope: exact project/Goal and record revisions, database/writer/schema generation, snapshot reference, observed-at time and freshness. Incident links/timeline follow GM-0534's same-snapshot, exact typed-link and non-disclosure rules.
+
+External and cross-system evidence is **not** falsely folded into that PostgreSQL snapshot. Memory search, Component/Skill/source readers, Launcher/device activity, provider operations, Kaggle kernels/Datasets, worktree state and host/resource telemetry retain their own source identity, exact revision/operation/job reference and `observed_at`. The inventory records each source's scope and observation time; it never claims cross-system atomicity. A stored historical receipt is evidence of that past operation, not a current health/capacity statement.
+
+The logical response shape is:
+
+```json
+{
+  "blocker_inventory": {
+    "coverage": "complete | partial | unknown",
+    "observed_at": "RFC3339 timestamp",
+    "canonical_snapshot_ref": "exact Goal Memory snapshot reference",
+    "source_coverage": [
+      {
+        "source": "task_dag",
+        "status": "complete | partial | unavailable | not_configured | not_applicable | not_inspected",
+        "source_revision": "exact revision or UNKNOWN",
+        "observed_at": "RFC3339 timestamp or UNKNOWN",
+        "scope_ref": "authorized scope/source reference",
+        "reason": "bounded reason or UNKNOWN"
+      }
+    ],
+    "items": [
+      {
+        "source_ref": "existing Problem, Incident, Hypothesis, Task or evidence ref",
+        "affected_goal_revision": 1,
+        "criterion_refs": ["exact mandatory criterion/guardrail refs"],
+        "task_refs": ["exact current Task revisions on the affected path"],
+        "kind": "dependency | incident | problem | access | capability | resource | external | continuity | evidence",
+        "epistemic_state": "VERIFIED | OBSERVED | PROPOSED | UNKNOWN",
+        "impact": "mandatory criterion, critical path, shared prerequisite or independent branch",
+        "next_safe_action": "bounded authorized read, experiment, correction or owner action",
+        "evidence_refs": ["typed exact evidence references"]
+      }
+    ],
+    "truncated": false,
+    "omitted_count": 0,
+    "verified_empty": false
+  }
+}
+```
+
+This is a logical extension of the existing response envelope, not a new stored schema or Task/Incident status. Its field contract is fixed as follows; references use the existing typed GM-0112 evidence-reference union and source-owned identifiers, not model-generated free text.
+
+| Field | Type / allowed values | Constraint / invariant |
+|---|---|---|
+| `coverage` | string enum: `complete`, `partial`, `unknown` | Computed from all applicable source-coverage rows; never caller-set. |
+| `observed_at` | RFC3339 timestamp | Time of this Goal review observation, not a claim that every external source was read simultaneously. |
+| `canonical_snapshot_ref` | non-empty typed snapshot reference | Required only when the canonical Goal Memory read snapshot is established; otherwise overall coverage is `unknown`. |
+| `source_coverage` | bounded array of source records | Server-owned limit inherited from GM-0103 response bounds; no caller-controlled limit. One row per applicable source domain; no duplicate source/scope/revision tuple. |
+| `source` | fixed source key: `goal_criteria`, `task_dag`, `problem_hypothesis_incident`, `memory`, `components_skills_tools`, `identity_membership`, `resource_admission`, `external_operations`, `continuity_evidence` | Unknown source keys are rejected; a source domain can be `not_applicable` only with an evidence-backed reason. |
+| `status` | string enum: `complete`, `partial`, `unavailable`, `not_configured`, `not_applicable`, `not_inspected` | `complete` requires a successful bounded read; `not_applicable` requires a source-backed reason; all other states prevent overall `complete`. |
+| `source_revision`, `scope_ref` | exact typed source/revision/scope refs or `UNKNOWN` | Never infer a revision, project membership, host permit or source scope. |
+| `observed_at` within source row | RFC3339 timestamp or `UNKNOWN` | Preserve source-local observation time and freshness. |
+| `reason` | bounded sanitized text or `UNKNOWN` | No credentials, raw provider payloads or foreign-scope existence details. |
+| `items` | bounded array of blocker projections | Server-owned limit inherited from GM-0103; truncation and omitted count are mandatory when the source response exceeds bounds. |
+| `source_ref` | exact existing domain/evidence reference | One existing Problem/Incident/Hypothesis/Task/attempt/checkpoint/provider/run/source reference; use GM-0112's typed provenance variants. No synthetic blocker identity. |
+| `affected_goal_revision` | positive integer | Must match the reviewed Goal revision. |
+| `criterion_refs`, `task_refs`, `evidence_refs` | bounded arrays of exact typed references | Preserve exact record revisions; no title-based or substring matching. |
+| `kind` | string enum: `dependency`, `incident`, `problem`, `access`, `capability`, `resource`, `external`, `continuity`, `evidence` | Classification only; not a new domain record or lifecycle. |
+| `epistemic_state` | string enum: `VERIFIED`, `OBSERVED`, `PROPOSED`, `UNKNOWN` | Must follow the authoritative evidence; UNKNOWN is not a Task status. |
+| `impact`, `next_safe_action` | bounded sanitized descriptions | Explain exact affected path and next authorized action; no authority or state transition implied. |
+| `truncated`, `verified_empty` | booleans | `verified_empty=true` only when items are empty, coverage is complete and no source is truncated. |
+| `omitted_count` | non-negative integer | Count only items omitted from the authorized bounded result; never reveal counts from unauthorized scope. |
+
+Every array and string reuses the accepted GM-0103/GM-0112 server-side limits and sanitization rules; this extension adds no new limit parameter or enlarged disclosure surface. If any source cannot be read within its declared bound, the projection says partial/unknown rather than silently dropping it.
+
+Coverage rules:
+
+- `complete` means the canonical Goal/Task/DAG/Problem/Hypothesis/Incident reads succeeded at the stated snapshot and every applicable source dimension was either read successfully within its declared scope/bounds or was source-backed as `not_applicable`. Each non-database source has its own current observation and scope. It does not mean every possible external system on the Internet was searched.
+- `partial` means some known items are available but at least one applicable source was truncated, stale, not inspected, not configured or unavailable. The response must name the affected dimension and reason, keep already verified items, and mark conclusions that depend on the missing source UNKNOWN.
+- `unknown` means the required canonical Goal/Task snapshot or authorization context could not be established, so a coherent Goal-wide inventory cannot be asserted. Return the existing sanitized error/projection outcome; never fabricate `items: []` as success.
+- A verified empty inventory is allowed only when the relevant bounded reads completed, all applicable source coverage is complete, the response is not truncated, and there are no material blocker items. `items: []` by itself is not proof of no blockers.
+- `unavailable`, `not_configured`, `not_inspected`, `not_applicable`, stale and truncated remain distinct. A partial read or Memory no-hit over a narrower scope cannot be described as a complete search. For Memory, apply accepted GM-0552 cross-project authorization; until its runtime search implementation exists, mark that source unavailable/UNKNOWN.
+- Do not disclose foreign project/tenant existence, identifiers, counts, snippets or private evidence when authorization fails. Report only a safe denial/coverage reason within the caller's known authorized scope.
+
+### 12.3 Inventory coverage and what counts as a blocker
+
+The projection examines these bounded dimensions where they apply to the Goal and current authorized scope:
+
+1. **Outcome and acceptance coverage:** mandatory MUST/criterion/guardrail lacking a supported evidence path; an accepted milestone/criterion whose proof has become stale or invalid; unsupported acceptance claims; missing consumer, output or target-run recipe. For a simple Goal, retain direct Goal→Task coverage and do not invent milestones.
+2. **Dependency and DAG:** unaccepted all-of prerequisites, a join waiting for one producer, blocked descendant paths, missing or stale required outputs, a dangling/cyclic/invalid edge, a root prerequisite without a downstream consumer, or optional/OR alternatives incorrectly treated as mandatory. Use the one canonical project-wide DAG and its supporting-Goal relations.
+3. **Problem, Hypothesis and Incident:** verified recurring failure or regression, unresolved causal Problem, active/monitoring/recovering Incident, contradictory evidence, rejected/inconclusive Hypothesis, missing root-cause evidence, or recovery awaiting its declared verification condition. Preserve independent lifecycles.
+4. **Capability and knowledge:** unavailable or unproven tool/API/model/runtime, incompatible or missing Component revision, missing procedure/approved Skill, partial source search, or an unsuitable/unverified responsibility fit. Skill text, Memory and Component hits are guidance/evidence only, never permission or owner authority.
+5. **Authorization and access:** exact principal, tenant/project membership, resource scope or permission that prevents the next action; missing credential configuration (never the secret value); or a reserved owner-only decision. Distinguish a real current denial from an untested access hypothesis.
+6. **Resource and capacity:** conflicting writer, shared worktree/file/branch, same database row/migration generation, Notebook/kernel/Dataset/output collision, provider account/quota/rate cap, device/host admission or missing resource permit. Configured maximum, observed availability and productive concurrency are different facts.
+7. **External dependency:** unavailable/upstream API or data, third-party approval, exact endpoint/project access, deployment/staging prerequisite, pending or ambiguous provider/Launcher operation, or absent terminal output/readback.
+8. **Execution and continuity:** repeated no-progress with exact task/attempt evidence, stale role/worktree binding, interrupted checkpoint, dispatch not started after delivery, missing successor context, active/ambiguous native operation, or repeated identical failing experiment.
+9. **Evidence quality and freshness:** missing/truncated/unavailable source, stale revision, inconsistent pins, incomplete receipt, absent same-run output/domain readback, unsupported model assertion, or a gap between accepted artifact and the currently deployed/runtime source.
+
+A blocker is always scoped to a concrete next action and affected Goal criterion or dependency path. A model statement such as “no access”, “the provider is down” or “the tool is missing” remains a proposed hypothesis until the current principal, resource, action, tool schema, source/version and authoritative result are checked under the relevant source contract. A failed source read is not proof of absence.
+
+Each item reports only evidence-backed fields: exact source identity/revision, affected Goal/criterion/Task/attempt/operation, observation time/freshness, epistemic state, actual or hypothesized impact, responsible boundary, safe next action and which independent branches remain runnable. An item without a durable Problem/Incident/Task identity remains a transient finding; never mint a blocker ID or parallel lifecycle just to label it.
+
+### 12.4 Outcome-leverage selection without an invented score
+
+Selection is an ordered, explainable decision, not a magic numeric score. First prioritize a validated blocker that prevents a mandatory criterion or its critical path; next a blocker on a shared prerequisite with multiple dependent paths; next a recurring verified failure/no-progress pattern that risks repeated rework; then lower-impact or optional improvements. When impact is comparable, prefer a safe, low-cost distinguishing probe over a broad speculative change.
+
+For the chosen item, state separately: mandatory/critical-path impact, shared descendants, evidence confidence (`VERIFIED`, `OBSERVED`, `PROPOSED`, `UNKNOWN`), freshness, probe cost/risk, responsible capability and safe alternative branches. Priority affects ordering only; it does not grant authorization or bypass Task dependencies. Preserve valid independent READY work; do not serially chain parallel branches or turn optional enablers into hard prerequisites.
+
+Do not add `blocker_score`, `blocker_age_sla`, `progress_percent`, an iteration counter, arbitrary threshold or stored dashboard counters. Existing revisions, evidence timestamps and DAG relations are sufficient for a bounded read-time explanation. Any later product metric/threshold requires an owner-defined outcome/guardrail and measured baseline, not an architecture guess.
+
+### 12.5 Broad discovery, source-grounded hypotheses and owner boundary
+
+Before creating a new component or escalating to the owner, the unblocker uses the accepted GM-0551 §5.2 discovery sequence within its authenticated scope: exact repository/source/config/tool schema; accepted `memory.search` with GM-0552 cross-project scope when implemented; exact `component.search` then `component.get` revision; owner-approved Skill sources and current instructions; advisory `role.recommend`; exact native Launcher/provider/runtime receipts; and every already-authorized alternative execution route. Record sources actually inspected, exact revisions/queries and observed times. A failed/unavailable source is an UNKNOWN, not a no-hit. Do not fetch arbitrary URLs or treat an unapproved skill as authority.
+
+Reuse the same Problem identity for the same unresolved causal condition. Keep genuinely competing falsifiable Hypotheses under that Problem with predicted supporting/rejecting observations. Select the least expensive safe experiment that distinguishes them, pin the exact tested source/input/identity/target/environment, and capture the native request/operation/run ID, terminal state and same-run output/domain readback. An unchanged failure with unchanged relevant premises is not repeated; change the premise or choose a new experiment. An inconclusive result remains useful evidence and does not globally freeze the Goal.
+
+“Broad capabilities and powers” means broad **investigation and use of already-authorized capabilities**, not privilege escalation. The unblocker cannot grant membership, borrow credentials, reveal secrets, bypass a denied route, invent a role, claim a foreign resource, change a role/claim outside the existing guarded mutation or perform an owner-only decision. Memory, Skills, Component cards, recommendation and task packets never grant tool permission. Use `BLOCKED_OWNER` only for the exact action that genuinely requires owner authority; all safe preparation and independent work continue.
+
+### 12.6 One broad-context unblocker Task per distinct deliverable
+
+After evidence validation and authorized discovery:
+
+- If an existing Task already owns the same deliverable and scope, link/revise that Task and its exact Goal/criterion/Problem/Hypothesis/Incident refs; do not create a duplicate.
+- If the current Task resolves the finding with verified evidence, close it under the normal `resolved_in_scope` path. If no follow-up is necessary, record a concrete evidence-backed `no_follow_up` reason.
+- Otherwise create or revise exactly one bounded canonical Task per distinct correction, probe or artifact—not one Task per window, symptom, Hypothesis or retry. It is a normal Task on the single project DAG with a stable ID/revision, specific deliverable, owner/capability, exact dependencies, acceptance criteria, guardrails and immutable source/evidence references. Never silently add DAG edges; required prerequisites use the existing task.create/task.revise dependency input and SERIALIZABLE validation.
+- The Task must link its owning Goal and exact mandatory criterion / affected milestone or direct Goal→Task path, relevant Problem/Hypothesis/Incident, triggering evidence, and the blocker item’s safe next action. It remains OPEN until its actual dependencies are accepted and the existing readiness/claim rules say it is executable.
+
+The unblocker packet is a compact, source-pinned extension of the normal Task/resume packet, not a second registry. It carries: current Goal and owner MUST/criterion/guardrail revisions; decomposition applicability and affected path; relevant project DAG predecessors/dependents and independent READY branches; exact blocker claim and source coverage/UNKNOWN; linked Problem/Hypothesis/Incident revisions and competing predictions; inspected Memory/Component/Skill/tool/route refs with freshness; authorized capabilities and explicit exclusions; responsible role recommendation (advisory only); current Task/attempt/claim/checkpoint/worktree and original provider/Launcher operation refs; resource-conflict/admission facts; one deliverable with acceptance and next-safe-step recipe. Include only content the authenticated principal is permitted to read; do not copy credentials, full private logs or unbounded history.
+
+### 12.7 Parallel dispatch while normal work continues
+
+A material blocker may justify a distinct unblocker Task/window even while unrelated Tasks remain READY. The ordinary recurring Goal coordinator continues its normal critical-path/resumable/serial work. The inventory must report both the selected blocker path and independent runnable branches; a blocker on one branch never creates a whole-Goal pause.
+
+**Dispatch is conditional, not currently presumed available.** An unblocker child may be launched only when the canonical Task revision is READY; every all-of prerequisite and required input is accepted/current/readable; the Task/role claim and attempt are acquired by the existing one-winner guarded mutation; the write target/worktree and every shared physical/external resource are proven non-conflicting; the approved existing Launcher target/adapter and native idempotency/reconciliation path are implemented and tested; and current authoritative admission for the relevant host/provider/database/kernel/device is established. Use the stable existing project/Goal/Task/revision/attempt request identity and retain the original native `request_id`/`job_id` for reconciliation.
+
+GM-0571 establishes a reuse-only decision and currently finds no authoritative Launcher-wide/per-device reservation or admission API. Its current safe child-dispatch allowance for this target is therefore **none** until the existing host/resource and adapter prerequisites are independently proven. Do not infer free capacity from an idle-looking activity log, queue depth, historical overlap, run count, Goal interval or another lane; do not use Fregat book-import capacity for non-book Goal work. No numeric concurrency cap, extra lane, fallback device, capacity mirror, queue or retry controller is introduced.
+
+If child admission is missing, denied, conflicting or UNKNOWN, do not send a child or report dispatch. Keep the canonical Task and original identity unchanged; let the recurring coordinator continue safe READY/resumable work and select/catch up the blocker Task through the ordinary Task path when eligible. A sent/claimed Launcher message is not a started model, and a started model is not a productive checkpoint. Require the exact `started` receipt plus a durable accepted work unit/checkpoint; runtime-dependent completion additionally requires the native terminal result and same-run output/domain readback. On lost response, reconcile the original dispatch/job/operation; never create a second identity to “retry” an ambiguous side effect.
+
+### 12.8 Review triggers and continuity
+
+Use only the existing active recurring Goal lane, its owner-configured review cadence and existing material-result triggers. Refresh the bounded inventory at Goal activation/first review; when the current active prompt says a periodic review is due; or after a material criterion/outcome/consumer/guardrail/plan/Task dependency/role/resource/permission/source revision change, a verified incident/provider failure, a falsified Hypothesis, a repeated no-progress pattern, an accepted prerequisite that changes the critical path, or evidence that invalidates a prior conclusion. Read the actual current schedule/prompt receipt; do not infer cadence from a historic prompt or add a new timer.
+
+Do not perform a full deep scan on every window or every tool call. Reuse GM-0558's due/revision snapshot and GM-0556's forward/backward lineage analysis. The inventory is a bounded read projection; expand only the affected material path and relevant source domains. Preserve accepted evidence and unaffected branches. Recompute the affected outcome path backward to necessary prerequisites and forward through dependents, then check the complete criterion/guardrail coverage and earliest viable proof boundary. A successor reconciles the exact Task/attempt/checkpoint/Launcher/provider IDs; a missing heartbeat or window death does not itself release a claim or duplicate work.
+
+### 12.9 Worked decision cases
+
+| Case | Inventory / decision | Required behavior |
+|---|---|---|
+| One mandatory criterion is blocked by a verified shared prerequisite while an unrelated Task is READY | Both paths are visible; blocker has exact Problem/Task/evidence refs and higher outcome leverage. | Reuse/create one blocker Task; continue the unrelated READY path. Dispatch a child only after every GM-0571/Launcher/claim/resource prerequisite is proven. |
+| Memory cross-project search is not implemented or cannot enumerate the authorized project set | Memory source coverage is unavailable/UNKNOWN, not empty. | Record the exact source limitation; continue code/docs/components/other authorized discovery; do not claim broad Memory search or create a memory replacement service. |
+| Incident exists in the same project but no exact Goal/Task/component/operation link is available | Similar title or semantic text is not an authoritative match. | Preserve source UNKNOWN/no exact match; use GM-0534 typed links and source refs; do not disclose out-of-scope Incidents. |
+| Two logically independent Tasks use the same mutable kernel, PG key, provider quota or repository file | DAG independence does not prove physical resource independence. | Serialize only the conflicting operation; keep unrelated local/read-only work runnable; no new lock/capacity system. |
+| Host capacity or child-dispatch permit is absent/UNKNOWN | GM-0571's current safe child allowance is none. | Do not launch a child or invent a cap; recurring Goal serial progress and ordinary Task selection remain active. |
+| Prior dispatch/operation response is lost or still active | Original native request/job/operation outcome is ambiguous. | Reconcile that exact identity and payload; attach its result/checkpoint or keep UNKNOWN; never send a duplicate side effect. |
+| The same blocker/problem appears in several windows | Existing Problem and deliverable identity already represent the same intent. | Revise/reuse the same Problem/Hypothesis/Task refs; do not create one Problem/Task per window or hypothesis. |
+| Only one action requires owner authority | The rest of the causal path has safe independent work. | Mark only that action BLOCKED_OWNER with exact decision and evidence; continue safe preparation and independent branches. |
+| All applicable sources were read completely and no material blocker is present | Coverage is complete, non-truncated and current; no items remain. | Return an explicit verified-empty inventory; do not infer completeness from an empty list with partial sources. |
+
+### 12.10 Measures and acceptance
+
+The projection reports source coverage/freshness, mandatory criterion and critical-path coverage, exact blocker/UNKNOWN refs, selected action and still-runnable branches using existing source revisions and timestamps. Do not persist a second counter or claim improvement from task/window/commit counts. Evaluate the integration against a declared denominator and exact evidence: whether required sources are honestly covered; whether all mandatory criteria and affected paths are accounted for; whether one Problem/Task is reused for one deliverable; whether unrelated READY work remains eligible; whether unsafe resource conflicts suppress only the child effect; whether ambiguous operations reconcile by original ID; and whether a dispatched unblocker produces a matching started receipt, productive checkpoint and accepted source/output readback.
+
+Local contract/fault fixtures may be synthetic and must be labelled as such. They can test complete/partial/unknown/verified-empty coverage, exact authorization/non-disclosure, source freshness/truncation, competing hypotheses, duplicate Task suppression, independent READY branches, claim/overlap/resource conflicts, lost ACK and same-ID replay. They do not prove live PG transaction/ACL behavior, Launcher host capacity, provider permissions, Kaggle availability, persistence, performance, restore, production deployment or productive parallel dispatch.
+
+For runtime-dependent acceptance, pin the Goal Memory source/artifact and target, authenticated principal/scope, exact Task and attempt/claim revisions, original Launcher `request_id`/`job_id` and provider operation/run IDs, terminal status, durable checkpoint, and same-run output/domain readback. A local PASS, mock, architecture review, push, Launcher delivery or window `done` cannot promote the capability to live PASS or close the Goal.
+
+### 12.11 Existing implementation and verification ownership
+
+| Existing owner | Responsibility for this extension |
+|---|---|
+| GM-0401 | Add the bounded read-only blocker inventory/source-coverage/freshness and affected-path projection to `goal.review`; use one coherent Goal Memory snapshot and expose partial/unavailable honestly. |
+| GM-0208 / GM-0402 | Canonical Task identity/revision, exact Goal/criterion links, create/revise/closeout and deduplication through the existing Task store/mutation path. |
+| GM-0209 / GM-0410 / GM-0412 | Canonical Problem/Hypothesis/Incident records, typed links, competing explanations, evidence revisions and independent lifecycles; preserve GM-0534 Incident projection. |
+| GM-0413 / GM-0527 / GM-0530 | One project-wide all-of DAG, current readiness/selected path, cross-Goal contribution refs, outcome-first critical path and independent READY branches. `task.next` remains read-only. |
+| GM-0404 / GM-0210 | Existing atomic role claim, Task attempt, checkpoint, current revision and write-target guard at task.start/checkpoint; no new lease. |
+| GM-0407 / GM-0409 / GM-0512 / GM-0106 | Existing optional child Launcher adapter, stable request identity, native start/delivery reconciliation and event/catch-up behavior. Parallel child start remains disabled until its real admission prerequisites pass. |
+| GM-0552 / GM-0305 / GM-0306 / GM-0309 / GM-0310 | One authorized cross-project diagnostic Memory search contract and its implementation/retrieval evaluation; no duplicate search store or crawler. |
+| GM-0531 / GM-0539 / GM-0532 / GM-0545 / GM-0546 | Existing Component revision discovery, advisory role suitability and owner-approved Skill discovery/routing; no implicit selection, role assignment or permission grant. |
+| GM-0556 / GM-0557 / GM-0558 | Existing dependency-to-outcome lineage, due/cadence and material-change review. Reuse its coherent review snapshot; do not create a second gap-analysis loop. |
+| GM-0571 | Reuse-only DAG/resource-conflict/capacity/Launcher admission policy. No parallel child without authoritative host/resource admission; no Goal Memory capacity shadow. |
+| GM-0501 / GM-0507 | Local synthetic unit/contract/security cases for projection schema, completeness, ACL, UNKNOWN, source freshness, selection, dedup and authority boundaries. |
+| GM-0505 / GM-0518 | Recurring-window continuity and unified Task/attempt/Launcher/provider/target evidence trace, including productive unblocker checkpoint and successor readback. |
+| GM-0016 / GM-0502 | PostgreSQL transaction, idempotency, interruption/lost-ACK/reconnect fault tests and real Goal Memory target integration. |
+| GM-0575 | The single implementation integration Task: connect the inventory, one unblocker Task and conditional child-window route through the above existing owners after GM-0574 acceptance and all actual prerequisites. |
+
+GM-0575 is the only distinct implementation child required by this finding and already exists in the canonical register as P0 OPEN. GM-0501, GM-0505, GM-0518 and GM-0016 already own cross-cutting test/continuity/live evidence; no duplicate test or operations task is created. No other material finding from GM-0574 remains unassigned. If independent review reveals a materially new defect, search and update these owners first; create a further Task only when the defect is demonstrably distinct and required.
+
+### 12.12 Source pins, trade-offs and simplicity check
+
+| Source | Exact canonical-main pin | Rule applied |
+|---|---|---|
+| GM-0573 blocker coverage analysis | `docs/research/goal-wide-blocker-coverage-and-unblocking-loop-gap-analysis.md`, blob `e4732e765a5d5c4d49c2ef72cdd53f900135517c`; source baseline `c0e6d8715adf5d97278f1294108d746a533e4cbf` | Establishes the distinct gap: Goal-wide inventory plus blocker windows while unrelated READY work progresses. |
+| GM-0551 closed-loop contract | this file's prior accepted revision, blob `a85149b4e5c69eb2359891f736da2a6d4f5b7a13` | Reuse blocker evidence, Problem/Hypothesis, cheapest experiment, one unblock Task, owner boundary and recurring Goal path; explicitly amend its old no-READY-only trigger. |
+| GM-0571 DAG/capacity decision | `docs/design/dag-aware-parallel-execution-and-capacity-dispatch-decision.md`, blob `32657034cca4f4a1bcf53cca647f208e6d5ea65c` | Existing read-only frontier, physical resource conflicts, no authoritative host capacity permit and no duplicate scheduler/capacity subsystem. |
+| GM-0530 outcome/milestone contract | `docs/design/goal-milestone-and-run-coverage-contract.md`, blob `bbb88ab72521f9357d95dcb447f42329a2b048ab` | Criterion/guardrail coverage, critical path, partial re-plan, accepted evidence preservation and direct Goal→Task for simple Goals. |
+| GM-0532 role suitability | `docs/design/role-suitability-and-coverage-contract.md`, blob `a20adcb46292693ebbe568b9e2d2b6e4ea42b5f1` | Recommendation is advisory and separate from claim/authority/availability. |
+| GM-0534 Incident context | `docs/design/incident-aware-execution-context.md`, blob `c04d020f4366949b4097084a5d262a45da4860d9` | Same-snapshot canonical Incident projection, exact typed relevance, truncation and UNKNOWN/verified-empty semantics. |
+| GM-0552 diagnostic Memory | `docs/design/memory-tool-contract.md`, blob `0c2b4326d488dccbe5514811aab5b35bf017ec71` | Cross-project global/project/role retrieval only within current authenticated membership; accepted contract does not imply runtime implementation. |
+| GM-0556 dependency trace | `docs/research/recurring-gap-analysis-and-outcome-traceability-audit.md`, blob `65c6533f82ea630b4b5c947bd8d0a3ee9c73aba1` | Forward/backward criterion/root/dependent lineage, freshness, orphan and evidence coverage. |
+| Master Goal Memory architecture | `docs/goal-memory-coordination-mcp-2026-12-27.md`, current source blob `fa1abd618f60ba45302d9cef6946815a741a9892`, §§48–55 | Milestone applicability, real target/run evidence, blocker evidence, hypotheses, no arbitrary counters and simplicity audit. |
+| Lifecycle model v7 | `docs/goal-lifecycle-modeling-2026-12-27.md`, blob `6c0cf8b449436d78e6a3b0052102b75f4fff9261`, scenarios G242–G300 | Window ≠ engineering iteration; no false target acceptance; one distinguishing experiment; preserve independent work and owner-only boundary. |
+
+**Trade-off:** putting the inventory on `goal.review` gives a single source-grounded Goal-level view and reuses the existing authorization/observation envelope; the cost is that non-PostgreSQL sources remain separately observed and can make coverage partial/UNKNOWN. This is preferable to a falsely atomic cross-system snapshot or another monitoring service. Optional child dispatch gives earlier blocker throughput only after host/claim/resource admission is proven; until then the safe value is a transparent blocker Task plus continued serial progress, not simulated parallelism.
+
+**Rejected additions:** standalone blocker API/table, Task status, registry, queue, timer, review daemon, role, capacity counter/manager, second DAG or automatic privilege escalation. Existing Goal review, Task DAG/lifecycle, Problem/Hypothesis/Incident, Memory/Component/Skill discovery, claims/attempts/checkpoints and Launcher remain the only authorities.
+
+**Verification boundary:** this is a design-only addendum. No code test applies. Static document checks and independent read-only architecture review are required before GM-0574 is ACCEPTED. No live Goal Memory MCP, PG, Launcher child dispatch/capacity, provider/Kaggle, deployment, backup/restore or owner ChatGPT MCP connection is claimed by this document.
