@@ -228,7 +228,7 @@ The current src/goal_memory_mcp/runtime.py source registers only goal.bootstrap.
 
 ## 11. Implementation and migration sequence
 
-1. After positive independent architecture acceptance, GM-0572 owns one bounded P1 vertical slice. It depends on the accepted base surfaces GM-0208 (Task revision persistence), GM-0401 (`goal.review`), GM-0402 (Task mutation/read surfaces) and GM-0413 (`task.next`). These dependencies are currently unfinished; therefore GM-0572 will be registered OPEN, never READY prematurely, and it cannot gate any P0 task.
+1. After positive independent architecture acceptance, GM-0572 owns one bounded P1 vertical slice. It depends on the existing base surfaces GM-0208 (Task revision persistence), GM-0401 (`goal.review`), GM-0402 (Task mutation/read surfaces) and GM-0413 (`task.next`). These dependencies are currently unfinished; therefore GM-0572 will be registered OPEN, never READY prematurely, and it cannot gate any P0 task.
 2. In the existing GM-0208 Task revision row, implement nullable `artifact_flow JSONB` with the object/16 KiB bound and the eight-entry-per-side limits, using GM-0205's existing ordered/checksummed migration mechanism. Do not add a relation/table/index, artifact store or migration ledger. Legacy revisions remain NULL/absent.
 3. Extend GM-0112's strict operation allowlists for `task.create`/`task.revise` and GM-0103's existing typed read-response schemas only as needed for this fixed field. GM-0402 validates nested fields, exact source/Task/Component revision pins, applicability and consumer validators; unsupported or authority-bearing keys fail closed.
 4. Extend the existing Task packet template and the existing `goal.review`, `task.get/list` and `task.next` projections. `task.next` checks the single all-of DAG plus required-input availability; every required Task-output input has its selected producer Task in `depends_on` and waits for that producer's acceptance. Missing/stale required inputs produce only the affected consumer's existing nonterminal reason and next action.
@@ -294,7 +294,8 @@ All sources below were fetched from canonical `main` at review-correction base `
 
 | Source | Blob SHA | Use |
 |---|---|---|
-| Master architecture docs/goal-memory-coordination-mcp-2026-12-27.md | dd0b671a4e897ac5ca6e1da366a28785027b5e0f | Owner requirements §10.6/§10.7, Goal/outcome/criterion authority, simplicity and execution boundaries |
+| Master architecture docs/goal-memory-coordination-mcp-2026-12-27.md | dd0b671a4e897ac5ca6e1da366a28785027b5e0f | Owner outcome, security, simplicity and execution boundaries; relevant §§9, 12, 19, 48–55 and §10.6/§10.7 |
+| Lifecycle model docs/goal-lifecycle-modeling-2026-12-27.md v7 | 6c0cf8b449436d78e6a3b0052102b75f4fff9261 | G242–G300: Goal/Milestone/Task/attempt/engineering iteration distinctions, traceability and target acceptance evidence |
 | GM-0562 analysis docs/research/progressive-outcome-flow-and-artifact-contract-planning-analysis.md | 23a968cda02aa36f74c861e6b7b643367ed254da | Distinct linked views, explicit producer/consumer boundary gap, progressive planning and no-global-gate evidence |
 | GM-0530 docs/design/goal-milestone-and-run-coverage-contract.md | bbb88ab72521f9357d95dcb447f42329a2b048ab | Outcome-first decomposition, milestone applicability, OR alternatives, shared/parallel branches and targeted replanning |
 | GM-0105 docs/design/task-lifecycle-contract.md | 95b0331927b61efd01898751953bbad8ed2b2e3b | Immutable Task revisions, one project-wide all-of DAG, readiness, checkpoint and closeout |
