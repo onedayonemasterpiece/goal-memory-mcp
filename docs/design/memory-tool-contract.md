@@ -1,8 +1,8 @@
 # Memory tool contract — GM-0111
 
-**Task:** GM-0111 / r1
-**Status:** accepted design contract; implementation and live acceptance are not implied
-**Date:** 2026-12-29
+**Task:** GM-0111 / r1 accepted baseline; GM-0552 / r2 candidate revision
+**Status:** GM-0111 r1 remains accepted; GM-0552 r2 is checkpointed pending independent architecture review. Implementation and live acceptance are not implied.
+**Date:** 2026-12-30
 **Canonical repository:** `onedayonemasterpiece/goal-memory-mcp`
 **Selected runtime:** standalone authenticated Goal Memory Streamable HTTP MCP application + separate Goal Memory-owned PostgreSQL
 **Normative data-flow input:** GM-0104, `docs/design/memory-dataflow.md`
