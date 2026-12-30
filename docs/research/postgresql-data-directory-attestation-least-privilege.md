@@ -29,7 +29,7 @@ Do **not** grant `pg_read_all_settings`, `pg_monitor`, superuser, or a monitorin
 
 If the actual target major confirms the PostgreSQL 17 behavior above, use one narrow owner-controlled accessor instead of exposing configuration visibility to the application roles:
 
-- Create a dedicated **NOLOGIN, non-superuser** function-owner role. Its only exceptional membership is `pg_read_all_settings`; it is not a serving login, has no table/schema ownership, no database/role creation rights, and no server-file/program privileges.
+- Create a dedicated **NOLOGIN, non-superuser** function-owner role. Its only exceptional membership is an effective (inherited) `pg_read_all_settings` privilege; verify `pg_catalog.pg_has_role(current_user, 'pg_read_all_settings', 'USAGE')` in the function-owner context. It is not a serving login, has no table/schema ownership, no database/role creation rights, and no server-file/program privileges.
 - It owns exactly one zero-argument function in the already protected Goal Memory schema. The function body returns only `pg_catalog.current_setting('data_directory')`; it accepts no setting name or other caller-controlled input.
 - Mark it `SECURITY DEFINER` and pin `search_path` to trusted schemas only, with `pg_temp` last (for this body, `pg_catalog, pg_temp`). PostgreSQL documents that a SECURITY DEFINER function runs with its owner's privileges and that its search path must exclude schemas writable by untrusted users.
 - Revoke default `PUBLIC` execute and grant execute only to the exact Goal Memory reader and writer login roles. Neither serving role becomes a member of `pg_read_all_settings`. Both need execute because every newly acquired generation-bound reader **and** writer transaction performs the target attestation.
