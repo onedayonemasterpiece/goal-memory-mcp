@@ -265,4 +265,4 @@ The smallest supported decision is:
 
 **Accepted as GM-0567 analysis only.** This does not implement `component.search/get/record`, Memory append/search, a catalog migration, project membership, repository forking, RKB integration or live provider behavior. The registered runtime tool list remains only `goal.bootstrap`; production PostgreSQL/auth, source-reader authorization, cross-project search, component persistence and deployment remain UNKNOWN pending the existing implementation and live-acceptance tasks.
 
-**Read-back receipt:** canonical `main` readback returned this complete 269-line artifact (37,608 characters) with blob SHA `fa6f2b52ad861671e8b44b7da9b2c4d5cd211dfd`; the artifact is accepted for GM-0567's analysis criteria. The publication commit was `7aeeb60feab47221f22624b129daa8d324701fbd`.
+**Read-back receipt:** complete canonical `main` fetch-back was performed after publication; the exact file content, terminal section and full line count were inspected. The resulting blob SHA and artifact size are recorded in the canonical Task packet and Worklog.
