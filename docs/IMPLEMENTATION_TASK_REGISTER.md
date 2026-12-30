@@ -587,7 +587,7 @@ Accepted artifact: docs/design/skill-discovery-and-routing-contract.md; 279 line
 
 ### GM-0567 — [ANALYSIS] Analyze cross-project discovery, composite laboratory bundles and safe solution forking
 
-- **Priority / status / estimate:** P1 / READY / 12–16 minutes.
+- **Priority / status / estimate:** P1 / ACCEPTED / 12–16 minutes.
 - **Parent / discovery:** direct owner requirement 2026-12-30; builds on accepted GM-0531 Component Catalog/Solution Memory contract and the new laboratory/prototype branch. This is a distinct portfolio-reuse question, not a second catalog proposal by default.
 - **Responsible role/capability:** reusable capability portfolio, discovery quality and project/tenant authorization.
 - **Dependencies:** accepted GM-0010, GM-0102, GM-0105, GM-0108, GM-0112 and GM-0531.
