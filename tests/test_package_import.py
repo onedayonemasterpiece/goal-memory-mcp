@@ -45,11 +45,28 @@ class PackageInstallSmokeTest(unittest.TestCase):
                 msg=f"package installation failed:\n{install.stdout}\n{install.stderr}",
             )
 
+            verification_script = "\n".join(
+                [
+                    "import importlib.resources as resources",
+                    "import goal_memory_mcp",
+                    "import psycopg",
+                    "import psycopg_pool",
+                    "migration_dir = resources.files('goal_memory_mcp').joinpath('migrations')",
+                    "packaged = sorted(",
+                    "    item.name",
+                    "    for item in migration_dir.iterdir()",
+                    "    if item.is_file() and item.name.endswith('.sql')",
+                    ")",
+                    "expected = ['0001_runtime_identity.sql', '0002_goal_records.sql']",
+                    "assert packaged[:len(expected)] == expected, packaged",
+                    "print(goal_memory_mcp.__version__)",
+                ]
+            )
             imported = subprocess.run(
                 [
                     str(python),
                     "-c",
-                    "import importlib.resources as resources; import goal_memory_mcp; import psycopg; import psycopg_pool; assert resources.files('goal_memory_mcp').joinpath('migrations', '0001_runtime_identity.sql').is_file(); print(goal_memory_mcp.__version__)",
+                    verification_script,
                 ],
                 capture_output=True,
                 text=True,
