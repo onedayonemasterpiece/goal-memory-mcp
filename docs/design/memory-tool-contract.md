@@ -276,7 +276,7 @@ No other input properties are accepted. Search has no idempotency key and create
 Each hit contains:
 
 - stable entry ID and a content excerpt of at most 4,000 Unicode characters; `content_truncated` identifies an excerpt rather than full content;
-- scope, project/Goal tags and applicable role keys;
+- scope, project/Goal tags and applicable role keys; global hits carry `project_id=null` and `goal_id=null`, while project/role hits retain the exact authorized `project_id` and any Goal tag;
 - the author-supplied `author_label`;
 - `provenance_state` (`REFERENCED` or `UNSOURCED`) plus exact typed source refs;
 - `created_at`, retrieval explanation `matched_by` (`lexical`, `dense` or `hybrid`) and constant `authority=MEMORY_CONTEXT_ONLY`.
@@ -301,6 +301,18 @@ A cold, failed or delayed embedding path is not a memory-store failure and must 
 The same `memory.search` tool also serves the memory-first diagnostic behavior in master architecture §56 (C206–C223). This is a caller behavior and an authorization default for an ordinary fixed tool, not a new tool, flag, scope, index or workflow. The normal `goal.bootstrap` projection remains compact and current-project scoped; diagnostic retrieval is invoked when the work encounters friction and does not widen every bootstrap or every action.
 
 **Trigger and query construction.** Search before concluding that a next step is impossible, asking the Owner for help, or creating a Task whose only purpose is to repeat an earlier diagnosis. Relevant triggers include an unexpected error; expected/actual mismatch; missing tool, file, module or output; permission/provider denial; failed run; repeated no-progress attempt; or a contemplated abandonment of the next action. The executor does not need to label the condition a blocker, create a BlockerClaim or change Task status.
+
+A broad diagnostic request uses the existing fixed schema and simply omits the narrowing selectors:
+
+```json
+{
+  "query": "The provider run completed, but the expected output artifact is missing; the same-run readback returned no file reference.",
+  "retrieval_mode": "hybrid",
+  "limit": 10
+}
+```
+
+Here, omitted `project_id`, `scopes`, `role_keys`, `goal_id` and time bounds mean the complete authorized global + project + role search defined above. There is no `diagnostic` flag or separate search endpoint.
 
 The query should describe the observed phenomenon and the intended result, the difference between expected and actual behavior, the exact affected component/step/boundary, and only the runtime/version/identity/input context that materially distinguishes possible causes. Use the natural language of the source task, relevant technical terms and known synonyms/translations where the corpus is multilingual. An exact error string, symbol or tool name may supplement the query but is not the sole search key. Do not require the donor project name, file path or internal record ID to discover an analogous case.
 
