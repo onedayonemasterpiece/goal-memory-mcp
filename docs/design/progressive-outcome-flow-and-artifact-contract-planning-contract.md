@@ -4,7 +4,7 @@
 |---|---|
 | Task | GM-0563 / P1 / [ARCHITECTURE] |
 | Status | Candidate architecture checkpoint; independent acceptance, implementation and target acceptance remain separate |
-| Source baseline | onedayonemasterpiece/goal-memory-mcp `main` at review-correction base `04267f21e975bd3745d4e59675552a792c1aeecf` (2026-12-30) |
+| Source baseline | onedayonemasterpiece/goal-memory-mcp `main` at correction base `dea8d6a1124d37ecbe4b67550c429d5b0cdae635` (2026-12-30) |
 | Parent analysis | GM-0562, docs/research/progressive-outcome-flow-and-artifact-contract-planning-analysis.md, blob 23a968cda02aa36f74c861e6b7b643367ed254da |
 | Normative source contracts | GM-0105 Task lifecycle 95b0331927b61efd01898751953bbad8ed2b2e3b; GM-0530 Goal decomposition bbb88ab72521f9357d95dcb447f42329a2b048ab; GM-0531 Component catalog 4740a7a07fca6ce3de849ca6ba3215404433e99e; GM-0551 closed-loop execution a85149b4e5c69eb2359891f736da2a6d4f5b7a13 |
 | Related planning / evidence sources | GM-0553 ab9e7b1e16225d0def3bea058dc48032e8cf1362; GM-0556 65c6533f82ea630b4b5c947bd8d0a3ee9c73aba1; Task packet template bcacae4f1fb9eaf2a25fb28975a943926ef987e6; runtime.py 0468698095d2ee5ffc23864b26e73461c5c6bc4b |
@@ -72,7 +72,7 @@ Each entry in `produces` describes an intended contract, not an artifact instanc
 | `output_key` | Stable key unique within the exact producing Task revision |
 | `artifact_kind` | Typed category, e.g. file, dataset, API/schema, event, migration or operational result |
 | `format` / `media_type` | Concrete format when meaningful; not a prose-only type such as “document” if a stricter format is known |
-| `contract_ref` | Exact schema/interface/source ref and revision where one exists; otherwise a concise inline contract description |
+| `contract_ref` / `inline_contract` | Exactly one is required: a typed exact source reference when one exists, otherwise a concise bounded inline contract description |
 | `version` | Producer contract/version when it is material to compatibility |
 | `encoding`, `units`, `protocol` | Required only when they materially affect interpretation or interoperability |
 | `availability_boundary` | When and where the real output becomes available (e.g. accepted checkpoint, native operation receipt, external release) |
@@ -98,7 +98,47 @@ For a Task-produced input, the consumer pins the exact producer Task revision an
 
 The producer declaration is authoritative for what it intended to emit; the consumer declaration is authoritative for what it requires and how it validates compatibility. Neither one proves the artifact was actually produced or successfully consumed.
 
-### 4.4 Compact example
+### 4.4 Closed nested JSON schema
+
+The nested payload is a closed, deterministic allowlist. Every object below has `additionalProperties: false`; an implementation MUST reject an unknown key, wrong JSON type, invalid discriminator, missing required field or exceeded bound before committing a Task revision. The application uses the same canonical JSON serialization used for the existing mutation digest when enforcing the 16 KiB UTF-8 limit, so validation is identical before persistence and on readback.
+
+**Top-level object**
+
+- Allowed keys: `applicability`, `reason`, `produces`, `consumes`.
+- `applicability` is required and is exactly `applicable` or `not_applicable`.
+- For `applicable`: `reason` is forbidden. At least one of `produces` or `consumes` MUST be present and non-empty; the other may be absent. Each present array contains 1–8 entries.
+- For `not_applicable`: `reason` is required (string, 1–1,024 characters); `produces` and `consumes` MUST both be absent. Empty arrays are not a substitute for absence.
+- All identifiers use the existing canonical Task/Component ID validators; where a new local key is defined below it is 1–128 characters. All text is UTF-8 and bounded as stated.
+
+**Typed source reference**
+
+Where this schema says `source_ref` or `contract_ref`, it means the existing GM-0111 Memory source-reference object, not a new reference type. Its exact closed shape is `{type, id, revision?}`: `type` is one of `repo_file`, `git_commit`, `provider_operation`, `message`, `artifact`, `external_uri` or `other`; `id` is a non-empty exact locator up to 1,024 characters; `revision`, when the source has one, is an exact revision/version up to 256 characters. No other keys are accepted. Omit an unavailable revision; never invent one. An `external_uri` stores its exact absolute URI in `id`; it does not authorize or trigger URL fetching.
+
+**`produces` entry**
+
+- Required keys: `output_key` (string, 1–128 characters), `artifact_kind` (one of `file`, `dataset`, `api_schema`, `event`, `migration`, `operational_result`), `availability_boundary` (string, 1–256 characters) and `producer_validation` (array of 1–8 non-empty strings, each at most 256 characters). `output_key` values MUST be unique within the `produces` array of this Task revision.
+- Optional keys: `format`, `media_type`, `version`, `encoding`, `units` and `protocol` (each a non-empty string up to 128 characters); `contract_ref` (the typed source-reference object above); `inline_contract` (a non-empty string up to 2,048 characters).
+- Exactly one of `contract_ref` and `inline_contract` is required. They are mutually exclusive. `contract_ref` identifies an existing exact schema/interface/source; `inline_contract` is a concise contract description when no stable source exists yet. The rule does not permit a fabricated artifact URI or digest.
+
+**`consumes` entry**
+
+- Required keys: `input_key` (string, 1–128 characters), `source` (one exact variant below), `requiredness` (exactly `required`, `optional` or `conditional`), `accepted_contract` (object below) and `consumer_validation` (array of 1–8 non-empty strings, each at most 256 characters). `input_key` values MUST be unique within the `consumes` array of this Task revision.
+- Optional keys: `condition` (only when `requiredness = "conditional"`) and `compatibility_rule` (non-empty string up to 2,048 characters). A `condition` key is required iff `requiredness = "conditional"`; it is forbidden for `required` and `optional`. Its exact shape is `{description, source_ref}`, where `description` is a non-empty string up to 1,024 characters and `source_ref` is the typed source-reference object above.
+- `accepted_contract` is a closed object requiring `artifact_kind` (the same enum as a producer). Its optional keys are `format` (non-empty string, 1–128 characters), `media_type` (non-empty string, 1–128 characters), `version_range` (non-empty string, 1–256 characters) and `contract_ref` (the typed source-reference object). If `version_range` is absent, the source's declared exact `version` must match; compatibility across every declared common field is exact unless `compatibility_rule` names a bounded, testable transformation/compatibility rule.
+
+**Closed `source` discriminator and variants**
+
+`source` is a one-of object whose `kind` enum is exactly `task_output`, `component_output` or `external_source`. Each variant has its own closed key allowlist:
+
+| `kind` | Required keys and types | Optional keys |
+|---|---|---|
+| `task_output` | `kind` = `task_output`; `task_id` (canonical Task ID); `task_revision` (positive integer); `output_key` (string, 1–128 characters) | none |
+| `component_output` | `kind` = `component_output`; `component_id` (canonical Component ID); `component_revision` (positive integer); `output_key` (string, 1–128 characters) | none |
+| `external_source` | `kind` = `external_source`; `source_ref` (typed source-reference object above) | none |
+
+No variant accepts fields belonging to another variant. The `task_output` source must resolve to a Task in the same Project; source authorization remains a server-side check and cannot be supplied by these fields. The same canonical ID/revision/key bounds and closed-shape rules apply when these objects are returned in read-only projections.
+
+### 4.5 Compact example
 
 ```json
 {
@@ -109,10 +149,7 @@ The producer declaration is authoritative for what it intended to emit; the cons
       "artifact_kind": "api_schema",
       "format": "openapi",
       "media_type": "application/vnd.oai.openapi+json",
-      "contract_ref": {
-        "source": "docs/contracts/search-api.openapi.json",
-        "revision": "planned:search-api-v1"
-      },
+      "inline_contract": "OpenAPI schema for the search API; the exact file reference will be pinned in the producer checkpoint.",
       "version": "1.0",
       "availability_boundary": "accepted-task-checkpoint",
       "producer_validation": ["schema-validation", "generated-client-smoke"]
@@ -121,41 +158,52 @@ The producer declaration is authoritative for what it intended to emit; the cons
       "input_key": "search-contract",
       "source": {
         "kind": "task_output",
-        "task_id": "GM-0572",
+        "task_id": "GM-9001",
         "task_revision": 1,
         "output_key": "search-api"
       },
       "requiredness": "required",
       "accepted_contract": {
+        "artifact_kind": "api_schema",
         "format": "openapi",
         "version_range": ">=1.0,<2.0"
       },
       "compatibility_rule": "consumer contract test against the pinned producer schema",
-      "consumer_validation": "tests/contracts/test_search_client.py"
+      "consumer_validation": ["tests/contracts/test_search_client.py"]
     }]
   }
 }
 ```
 
-The example is illustrative schema shape only, not a live Task, accepted owner decision, existing tool or proven file. `planned:search-api-v1` is a symbolic planning label, not a source digest, artifact receipt or immutable pin; replace it with an exact source/revision reference when one exists.
+The example is illustrative schema shape only: it is attached to synthetic consumer Task `GM-9002` and consumes the output of distinct synthetic producer Task `GM-9001`. These identifiers are examples only, not live Tasks, accepted owner decisions, an existing tool or a proven file. The inline contract text is a plan, not an artifact or immutable pin; the producer checkpoint records the exact source reference and digest only after the output exists.
 
 ## 5. Relation and readiness semantics
 
 | Case | Canonical treatment | Blocking effect |
 |---|---|---|
 | Mandatory AND prerequisite | Add the existing Task DAG edge only when the producer Task must be accepted before this consumer may start | Existing all-of readiness requires every actual incoming prerequisite to be ACCEPTED |
-| Selected required Task output | Consumer pins the exact producer Task revision/output; the selected producer Task is always added to the consumer's existing `depends_on` all-of DAG | Consumer waits for producer Task acceptance and the exact required output to be available/readable |
+| Selected required Task output | Consumer pins the exact producer Task revision/output; the mutation request explicitly includes that producer ID in the existing `dependencies` set, persisted in the canonical all-of DAG | Consumer waits for producer Task acceptance and the exact required output to be available/readable |
 | OR / alternative producer | Keep alternatives and their selection evidence in Goal decomposition; bind only the selected route in the current Task revision | Unselected alternatives never block and are not added as all-of edges |
 | Optional input/enabler | Declare as optional; keep it outside mandatory dependencies | Does not block core work |
-| Conditional input | Record condition, source, accountable owner and distinguishing probe; activate only when the condition is observed and that route is selected | Unknown condition blocks only a Task that selected it as a required precondition |
+| Conditional input | Declarative branch metadata only while it remains `conditional`; the author activates a selected branch by revising the Task to `required` with its exact condition evidence (or deliberately choosing it as a required precondition while evidence remains UNKNOWN) | An unpromoted `conditional` entry never blocks and never adds a DAG edge; after promotion it follows the ordinary `required` rules |
 | Parallel independent Tasks | No dependency edge; each retains its own Task and artifact boundary | Both can progress independently |
 | Shared producer | One canonical producer Task/output may be referenced by multiple consumers | Only consumers that require that output are gated |
 | Cross-Goal support | Reuse the existing revision-scoped supporting-Goal link | It is neither an ACL grant nor an implicit DAG edge |
 | Missing/stale required artifact | Report the exact source/revision as UNKNOWN or unavailable; preserve the existing Task lifecycle reason/next action | Affected consumer path only; no false empty result or global freeze |
 
-An artifact relation is **not** automatically a dependency. Normatively, every selected `consumes` entry with `requiredness = "required"` and `source.kind = "task_output"` MUST add the exact `source.task_id` to the consumer Task's existing `depends_on` set. There is no exception based on whether the producer's artifact bytes happen to exist already: a Task-produced required input is not available until its producer Task is accepted. Optional Task outputs and unselected OR alternatives remain outside the DAG. Required Component or external inputs do not invent Task edges, but their exact authorized source/version must be current and available before the consumer is executable. Never alter all-of DAG semantics to express OR, optionality or an unselected route.
+An artifact relation is **not** automatically a dependency. The existing `task.create` / `task.revise` mutation is the only place where a required Task-output input is reconciled with the canonical DAG. For the request's desired `dependencies` set (persisted as the existing `work_item_dependencies` edges and read as `depends_on`), compute:
 
-Task status and readiness remain exactly as defined by GM-0105/GM-0551. Executable readiness is the conjunction of (a) the existing all-of DAG/status/revision/authorization/role/claim/resource conditions and (b) availability of every selected required `artifact_flow.consumes` input under its pinned source and compatibility rule. `task.next` must not report a consumer READY/resumable when a required Task producer is unaccepted or its exact checkpoint output is absent, or when a required Component/external source is stale, inaccessible or unresolved. It returns the existing OPEN/nonterminal reason, exact source/revision blocker and next safe action for that consumer path. Do not create a new status, a second dependency graph or a global gate. An unrelated UNKNOWN or a missing output on an unselected route does not suppress independent READY work.
+```text
+R = { c.source.task_id | c in artifact_flow.consumes
+      and c.requiredness == "required"
+      and c.source.kind == "task_output" }
+```
+
+The mutation MUST reject with the existing Task-mutation validation error unless `R` is a subset of the request's `dependencies`. It MUST also reject a Task-output source whose producer belongs to a different Project. Do not silently derive or append edges in a read path. After this consistency check, the complete desired dependency set follows the unchanged GM-0112 mutation transaction: validate the same-Project invariant and the complete acyclic all-of graph before commit at `SERIALIZABLE`; a cycle returns the existing `DEPENDENCY_CYCLE` error. This guarantees every required Task-output producer is visible in the one canonical DAG and prevents an artifact-only cycle from bypassing pre-commit validation. Revising an input from `required` to `optional` or `conditional` does not implicitly delete a DAG edge; removal, when no other prerequisite reason remains, is an explicit `task.revise` change to the requested `dependencies` set and passes the same DAG validation. A Task-output input still declared `optional` or `conditional` never creates an edge. Required Component or external inputs do not invent Task edges, but their exact authorized source/version must be current and available before the consumer is executable. Never alter all-of DAG semantics to express OR, optionality or an unselected route.
+
+A `conditional` input is branch metadata, not an automatically activated dependency: while its declared `requiredness` remains `conditional`, it never blocks and never contributes an edge, regardless of whether the condition is true, false or UNKNOWN. To activate a selected branch, the author creates a normal immutable `task.revise` revision that promotes the entry to `required` and records the exact condition evidence/selection context in the existing mutation `source_refs`/provenance and revision rationale; the `condition` property itself is removed because it is forbidden for a `required` entry. An author may also promote it to `required` while the condition is UNKNOWN when deliberately selecting it as a required precondition; the unresolved source then blocks that consumer path. Once promoted, all ordinary required-input and DAG rules above apply, including membership of a Task-output producer in `dependencies`. No observation or read operation mutates the Task automatically.
+
+Task status and readiness remain exactly as defined by GM-0105/GM-0551. Executable readiness is the conjunction of (a) the existing all-of DAG/status/revision/authorization/role/claim/resource conditions and (b) availability of every selected `required` `artifact_flow.consumes` input under its pinned source and compatibility rule. `task.next` is strictly read-only: it verifies that a required Task-output producer is already present in the canonical DAG and ACCEPTED, and that its exact checkpoint output is available; it also checks that every required Component/external source is current, authorized, compatible and readable. It never writes dependency edges or changes persisted Task status. A missing/stale required input returns the existing nonterminal/blocked-candidate reason, exact source/revision blocker and next safe action for that consumer path. Inputs still declared `optional` or `conditional`, and unselected OR alternatives, do not block. An unrelated UNKNOWN or a missing output on an unselected route does not suppress independent READY work. Do not create a new status, a second dependency graph or a global gate.
 
 ## 6. Progressive refinement without a global completeness gate
 
@@ -209,17 +257,17 @@ Selection remains owned by the existing `task.next` contract. It may show the ch
 
 | Existing surface/owner | Exact schema, migration or preserved boundary |
 |---|---|
-| GM-0112 Task mutation contract | Extend the strict `task.create` / `task.revise` revision payload with the optional nested `artifact_flow` allowlist only; reject unknown/authority-bearing keys and preserve the common authenticated revision, `expected_revision`, idempotency and provenance envelope. Omission remains valid for legacy/unassessed Tasks. |
+| GM-0112 Task mutation contract | Extend the strict `task.create` / `task.revise` revision payload with the optional nested `artifact_flow` allowlist only; reject unknown/authority-bearing keys and preserve the common authenticated revision, `expected_revision`, idempotency and provenance envelope. In the same mutation, require every `required` `task_output` producer ID to be present in the request's `dependencies`; reject cross-Project Task-output sources. Pass the resulting dependency set through the existing same-Project, acyclic, `SERIALIZABLE` validation before commit. Omission remains valid for legacy/unassessed Tasks. |
 | GM-0103 read contracts | Add optional, fixed-shape derived `artifact_flow` fields only to the existing `task.get/list`, `goal.review` and selected `task.next` response schemas; keep persisted Task status separate from computed eligibility and label every source/revision. No new tool or caller-selected projection is introduced. |
 | GM-0205 / GM-0208 Task persistence | When GM-0208 creates `work_item_revisions`, store the field on that same row as nullable `artifact_flow JSONB`; enforce object type and the 16 KiB bound. Include it in the existing ordered/checksummed Goal Memory migration bundle/ledger owned by GM-0205. No second table, index, registry or migration ledger. Old revisions remain NULL/absent without synthetic values. |
 | GM-0206 grants | Preserve the already-defined reader/writer/migration principals and least-privilege model; ensure the existing authorized revision-row SELECT/DML grants cover the new nullable column. No `pg_read_all_settings`, `pg_monitor`, extra login, broader schema privilege or new grant path is justified by this feature. Live target grants remain GM-0206's separate acceptance. |
 | GM-0208 Task persistence adapter | Persist and read back the optional field under the exact immutable Task revision; no separate relation/entity table. |
-| GM-0402 Task get/create/revise/closeout | Validate the bounded field, applicability/reason, exact Task/Component/source refs, revision fencing and required consumer validator; reject extra keys; retain normal closeout/disposition. |
+| GM-0402 Task get/create/revise/closeout | Validate the exact §4.4 closed nested schema, applicability/reason, typed source refs, same-Project Task-output sources, `required` Task-output membership in the submitted `dependencies` set, revision fencing and consumer validators; reject extra keys/types and perform the cross-field checks in the normal mutation transaction. Retain normal closeout/disposition. |
 | GM-0401 goal.review | Compose outcome coverage, selected route, hard DAG and derived artifact flow as separately labelled linked views under one authorized source snapshot; expose path-scoped UNKNOWNs. |
-| GM-0413 task.next | Keep candidate selection on the canonical all-of DAG. Compute executable readiness using that DAG **plus** GM-0105 required-input availability over the selected `artifact_flow.consumes` and exact checkpoint/source pins. A required Task output adds its producer to `depends_on` and waits for producer acceptance; missing/stale required inputs return the existing nonterminal reason and exact next action. Optional/conditional/unselected-OR inputs do not block. |
+| GM-0413 task.next | Keep candidate selection on the canonical all-of DAG and remain strictly read-only. Verify every required Task-output producer is already present in `depends_on` and ACCEPTED, then check its exact checkpoint output; also check required Component/external source availability and compatibility. Missing/stale required inputs return the existing blocked-candidate/nonterminal reason, exact blocker and next action without mutating persisted status or writing an edge. Inputs still declared optional or conditional, and unselected-OR alternatives, do not block; a conditional input becomes gating only after an immutable `task.revise` promotes it to required. |
 | GM-0530 / GM-0531 | Preserve outcome-first milestone applicability, OR/candidate-route selection, and exact Component revisions/manifests; do not promote one-off Task artifacts to Components. |
 | GM-0105 / GM-0551 lifecycle | Preserve existing Task states, all-of dependency semantics, attempt/checkpoint/closeout and non-blocking independent branches. |
-| GM-0501 / GM-0507 | Retain their existing P0 baseline and security acceptance without adding a dependency on this optional P1 capability. Feature-specific synthetic schema/authorization/readiness tests belong to the single GM-0572 follow-up itself; GM-0501/0507 may reuse common fixtures but gain no new P0 gate. |
+| GM-0501 / GM-0507 | Retain their existing test/security responsibilities and priorities (GM-0501 P0; GM-0507 P1) without adding a dependency on this optional P1 capability. Feature-specific synthetic schema/authorization/readiness tests belong to the single GM-0572 follow-up itself; these shared tasks may reuse common fixtures but gain no new acceptance requirement or gate. |
 | GM-0505 / GM-0518 | Keep recurring continuity and real end-to-end producer→consumer evidence/readback at their existing target acceptance boundaries; local fixtures do not satisfy them. |
 
 No separate artifact.flow tool, graph API, producer/consumer service, artifact registry, relation table, scheduler, queue, worker, lease, event channel or background completeness scan is introduced. If a later consumer cannot be supported by these existing read projections, it must demonstrate a concrete missing requirement before a new API is proposed.
@@ -230,9 +278,9 @@ The current src/goal_memory_mcp/runtime.py source registers only goal.bootstrap.
 
 1. After positive independent architecture acceptance, GM-0572 owns one bounded P1 vertical slice. It depends on the existing base surfaces GM-0208 (Task revision persistence), GM-0401 (`goal.review`), GM-0402 (Task mutation/read surfaces) and GM-0413 (`task.next`). These dependencies are currently unfinished; therefore GM-0572 will be registered OPEN, never READY prematurely, and it cannot gate any P0 task.
 2. In the existing GM-0208 Task revision row, implement nullable `artifact_flow JSONB` with the object/16 KiB bound and the eight-entry-per-side limits, using GM-0205's existing ordered/checksummed migration mechanism. Do not add a relation/table/index, artifact store or migration ledger. Legacy revisions remain NULL/absent.
-3. Extend GM-0112's strict operation allowlists for `task.create`/`task.revise` and GM-0103's existing typed read-response schemas only as needed for this fixed field. GM-0402 validates nested fields, exact source/Task/Component revision pins, applicability and consumer validators; unsupported or authority-bearing keys fail closed.
-4. Extend the existing Task packet template and the existing `goal.review`, `task.get/list` and `task.next` projections. `task.next` checks the single all-of DAG plus required-input availability; every required Task-output input has its selected producer Task in `depends_on` and waits for that producer's acceptance. Missing/stale required inputs produce only the affected consumer's existing nonterminal reason and next action.
-5. GM-0572 includes its own focused synthetic unit/contract/security/readiness tests: old revision NULL compatibility; strict unknown-key rejection; exact producer/consumer pins; required Task-output dependency; missing/unaccepted Task-output and stale Component/external source denial; optional, conditional and unselected-OR non-blocking behavior; path-scoped UNKNOWN; expected-revision conflict; same-key replay/conflicting digest; independent READY branch remains selectable. Fixtures are explicitly synthetic. GM-0501/0507 remain cross-linked but acquire no new required P0 acceptance.
+3. Extend GM-0112's strict operation allowlists for `task.create`/`task.revise` and GM-0103's existing typed read-response schemas only as needed for this fixed field. GM-0402 validates the §4.4 closed nested schema, exact typed source/Task/Component revision pins, applicability and consumer validators; unsupported or authority-bearing keys fail closed. For each required Task-output source, the caller's `dependencies` set must explicitly include its producer ID; GM-0112 performs the existing same-Project/acyclic `SERIALIZABLE` validation before commit and returns `DEPENDENCY_CYCLE` for cycles.
+4. Extend the existing Task packet template and the existing `goal.review`, `task.get/list` and `task.next` projections. `task.next` is read-only and checks the single all-of DAG plus required-input availability; it verifies (but never writes) that every required Task-output producer is already in `depends_on` and waits for that producer's acceptance. Missing/stale required inputs produce only the affected consumer's existing blocked-candidate/nonterminal reason and next action. A conditional entry remains non-blocking until an immutable `task.revise` promotes it to `required`; the revision preserves condition evidence/selection context in the existing mutation `source_refs`/provenance and rationale (the `condition` key is then forbidden) and, for Task-output sources, explicitly includes the producer in `dependencies`.
+5. GM-0572 includes its own focused synthetic unit/contract/security/readiness tests: old revision NULL compatibility; exact per-object allowlists, required keys/types/discriminators and bounds; unknown/authority-bearing key rejection; typed external source-ref compatibility; exact producer/consumer pins; missing `dependencies` rejection; same-Project rejection; mutual required-Task-output cycle rejected with `DEPENDENCY_CYCLE`; required-to-optional revision behavior without implicit edge deletion; conditional non-blocking behavior and explicit revision promotion to required; missing/unaccepted Task-output and stale Component/external source denial; path-scoped UNKNOWN; expected-revision conflict; same-key replay/conflicting digest; independent READY branch remains selectable. Fixtures are explicitly synthetic. GM-0501/0507 remain cross-linked but acquire no new required P0 acceptance.
 6. Run fast local format/type/lint/unit/contract/fault gates for this slice and preserve exact commands/results. Real PostgreSQL DDL/permissions, Kaggle target/runtime, restore, performance, deployment and end-to-end source/readback remain distinct acceptance under existing owners; mock fixtures cannot prove them.
 
 This feature is optional and non-blocking to existing P0 implementation. It must not be added as a prerequisite to the Goal's critical path unless a real owner criterion is shown to depend on this capability.
@@ -245,11 +293,11 @@ One Task produces a standalone export for one consumer and no separate Task need
 
 ### 12.2 Required migration-to-adapter handoff
 
-A migration Task produces a versioned database contract and a downstream adapter Task consumes it. The producer revision declares the migration/schema output and producer validation. The adapter revision pins the exact producer Task revision/output key, declares its accepted schema/version and names a consumer-side contract test. Because the adapter cannot safely start before the migration result is accepted, the existing Task DAG contains one real producer→consumer prerequisite edge. Producer closeout alone does not accept the adapter; the adapter must read the exact checkpoint artifact and pass its own validation. A change to the producer contract invalidates only the adapter path that uses that pin.
+A migration Task produces a versioned database contract and a downstream adapter Task consumes it. The producer revision declares the migration/schema output and producer validation. The adapter revision pins the exact producer Task revision/output key, declares its accepted schema/version and names a consumer-side contract test. Its `task.create` / `task.revise` request explicitly includes the migration Task ID in `dependencies`; the normal same-Project and acyclic DAG validation accepts the producer→consumer edge before commit. Because the adapter cannot safely start before the migration result is accepted, that existing Task DAG edge is a real prerequisite. Producer closeout alone does not accept the adapter; the adapter must read the exact checkpoint artifact and pass its own validation. A change to the producer contract invalidates only the adapter path that uses that pin.
 
 ### 12.3 Alternative providers without false all-of blocking
 
-A consumer could use Provider A or Provider B. Both remain candidate routes in the Goal decomposition with selection conditions; neither is added as a dependency while unselected. Once Provider A is selected and required before consumer execution, the consumer binds to A's exact Task revision/output and the DAG adds only A as the actual prerequisite. Provider B remains a visible alternative, not a blocker. If A is falsified, update the Goal/dependent Task revision and select B using existing revision and dependency mutations.
+A consumer could use Provider A or Provider B. Both remain candidate routes in the Goal decomposition with selection conditions; neither is added as a dependency while unselected. Once Provider A is selected and required before consumer execution, the consumer binds to A's exact Task revision/output and its mutation explicitly includes only A in the existing `dependencies` set as the actual prerequisite. Provider B remains a visible alternative, not a blocker. If A is falsified, update the Goal/dependent Task revision and select B using existing revision and dependency mutations.
 
 ### 12.4 Reusable Component output
 
@@ -262,13 +310,14 @@ A Task consumes an output from a reusable Component. It references the exact Com
 | D1 | Existing authority separation | Review confirms Goal decomposition, Task DAG, Component manifest and Task evidence remain distinct and linked only by exact refs |
 | D2 | Optionality/backward compatibility | Existing Task revisions without the field remain valid; small/standalone Task can be not_applicable with reason |
 | D3 | Producer/consumer contract | Exact Task revision/output key, artifact kind/format/schema/version, consumer acceptance range/rule and consumer validator are defined |
-| D4 | Required vs optional/conditional | Every selected `required` Task-output input adds its exact producer Task to `depends_on` and requires producer acceptance; optional inputs, unselected OR alternatives and independent parallel Tasks do not block |
+| D4 | Required vs optional/conditional | Every selected `required` Task-output input is explicitly present in caller-supplied `dependencies`, passes the existing same-Project/acyclic mutation validation and requires producer acceptance; optional inputs, unpromoted conditional entries, unselected OR alternatives and independent parallel Tasks do not block. Promotion from conditional to required is an immutable Task revision and then follows the ordinary required rules |
 | D5 | Artifact/evidence identity | Planned contract does not fabricate an artifact instance; producer checkpoint and consumer checkpoint pin the same exact ref |
 | D6 | Progressive planning and UNKNOWN | Coarse/partial paths remain visible; unresolved material boundary includes impact/owner/probe; no global completeness gate |
 | D7 | Authority/security | Exact membership and source authorization; untrusted contract content; no credential storage or authority escalation |
 | D8 | Revision and recovery | Immutable producer/consumer pins, targeted invalidation, existing idempotency/reconciliation and preserved accepted history |
 | D9 | Minimal integration | No new public tool, graph, relation table, artifact store, scheduler, queue, worker or lease; implementation map matches existing owners |
 | D10 | Worked cases | Simple no-boundary, required AND producer/consumer, alternative OR providers and reusable Component output are covered |
+| D11 | Closed nested schema | Top-level applicable/not_applicable rules, required/optional keys and JSON types, all three exact source variants, typed source-ref reuse, conditional object shape, array bounds and canonical 16 KiB enforcement are explicit; unknown keys/discriminators fail closed |
 
 This document is design-only. There is no code test because no code/schema changed. Its acceptance requires full canonical readback and independent architecture review, plus a precise linked implementation task only after the design is accepted. No local or live PostgreSQL, Kaggle, BGE, provider, runtime, deployment, backup/restore or ChatGPT MCP connection result is claimed.
 
@@ -290,7 +339,7 @@ The only retained addition is optional, revision-scoped Task metadata plus its e
 
 ## 15. Source pins and precedence
 
-All sources below were fetched from canonical `main` at review-correction base `04267f21e975bd3745d4e59675552a792c1aeecf`. Blob hashes are exact file identities; the current main register is pinned separately for the mutable owner/task crosswalk.
+All design and schema sources below were re-read from canonical `main` at this correction window's exact base `dea8d6a1124d37ecbe4b67550c429d5b0cdae635`. Blob hashes are exact file identities; the current main register is pinned at the same base for the mutable owner/task crosswalk.
 
 | Source | Blob SHA | Use |
 |---|---|---|
@@ -307,18 +356,19 @@ All sources below were fetched from canonical `main` at review-correction base `
 | Runtime src/goal_memory_mcp/runtime.py | 0468698095d2ee5ffc23864b26e73461c5c6bc4b | Current fixed tool allowlist contains only `goal.bootstrap`; design is not live |
 | GM-0103 `docs/design/mcp-bootstrap-contract.md` | c868d94da7c98ce1e0a4a07410bd4492d9f854f6 | Fixed read-only response schemas for `goal.review` and Task read/next/context; no dynamic tool or response schema |
 | GM-0112 `docs/design/control-tool-contract.md` | e0a4c6aec32dfe7a3d1595426dd15bf9171f8143 | Strict mutation envelope and unknown/authority-bearing field rejection; immutable Task revision writes |
+| GM-0111 `docs/design/memory-tool-contract.md` | 0c2b4326d488dccbe5514811aab5b35bf017ec71 | Exact existing typed source-reference object (`type`, `id`, optional `revision`) reused by contract/source refs; no new provenance type |
 | GM-0102 `docs/design/canonical-record-mapping.md` | 87ff34b5495dd38023a1febc9a9cff059f1d6d60 | One canonical `work_item_revisions` relation in the sole Task Register schema |
 | GM-0205 `src/goal_memory_mcp/migrations.py` | 8b52c3636e92538511cbf9cfa33b03aaecec8b8d | Existing ordered/checksummed migration framework and one migration ledger |
 | GM-0205 `0001_runtime_identity.sql` / `0002_goal_records.sql` | d5047d772332612801e0b35d697083118a508bec / fd0547ae6a97eb1053f4b2edcb2877d0338c0785 | Existing ordered schema migrations; Task revision table remains future work under GM-0208 |
 | GM-0206 least-privilege checkpoint | 14ff4269afadc4d4e69fdb904d6a1bfe6e3c5959 | Current source-backed reader/writer grant boundary; no broad settings privilege |
-| Canonical owner/task register `docs/IMPLEMENTATION_TASK_REGISTER.md` | ef7cbc9d8719e7435f434626ee88e3ad2f7df489 | Current status and exact scope of GM-0208/0401/0402/0413/0501/0507/GM-0563; these owners are not silently reassigned |
+| Canonical owner/task register `docs/IMPLEMENTATION_TASK_REGISTER.md` | 5ca0037e5ca7f8fc5a5b52e97ce68741558c858e | Current status and exact scope of GM-0208/0401/0402/0413/0501/0507/GM-0563 at the correction base; mutable owner/task status is pinned to this exact main revision |
 
 Owner-approved requirements, architecture and security precedence supersede this derived planning contract. Earlier accepted decisions and artifact evidence remain immutable. A future Task implementation must fit the current canonical Goal Memory repository and its fixed typed runtime; it cannot create new permissions or external side effects from contract text.
 
 ## 16. Closeout boundary
 
 - **Architecture result:** positive but still a candidate, not an accepted decision: one optional Task-revision `artifact_flow` field and derived read-only projections; preserve existing Goal/Task/Component/evidence authorities.
-- **Independent review evidence:** OpenCode review `dvt_148c80ad175c433a8323e224bbbd7132` (evidence SHA-256 `04eeabcbd92006caaeca610ddea61c5f09d52120f1e5ed0c65eb0383e7a0deca`) returned AMEND; review `dvt_3c531de5d74d4efe8a359637b11edee7` (evidence SHA-256 `9bf2b18058bca6018d7ec73571ec73c12b4dc2b8d02c4ffde37e9decfca63000`) returned REVISE. Both are docs-only source reviews; no code or target test is claimed. This revision applies their material findings; acceptance awaits a fresh independent review of this exact canonical candidate.
+- **Independent review evidence:** OpenCode reviews `dvt_148c80ad175c433a8323e224bbbd7132` (AMEND; evidence SHA-256 `04eeabcbd92006caaeca610ddea61c5f09d52120f1e5ed0c65eb0383e7a0deca`) and `dvt_3c531de5d74d4efe8a359637b11edee7` (REVISE; evidence SHA-256 `9bf2b18058bca6018d7ec73571ec73c12b4dc2b8d02c4ffde37e9decfca63000`) identified prior issues that were corrected before this candidate. Fresh review of the exact prior published blob `13d42bf5efb494da57ad72fc741c7a6747a3b224` returned AMEND as DevCoveer task `dvt_e560563779774d608479d35226db93cf` (evidence SHA-256 `77381eefbf55c38386b948848e267d7777931fc34a9b600f84adfb4d6bf7b56f`), with blocking findings M1 (write-time dependency/DAG consistency), M2 (conditional activation semantics) and M3 (closed nested schema). The following revision addresses those three findings without changing the architecture or creating a new store, tool, DAG or status. All reviews are docs-only; no code or target test is claimed. Acceptance awaits fresh independent review of this exact corrected candidate.
 - **No-change decisions:** reject a second graph/store/registry, any new public tool, OR edges in the all-of DAG, mandatory boundary metadata for every Task, and any global completeness gate.
 - **Conditional implementation disposition:** after positive independent acceptance only, create exactly one linked P1 `[IMPLEMENTATION]` Task `GM-0572` (OPEN, not READY) for the non-overlapping field/validation/read-projection/template/feature-specific synthetic-test slice. Dependencies: GM-0208, GM-0401, GM-0402 and GM-0413 (all unfinished in this register; the child is therefore not READY). GM-0501/GM-0507 are cross-linked only for shared test harness/security conventions and receive no new P0 acceptance requirement or dependency; no P0 Task is made to wait on this optional P1 feature. Do not create GM-0572 until the design itself is independently accepted.
 - **Code test:** NOT APPLICABLE; this is a documentation-only candidate revision.
