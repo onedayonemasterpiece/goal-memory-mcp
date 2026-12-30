@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Protocol
 
 from .config import Settings
-from .errors import GoalMemoryError
+from .errors import GoalMemoryError, InvalidConfigurationError
 from .migrations import (
     MigrationFrontier,
     MigrationTransaction,
@@ -498,11 +498,47 @@ class PsycopgGenerationBoundDatabase:
         self._pool.close()
 
 
-def open_postgres_migration_database(settings: Settings) -> PsycopgMigrationDatabase:
-    """Open the configured Goal Memory PostgreSQL pool or fail closed.
+@dataclass(frozen=True)
+class PostgreSQLRuntimeDatabases:
+    """The separately authenticated reader and writer pools used by the runtime."""
 
-    The psycopg dependency is imported only at this production boundary, so
-    ordinary unit/contract tests do not need a local PostgreSQL installation.
+    reader: PsycopgGenerationBoundDatabase
+    writer: PsycopgGenerationBoundDatabase
+
+    def close(self) -> None:
+        """Close both owned pools during orderly runtime shutdown."""
+        try:
+            self.writer.close()
+        finally:
+            self.reader.close()
+
+
+def _runtime_database_user(setting: str, value: str) -> str:
+    """Validate a trusted PostgreSQL login-role name before libpq configuration."""
+    if (
+        not isinstance(value, str)
+        or not value.strip()
+        or value != value.strip()
+        or "\x00" in value
+    ):
+        raise InvalidConfigurationError(
+            setting, "must be a non-empty PostgreSQL login-role name"
+        )
+    return value
+
+
+def _open_postgres_pool(
+    settings: Settings,
+    *,
+    pool_name: str,
+    application_name: str,
+    max_size: int,
+    database_user: str | None = None,
+) -> _ConnectionPool:
+    """Open one pool against the configured private socket and database.
+
+    Credentials remain in the target's normal libpq authentication setup;
+    only the trusted login-role name is supplied here.
     """
     try:
         from psycopg.conninfo import make_conninfo
@@ -511,22 +547,86 @@ def open_postgres_migration_database(settings: Settings) -> PsycopgMigrationData
     except ImportError:
         raise PostgreSQLUnavailableError() from None
 
-    conninfo = make_conninfo(
-        host=str(settings.pg_socket_dir),
-        dbname=settings.pg_database,
-        application_name="goal-memory-mcp-migrations",
-    )
+    conninfo_values = {
+        "host": str(settings.pg_socket_dir),
+        "dbname": settings.pg_database,
+        "application_name": application_name,
+    }
+    if database_user is not None:
+        conninfo_values["user"] = database_user
+    conninfo = make_conninfo(**conninfo_values)
     pool = ConnectionPool(
         conninfo=conninfo,
         min_size=1,
-        max_size=settings.writer_pool_size,
+        max_size=max_size,
         kwargs={"row_factory": dict_row},
         open=False,
-        name="goal-memory-migrations",
+        name=pool_name,
     )
     try:
         pool.open(wait=True, timeout=10.0)
     except Exception:
         pool.close()
         raise PostgreSQLUnavailableError() from None
+    return pool
+
+
+def open_postgres_runtime_databases(
+    settings: Settings, *, reader_user: str, writer_user: str
+) -> PostgreSQLRuntimeDatabases:
+    """Open distinct, generation-fenced Goal Memory reader and writer pools.
+
+    reader_user and writer_user come from trusted target configuration. This
+    function never creates PostgreSQL roles or grants privileges; GM-0206 owns
+    their provisioning contract. The reader is transactionally READ ONLY,
+    while the writer retains DML capability after the same generation checks.
+    """
+    reader_role = _runtime_database_user("GOAL_MEMORY_PG_READER_USER", reader_user)
+    writer_role = _runtime_database_user("GOAL_MEMORY_PG_WRITER_USER", writer_user)
+    if reader_role == writer_role:
+        raise InvalidConfigurationError(
+            "GOAL_MEMORY_PG_WRITER_USER",
+            "must use a different login role from the reader",
+        )
+
+    reader_pool = _open_postgres_pool(
+        settings,
+        pool_name="goal-memory-reader",
+        application_name="goal-memory-mcp-reader",
+        max_size=settings.reader_pool_size,
+        database_user=reader_role,
+    )
+    try:
+        writer_pool = _open_postgres_pool(
+            settings,
+            pool_name="goal-memory-writer",
+            application_name="goal-memory-mcp-writer",
+            max_size=settings.writer_pool_size,
+            database_user=writer_role,
+        )
+    except Exception:
+        try:
+            reader_pool.close()
+        except Exception:
+            pass
+        raise
+
+    return PostgreSQLRuntimeDatabases(
+        reader=PsycopgGenerationBoundDatabase(
+            reader_pool, settings, read_only=True
+        ),
+        writer=PsycopgGenerationBoundDatabase(
+            writer_pool, settings, read_only=False
+        ),
+    )
+
+
+def open_postgres_migration_database(settings: Settings) -> PsycopgMigrationDatabase:
+    """Open the target-owned migration/bootstrap pool or fail closed."""
+    pool = _open_postgres_pool(
+        settings,
+        pool_name="goal-memory-migrations",
+        application_name="goal-memory-mcp-migrations",
+        max_size=settings.writer_pool_size,
+    )
     return PsycopgMigrationDatabase(pool)
