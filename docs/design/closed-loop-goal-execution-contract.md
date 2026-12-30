@@ -142,6 +142,7 @@ For a complex Goal, work backward from the final outcome and every mandatory cri
 goal.review is read-only and uses one authorized, coherent snapshot for Goal, requirements, criterion/guardrail links, the current decomposition artifact, relevant Tasks and linked evidence. It reports:
 
 - exact Goal ID/revision, owner, outcome and current primary metric/observation with freshness;
+- the GM-0534 `incident_context` projection from this same authorized observation snapshot: `projection_status` (`CURRENT` or `UNKNOWN`), bounded `items`, exact stored Incident `status` and revision, `matched_by`, `truncated`, `omitted_count` and `unknowns`. `CURRENT` with `items=[]` is verified-empty only after a successful authorized query; unavailable/stale/inaccessible sources remain `UNKNOWN`, never a fabricated empty result.
 - mandatory criterion and guardrail coverage, including orphan or unverifiable criteria;
 - whether milestones apply, or the concise reason the Goal uses direct Goal → Task tracking;
 - the decomposition artifact revision/digest and whether it is current for the active Goal, requirement, criterion, guardrail and constraint revisions;
