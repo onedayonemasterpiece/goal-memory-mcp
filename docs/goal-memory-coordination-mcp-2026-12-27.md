@@ -757,6 +757,24 @@ Goal Memory должен предоставлять не только role chart
 
 **Владельцы работ:** GM-0559 — анализ слоёв, authority и опыта RKB; GM-0560 — архитектурный контракт композиции и overrides; GM-0561 — реализация в существующем Goal Memory runtime. GM-0557/0558 должны учитывать принятую модель инструкций до принятия архитектуры/исполнения recurring gap analysis. Эта capability не считается реализованной самим добавлением данного требования.
 
+### 10.8. Goal-wide blocker visibility and autonomous unblocker windows (owner requirement, 2026-12-31)
+
+Goal Memory must not only select the next READY Task. It must regularly discover the known material factors preventing or slowing progress toward the owner-defined Goal outcome and organize their removal.
+
+**Goal-wide view.** The review covers the owner outcome, MUST criteria and guardrails, applicable decomposition and critical path, the entire related project-wide Task DAG, open Problems/Hypotheses/Incidents, attempts/checkpoints/native operations, evidence freshness, available capabilities/tools/components/Skills, role suitability, external dependencies, access boundaries, account/provider/device/resource/quota limits and factors behind missing productive progress. This is not only a list of OPEN/BLOCKED Tasks: the system should surface missing prerequisites, invalid assumptions, unusable tools, stale/ambiguous evidence, conflicting write targets, unsuitable or unavailable executors, saturation and repeated no-progress patterns.
+
+**Dedicated unblocker work.** When a material blocker threatens a mandatory criterion, shared prerequisite or critical path, Goal execution must create/reuse a bounded unblocker Task and launch a specialized Task window whose purpose is to find and prove a way through that blocker. The window receives broad context for the whole Goal: outcome, criteria/guardrails, decomposition, affected and independent DAG paths, linked Problems/Hypotheses/Incidents, relevant Memory and Components, tools/APIs, roles and already authorized alternative routes. It must not be limited to the immediate blocked Task's symptom text.
+
+**Do not wait for total stoppage.** Blocker-solving windows must be eligible while unrelated READY Tasks continue. Normal work and independent unblocker windows proceed concurrently when Task/role claims, worktrees, external resources and actual Launcher capacity permit. One blocked prerequisite must not stop the whole Goal.
+
+**Triggers and terminal outcomes.** Reuse the current recurring Goal cadence and material-result triggers; do not create another timer/scheduler/queue. Every unblocker window records verified sources and hypotheses, an alternative route or distinguishing experiment, exact native operation/run receipt, terminal result/readback, updated Problem/Hypothesis and Task disposition. The same unchanged failed experiment is not repeated. A status-only report is not blocker progress.
+
+**Broad capability discovery, not privilege escalation.** The executor should use all resources, sources, roles and operations already authorized to the authenticated principal and execution context, including authorized cross-project Memory, compatible Components/Skills, code/runtime/tool discovery and safe alternative routes. This does not grant new permissions: no ACL/security/credential bypass, borrowed credentials, self-assigned role/claim, changed owner MUST/decision, automatic owner-only decision or external side effect beyond existing authority. If only an owner-only decision remains, block only that branch; safe preparation and independent work continue.
+
+**Measurement.** Measure material blockers with verified source evidence; mandatory/critical-path blockers with an actionable unblocker Task; blocker age and time since productive progress; started → producing → checkpointed → accepted blocker windows; proven root causes/alternative routes; changes to critical-path length/risk; duplicate, conflict and rework rates. Task creation or window launch alone is not blocker removal.
+
+Base mechanisms already exist in §§10.6 and 50.2, GM-0550/0551 and GM-0571. GM-0573 provides the source-grounded gap analysis; GM-0574 defines the normative contract; GM-0575 implements the integration in existing Goal review, Task and Launcher paths. This section records the owner requirement and does not claim runtime implementation.
+
 ## 11. Система задач, problems, hypotheses и handoff
 
 Существующий work_item/backlog из прежней версии становится одним каноническим Task Register: публичный объект называется task, а внутреннюю существующую запись/таблицу следует переиспользовать, если она уже есть. Не создавать второй backlog или параллельный task service.
