@@ -60,6 +60,78 @@ WHERE goal.project_id = %s
   AND goal.goal_id = %s
 """
 
+_GOAL_METRICS_READ_SQL = """
+SELECT
+    metric.goal_id,
+    metric.metric_id,
+    metric.metric_revision,
+    metric.defined_in_goal_revision,
+    metric.name,
+    metric.definition,
+    metric.target_spec,
+    metric.unit,
+    metric.window_spec,
+    metric.source_ref_type,
+    metric.source_ref_id,
+    metric.source_ref_revision,
+    metric.created_at
+FROM goal_memory.goal_metrics AS metric
+JOIN goal_memory.goals AS goal
+  ON goal.goal_id = metric.goal_id
+WHERE goal.project_id = %s
+  AND metric.goal_id = %s
+ORDER BY metric.metric_id, metric.metric_revision
+"""
+
+_GOAL_METRIC_OBSERVATIONS_READ_SQL = """
+SELECT
+    observation.observation_id,
+    observation.goal_id,
+    observation.metric_id,
+    observation.metric_revision,
+    observation.value,
+    observation.unit,
+    observation.measured_at,
+    observation.period_start,
+    observation.period_end,
+    observation.source_ref_type,
+    observation.source_ref_id,
+    observation.source_ref_revision,
+    observation.recorded_at
+FROM goal_memory.goal_metric_observations AS observation
+JOIN goal_memory.goal_metrics AS metric
+  ON metric.goal_id = observation.goal_id
+ AND metric.metric_id = observation.metric_id
+ AND metric.metric_revision = observation.metric_revision
+JOIN goal_memory.goals AS goal
+  ON goal.goal_id = observation.goal_id
+WHERE goal.project_id = %s
+  AND observation.goal_id = %s
+ORDER BY observation.measured_at, observation.recorded_at,
+         observation.observation_id
+"""
+
+_GOAL_ACCEPTANCE_CRITERIA_READ_SQL = """
+SELECT
+    criterion.goal_id,
+    criterion.criterion_id,
+    criterion.criterion_revision,
+    criterion.defined_in_goal_revision,
+    criterion.criterion_kind,
+    criterion.statement,
+    criterion.source_ref_type,
+    criterion.source_ref_id,
+    criterion.source_ref_revision,
+    criterion.created_at
+FROM goal_memory.goal_acceptance_criteria AS criterion
+JOIN goal_memory.goals AS goal
+  ON goal.goal_id = criterion.goal_id
+WHERE goal.project_id = %s
+  AND criterion.goal_id = %s
+ORDER BY criterion.criterion_kind, criterion.criterion_id,
+         criterion.criterion_revision
+"""
+
 
 class RuntimeIdentityMismatchError(GoalMemoryError):
     """The Goal Memory database identity is missing, malformed or conflicting."""
@@ -307,6 +379,33 @@ def read_goal_record_head(
     """
     rows = tx.fetch_all(_GOAL_RECORD_HEAD_READ_SQL, (project_id, goal_id))
     return dict(rows[0]) if rows else None
+
+
+def read_goal_record_details(
+    tx: MigrationTransaction, *, project_id: str, goal_id: str
+) -> Mapping[str, object] | None:
+    """Read Goal head and versioned metrics, observations and criteria.
+
+    All projections use the same caller-supplied generation-fenced transaction.
+    The caller must authorize the principal for project_id before exposing any
+    result; these predicates scope row selection but do not grant membership.
+    Historical metric and criterion revisions and every observation are retained.
+    """
+    head = read_goal_record_head(tx, project_id=project_id, goal_id=goal_id)
+    if head is None:
+        return None
+
+    parameters = (project_id, goal_id)
+    metrics = tx.fetch_all(_GOAL_METRICS_READ_SQL, parameters)
+    observations = tx.fetch_all(_GOAL_METRIC_OBSERVATIONS_READ_SQL, parameters)
+    criteria = tx.fetch_all(_GOAL_ACCEPTANCE_CRITERIA_READ_SQL, parameters)
+
+    return {
+        **head,
+        "metrics": [dict(row) for row in metrics],
+        "observations": [dict(row) for row in observations],
+        "acceptance_criteria": [dict(row) for row in criteria],
+    }
 
 
 class PsycopgMigrationDatabase:
