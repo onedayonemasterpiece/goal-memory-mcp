@@ -89,6 +89,7 @@ Persisted status and computed readiness remain distinct. A READY label alone doe
 | READY | IN_PROGRESS | Existing task.start commits the attempt and conditional Task/write-target claim under current revision guards and a stable idempotency identity. |
 | IN_PROGRESS | CHECKPOINTED | One meaningful work unit is durable, its canonical artifact/source has been read back, and the checkpoint plus domain event is committed. A heartbeat or progress message is insufficient. |
 | CHECKPOINTED | IN_PROGRESS | The successor re-reads current Task/Goal/requirements, claim, attempt, checkpoint and native receipts, then safely resumes the first unverified unit. |
+| IN_PROGRESS | READY or CHECKPOINTED | The attempt is authoritatively terminal/interrupted and no native operation remains active or ambiguous. Preserve any durable checkpoints: use CHECKPOINTED when one exists; otherwise return to READY only after current readiness is re-evaluated. |
 | IN_PROGRESS or CHECKPOINTED | WAITING_EVIDENCE | A named external effect has already been submitted and its terminal receipt/output is not yet established. The exact original native operation identity is recorded. |
 | WAITING_EVIDENCE | CHECKPOINTED | The original operation is terminal-successful; the same-run output/domain result is read back and recorded as a durable checkpoint, while further Task acceptance work remains. |
 | WAITING_EVIDENCE | READY or CHECKPOINTED | The original operation is authoritatively terminal and unsuccessful/expired/cancelled; its outcome is reconciled, existing checkpoints are preserved, and a new attempt is safe under current guards. READY is appropriate only when no resumable checkpoint remains. |
@@ -126,7 +127,7 @@ The recurring Goal executor reviews current Goal/plan evidence on these triggers
 6. Acceptance of a milestone/capability when it changes the remaining critical path.
 7. The existing recurring Goal review cadence when source evidence indicates that the plan may have become materially stale.
 
-The current generic Goal prompt's existing cadence is at least every three completed windows, alongside material-event reprioritization. This contract reuses that cadence; it does not create a timer or require a full decomposition pass at every window. A normal window with unchanged inputs, an ordinary heartbeat, wording edit or small fix that leaves the path unchanged does not by itself trigger wholesale re-planning.
+The active persistent Goal prompt reviewed during GM-0550 specifies periodic review/reprioritization at least every three completed windows, alongside material-event triggers. Reuse that owner-configured prompt cadence; do not infer a guarantee from the generic repository template alone. The goal-run template and setup document the recurring lane/configuration/report boundary, but neither proves that each scheduled window actually starts or invokes an implemented goal.review. A normal window with unchanged inputs, an ordinary heartbeat, wording edit or small fix that leaves the path unchanged does not by itself trigger wholesale re-planning.
 
 ### 4.2 Applicability: direct Goal-to-Task or milestones
 
@@ -258,7 +259,7 @@ The following sequence runs inside the existing recurring Goal lane. It adds no 
 
 ### 6.2 Periodic cadence and stale-plan rule
 
-The existing Goal prompt's cadence (at least every three completed windows) is the periodic revalidation point. At that review, compare current source revisions and evidence freshness against the Goal plan. If nothing material changed, retain the accepted plan and continue the next work unit. If a material source/criterion/assumption/constraint changed, apply the targeted re-plan in §4.4. The number of windows, Tasks, commits, messages or heartbeats is never a substitute for outcome progress.
+The active owner-configured Goal prompt's periodic cadence (recorded in GM-0550 as at least every three completed windows) is the periodic revalidation point; material events may trigger review sooner. Read the actual schedule/prompt receipt rather than assuming this cadence from GOAL_RUN_PROMPT.md alone. At a due review, compare current source revisions and evidence freshness against the Goal plan. If nothing material changed, retain the accepted plan and continue the next work unit. If a material source/criterion/assumption/constraint changed, apply the targeted re-plan in §4.4. The number of windows, Tasks, commits, messages or heartbeats is never a substitute for outcome progress.
 
 The periodic review is not an excuse to pause implementation for a full audit. Read the compact authoritative state and only expand the branch affected by a material trigger. Independent runnable work continues throughout.
 
@@ -312,6 +313,7 @@ No Kaggle/PG run is required for this documentation-only architecture decision. 
 | GM-0539 / GM-0540 | Component Catalog discovery and advisory role recommendation | Bounded authorized search and no role invention/assignment/claim tests |
 | GM-0303–0306 / GM-0504 | Source-grounded Memory append/search and retrieval evidence used during blocker escape | Scope/provenance/idempotency/lexical retrieval tests; measured retrieval evaluation where required |
 | GM-0501 | Unit/contract/security coverage for states/transitions, revision and DAG invariants, review triggers, affected-path preservation, blocker/hypothesis/experiment decisions and follow-up disposition | Deterministic synthetic local fixtures explicitly labelled synthetic |
+| GM-0507 | Authentication, tenant/project scope, owner-only authority, membership/revocation, least-privilege and prompt/tool-injection security regression boundaries | Synthetic local deny-path tests with exact principal context; separate live authorization receipts where applicable |
 | GM-0505 | Recurring/multi-window continuation, review cadence, interruption and durable checkpoint continuity | Actual recurring invocation/receipt and successor readback; no reliance on a window count |
 | GM-0518 | Unified source-to-Goal/Task/attempt/checkpoint/provider/run trace | Exact target/run receipts, terminal status and same-run output/domain readback |
 | GM-0016 / GM-0502 | PostgreSQL transaction, idempotency, fault, lost-ACK, replay and reconnect behavior | Contract/fault tests plus real target PostgreSQL/runtime proof where applicable |
@@ -358,12 +360,15 @@ All sources below were fetched from the canonical default branch main at source 
 | docs/design/goal-milestone-and-run-coverage-contract.md (GM-0530) | bbb88ab72521f9357d95dcb447f42329a2b048ab | Outcome-first applicability, decomposition, goal.review/task.next projection and evidence ladder |
 | docs/design/role-suitability-and-coverage-contract.md (GM-0532) | a20adcb46292693ebbe568b9e2d2b6e4ea42b5f1 | Advisory recommendation, suitability/continuity/availability/authority separation |
 | docs/design/incident-aware-execution-context.md (GM-0534) | c04d020f4366949b4097084a5d262a45da4860d9 | Exact Incident relevance, freshness, UNKNOWN and non-closure boundaries |
+| docs/design/memory-tool-contract.md (GM-0111) | a07e8aad8c300e3898336a806ca53f4f88ecaf60 | Existing memory.append/search inputs, authorized scope, provenance, source references and honest empty/unavailable semantics |
+| docs/design/component-discovery-and-solution-reuse-contract.md (GM-0531) | 4740a7a07fca6ce3de849ca6ba3215404433e99e | Component Catalog typed discovery vs narrative Solution Memory and fixed component.search/get surfaces |
 | docs/goal-memory-coordination-mcp-2026-12-27.md | cfd82060209497f050b22bedf62bf36e1e7ac55d | Normative master architecture §§9, 12, 19, 48–55; component/Goal/blocker/hypothesis/accountability model |
 | docs/goal-lifecycle-modeling-2026-12-27.md | 6c0cf8b449436d78e6a3b0052102b75f4fff9261 | Lifecycle scenarios G242–G300, especially G277–G286 and G289–G300 |
-| docs/operations/GOAL_RUN_PROMPT.md | da0118b6b43c8fb8c1025acb88ccfa45506bb860 | Existing recurring Goal window/cadence and report/Goal-completion boundary |
+| docs/operations/GOAL_RUN_PROMPT.md | da0118b6b43c8fb8c1025acb88ccfa45506bb860 | Generic recurring Goal window, continuity and report/Goal-completion boundary |
+| docs/operations/GOAL_RUN_SETUP.md | 655d52214841ebc77d632b654b0594940c1cd97a | Owner-configured schedule/interval, exact Launcher state and delivery-versus-execution verification boundaries |
 | docs/research/closed-loop-goal-execution-gap-analysis.md (GM-0550) | 4fc00ba8ba1390f240b561955d517d71c2e3ea4b | Designed/implemented/local/integration/live coverage matrix, UNKNOWNs and existing implementation crosswalk |
 
-**Precedence:** GM-0014's separate Goal Memory application/PostgreSQL ownership, GM-0102/GM-0527 canonical record and project-DAG mapping, GM-0103 read semantics, GM-0105 Task lifecycle and GM-0112 write/authority/idempotency contract govern this document. GM-0530/GM-0542 govern milestone applicability and targeted re-planning. GM-0532/GM-0534 refine advisory role and Incident context only. Lifecycle-model PASS labels are scenario-model outcomes, not implementation or target acceptance.
+**Precedence:** GM-0014's separate Goal Memory application/PostgreSQL ownership, GM-0102/GM-0527 canonical record and project-DAG mapping, GM-0103 read semantics, GM-0105 Task lifecycle and GM-0112 write/authority/idempotency contract govern this document. GM-0111 governs Memory semantics; GM-0530/GM-0542 govern milestone applicability and targeted re-planning; GM-0531 governs Component Catalog versus Solution Memory; GM-0532/GM-0534 refine advisory role and Incident context only. Lifecycle-model PASS labels are scenario-model outcomes, not implementation or target acceptance.
 
 ## 11. Closeout boundary
 
