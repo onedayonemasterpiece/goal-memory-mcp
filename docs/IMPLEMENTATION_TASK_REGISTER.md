@@ -508,11 +508,11 @@ Accepted artifact: docs/design/skill-discovery-and-routing-contract.md; 279 line
 
 ### GM-0564 — [ANALYSIS] Research laboratory/prototype patterns, isolation and evidence boundaries
 
-- **Priority / status / estimate:** P1 / READY / 12–16 minutes.
+- **Priority / status / estimate:** P1 / CHECKPOINTED / 12–16 minutes (initial research checkpoint; task not accepted).
 - **Parent / discovery:** direct owner request 2026-12-30. Distinct from GM-0530/GM-0551's hypothesis-driven engineering iteration and smallest distinguishing experiment: this studies repeatable, isolated laboratory/prototype work as a way to retire uncertainty in heterogeneous integrations before deciding what belongs in the final product.
 - **Responsible role/capability:** architecture research; external integration and verification boundaries.
 - **Dependencies:** accepted GM-0105, GM-0112, GM-0530, GM-0531 and GM-0551.
-- **Deliverable:** `docs/research/laboratory-prototype-patterns-and-evidence-boundaries.md`.
+- **Deliverable:** `docs/research/laboratory-prototype-patterns-and-evidence-boundaries.md` (checkpoint commit `c41c836266f3f26a7f8158f61822df409ef04481`, blob `96ba5db2884ac738d062a4b52ec1c0da752de7fe`, 74 lines / 8,968 characters). This is an initial evidence slice, not final acceptance.
 - **Goal alignment:** establish how a large Goal can advance through independently testable capability slices—such as reading from a social platform, calling another external system, or testing one analysis function—without confusing a promising prototype with a production-ready component.
 - **Scope:**
   1. Research and source-pin relevant patterns: feasibility spike, proof of concept, throwaway/evolutionary prototype, test harness/testbed, simulator, integration sandbox, staging environment, contract/consumer-driven test and thin vertical slice. Explain which decision each answers, what artifact it should leave and when it is inappropriate. Prefer primary/official sources for concrete platform behavior and authoritative engineering sources for general methods; preserve exact URLs/revisions and access dates.
@@ -524,7 +524,8 @@ Accepted artifact: docs/design/skill-discovery-and-routing-contract.md; 279 line
   7. Work through heterogeneous examples: social-platform retrieval with mocked and real read-only stages; a second external API with different permissions/side effects; and a local analysis function explored with synthetic fixtures. For each, show what the lab establishes and what it cannot.
 - **Non-goals:** no code change or external provider operation; no environment provisioning; no new Lab/Experiment Registry, database, scheduler, queue, worker, lease or background service; no production mock mode; no inference that local fixtures prove real integration or target readiness.
 - **Acceptance:** source-pinned taxonomy of laboratory/prototype forms; comparison matrix for test-double fidelity, isolation, side effects, reproducibility, cost and evidence limits; practical side-effect/authorization classification; minimum reproducible-result packet; worked examples for all three heterogeneous cases; explicit risks/failure modes and UNKNOWNs; recommendation of which patterns Goal Memory should support and which should remain ordinary engineering practice; all material findings dispositioned; complete canonical research artifact readback. Analysis only: no code test or live Goal Memory PG/Kaggle/provider/deployment acceptance is claimed.
-- **Next step:** GM-0566 integrates this research with GM-0565 and the accepted Goal/Task/Component contracts. This analysis does not authorize implementation.
+- **Checkpoint evidence (2026-12-30):** the first evidence slice distinguishes test-double fidelity, consumer/provider contract verification, local synthetic tests and live target acceptance; proposes a six-level evidence ladder and side-effect tiers; records why the stale local migration-frontier test file was not copied because canonical main already has a newer version. Exact sources, boundaries and remaining scope are in the checkpoint artifact. No code change or live provider/PG/Kaggle operation was performed.
+- **Next step:** complete source-backed taxonomy, isolation/reproducibility comparison and three heterogeneous worked cases, then disposition findings and perform full artifact readback. GM-0566 integrates this research with GM-0565 and accepted Goal/Task/Component contracts. This analysis does not authorize implementation.
 
 ### GM-0565 — [ANALYSIS] Audit Goal Memory support for autonomous parallel laboratories and prototype graduation
 
