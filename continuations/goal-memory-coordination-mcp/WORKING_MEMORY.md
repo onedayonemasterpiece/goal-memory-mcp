@@ -4572,3 +4572,19 @@ Continue from the fetched canonical main baseline `9be4c868113a7cc272c763910f510
 **Verification boundary, disposition and next action**
 - No application source changed and no tests ran in this operations window. No PostgreSQL/Kaggle/BGE operation, target migration, deployment, backup/restore acceptance, live MCP acceptance or final ChatGPT MCP connection is claimed. These findings are all within GM-0580's existing branch/Handoff comparison, ownership and conservative-cleanup scope; no new GM ID is warranted.
 - Next: classify remaining local/remote branch and PR refs by exact owner and unique diff, especially retained local PR #184 branch `0772c2558981e5d7e09a2948cb0cdbd52962b573`; reconcile `src_42858f2e78dfaed4a6ab5426` and `src_92ac3c9d4e9e316e4998b6de` receipts from exact history without replay. Preserve all remaining dirty/unreferenced work. Overall Goal remains active/incomplete (`goal_done=false`).
+
+
+## Worklog Entry 0204 — 2026-12-31 — GM-0580 canonical publication receipt
+
+**Publication and exact-main readback**
+- Launcher job: `de12a032-2036-4883-9511-9f2344c32d87`; Task GM-0580; DevCoveer Work `work_2de73b68423299cac7f9a2c8`. The two-document Entry 0203 checkpoint was committed as `b3d5e8c36641b015103f919961bef8b816fab034` on `chatgpt/gm0580-window-de12a032-20261231`; commit operation `op_2cb69a7ee33de0944192b41e`. GitHub compare against prior main `ed6d5a61aabe33592dff0e6bfa21e1df35bacb77` returned `ahead=1, behind=0`, exactly the Worklog and Task Register paths.
+- Non-force GitHub ref update for `main` used `expected_sha=ed6d5a61aabe33592dff0e6bfa21e1df35bacb77`, target `b3d5e8c36641b015103f919961bef8b816fab034`, and returned `success=true`. Fresh remote-head readback returned `main=b3d5e8c36641b015103f919961bef8b816fab034`; compare candidate→main returned `identical`, ahead=0/behind=0. GitHub content readback confirmed Worklog blob `92831efab16bbca848c3a6c80730dfcd36540d99` includes Entry 0203 and Register blob `7a90519dcd027cd55f7afa8984db647da825ff03` includes the matching GM-0580 checkpoint.
+- Local tracking ref was refreshed by `git_fetch` operation `op_1301f85e468da3824500feba` with `checkout_updated=false`; the dirty canonical checkout remains untouched at HEAD `946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`, digest `3a61ab97f4286ffc31dfc808ad5e2abd12647df445884c8fd500d076e1f49e9f`.
+
+**Tool recovery and disposition**
+- A subsequent attempt to stage a second handoff against the new base reused workspace key `GM-0580` and was rejected by the workspace-key/base-SHA guard (`op_193de85f3cf15e2b077d595e`). Exact operation readback reported `state=failed`, `side_effects_started=false`, `rollback_verified=true`; recovery had `uncertain_operations=[]`, and the existing publication Handoff `src_38f3727b41ebb95d747bc4c8` was clean at the new main. No retry and no second workspace were created. Reusing the already-published Handoff for this additive receipt is the selected minimal path.
+- All material Handoff dispositions from Entry 0203 remain unchanged. No new child Task or independent product gap was found; all work remains inside GM-0580's explicit scope.
+
+**Verification boundary and next action**
+- This publication contains documentation and Task evidence only. No application source or tests changed; no PostgreSQL/Kaggle/BGE operation, target migration, deployment, backup/restore acceptance, live MCP acceptance or final ChatGPT MCP connection is claimed. Overall Goal remains active/incomplete (`goal_done=false`).
+- Next: classify remaining local/remote branch and PR refs by exact owner and unique diff, especially retained local PR #184 branch `0772c2558981e5d7e09a2948cb0cdbd52962b573`; reconcile `src_42858f2e78dfaed4a6ab5426` and `src_92ac3c9d4e9e316e4998b6de` receipts from exact history without replay. Preserve all remaining dirty/unreferenced work.
