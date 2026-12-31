@@ -252,14 +252,27 @@ class MigrationTests(unittest.TestCase):
             "NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS",
             "GRANT pg_read_all_settings TO goal_memory_attestation_owner",
             "GRANT CREATE ON SCHEMA goal_memory TO goal_memory_attestation_owner",
+            "GRANT goal_memory_attestation_owner TO CURRENT_USER WITH INHERIT FALSE, SET TRUE",
             "RETURNS text LANGUAGE sql STABLE SECURITY DEFINER",
             "SET search_path = pg_catalog, pg_temp",
             "SELECT pg_catalog.current_setting('data_directory')",
             "ALTER FUNCTION goal_memory.runtime_data_directory() OWNER TO goal_memory_attestation_owner",
+            "REVOKE goal_memory_attestation_owner FROM CURRENT_USER",
             "REVOKE CREATE ON SCHEMA goal_memory FROM goal_memory_attestation_owner",
             "REVOKE ALL ON FUNCTION goal_memory.runtime_data_directory() FROM PUBLIC",
         ):
             self.assertIn(clause, accessor_sql)
+        temporary_membership_grant = accessor_sql.index(
+            "GRANT goal_memory_attestation_owner TO CURRENT_USER"
+        )
+        function_owner_transfer = accessor_sql.index(
+            "ALTER FUNCTION goal_memory.runtime_data_directory() OWNER TO goal_memory_attestation_owner"
+        )
+        temporary_membership_revoke = accessor_sql.index(
+            "REVOKE goal_memory_attestation_owner FROM CURRENT_USER"
+        )
+        self.assertLess(temporary_membership_grant, function_owner_transfer)
+        self.assertLess(function_owner_transfer, temporary_membership_revoke)
         self.assertNotIn("pg_monitor", accessor_sql)
         self.assertNotIn("GRANT EXECUTE", accessor_sql)
         self.assertNotIn("goal_memory_reader", accessor_sql)

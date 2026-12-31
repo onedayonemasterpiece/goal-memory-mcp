@@ -12,6 +12,11 @@ GRANT pg_read_all_settings TO goal_memory_attestation_owner;
 -- containing schema. The grant is temporary and is revoked before commit.
 GRANT CREATE ON SCHEMA goal_memory TO goal_memory_attestation_owner;
 
+-- CREATEROLE-created roles grant their creator ADMIN but not SET by default.
+-- Grant SET only, without inheriting pg_read_all_settings, for this transfer.
+GRANT goal_memory_attestation_owner TO CURRENT_USER
+    WITH INHERIT FALSE, SET TRUE;
+
 CREATE FUNCTION goal_memory.runtime_data_directory()
 RETURNS text
 LANGUAGE sql
@@ -25,6 +30,7 @@ $function$;
 ALTER FUNCTION goal_memory.runtime_data_directory()
     OWNER TO goal_memory_attestation_owner;
 
+REVOKE goal_memory_attestation_owner FROM CURRENT_USER;
 REVOKE CREATE ON SCHEMA goal_memory FROM goal_memory_attestation_owner;
 
 -- Default function EXECUTE is granted to PUBLIC; remove it. Exact reader and
