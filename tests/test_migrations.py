@@ -178,11 +178,11 @@ class MigrationTests(unittest.TestCase):
         first = apply_migrations(database, migration_dir)
         second = apply_migrations(database, migration_dir)
 
-        self.assertEqual(first.current_version, 2)
-        self.assertEqual(first.applied_versions, (1, 2))
-        self.assertEqual(second.current_version, 2)
+        self.assertEqual(first.current_version, 3)
+        self.assertEqual(first.applied_versions, (1, 2, 3))
+        self.assertEqual(second.current_version, 3)
         self.assertEqual(second.applied_versions, ())
-        self.assertEqual([row["version"] for row in database.rows], [1, 2])
+        self.assertEqual([row["version"] for row in database.rows], [1, 2, 3])
         identity_ddl = [
             statement
             for statement in database.statements
@@ -239,6 +239,31 @@ class MigrationTests(unittest.TestCase):
             self.assertIn(clause, goal_sql)
         self.assertNotIn("CREATE TABLE goal_memory.memory_entries", goal_sql)
         self.assertNotIn("CREATE TABLE goal_memory.milestones", goal_sql)
+
+        accessor_ddl = [
+            statement
+            for statement in database.statements
+            if "CREATE FUNCTION goal_memory.runtime_data_directory()" in statement
+        ]
+        self.assertEqual(len(accessor_ddl), 1)
+        accessor_sql = " ".join(accessor_ddl[0].split())
+        for clause in (
+            "CREATE ROLE goal_memory_attestation_owner NOLOGIN INHERIT NOSUPERUSER "
+            "NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS",
+            "GRANT pg_read_all_settings TO goal_memory_attestation_owner",
+            "GRANT CREATE ON SCHEMA goal_memory TO goal_memory_attestation_owner",
+            "RETURNS text LANGUAGE sql STABLE SECURITY DEFINER",
+            "SET search_path = pg_catalog, pg_temp",
+            "SELECT pg_catalog.current_setting('data_directory')",
+            "ALTER FUNCTION goal_memory.runtime_data_directory() OWNER TO goal_memory_attestation_owner",
+            "REVOKE CREATE ON SCHEMA goal_memory FROM goal_memory_attestation_owner",
+            "REVOKE ALL ON FUNCTION goal_memory.runtime_data_directory() FROM PUBLIC",
+        ):
+            self.assertIn(clause, accessor_sql)
+        self.assertNotIn("pg_monitor", accessor_sql)
+        self.assertNotIn("GRANT EXECUTE", accessor_sql)
+        self.assertNotIn("goal_memory_reader", accessor_sql)
+        self.assertNotIn("goal_memory_writer", accessor_sql)
 
 
 if __name__ == "__main__":

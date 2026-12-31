@@ -57,7 +57,7 @@ class PackageInstallSmokeTest(unittest.TestCase):
                     "    for item in migration_dir.iterdir()",
                     "    if item.is_file() and item.name.endswith('.sql')",
                     ")",
-                    "expected = ['0001_runtime_identity.sql', '0002_goal_records.sql']",
+                    "expected = ['0001_runtime_identity.sql', '0002_goal_records.sql', '0003_runtime_data_directory.sql']",
                     "assert packaged[:len(expected)] == expected, packaged",
                     "print(goal_memory_mcp.__version__)",
                 ]
