@@ -15,7 +15,8 @@ At the start of every window:
 1. Report `chatgpt_report(status="started")` with the exact Launcher `job_id` supplied for this window.
 2. Resolve the project and inspect the physical checkout, branch, HEAD, upstream, dirty/staged/untracked state and addressable worktrees. Fetch the latest default branch without replacing local work. Never reset, stash, clean, force-checkout, or silently change worktrees.
 3. Read the current repository instructions (`AGENTS.md` and applicable nested instructions), canonical architecture/requirements only as relevant, the task register, the selected task/packet, and the latest Worklog/Handoff/checkpoint. Verify the selected task's dependencies and acceptance evidence against current source, not stale status text.
-4. Reconcile exact prior Launcher jobs, provider operations and ambiguous writes before repeating a side effect. Preserve the same request/job/operation identity when the native contract requires it. Do not start a duplicate writer for a task, role, file, database or external target.
+4. When the task touches management decisions—decomposition, lifecycle/state classification, scheduling/dispatch, ownership/takeover, retry/recovery, evidence acceptance or incident/problem process—consult `docs/case-studies/INDEX.md` and only the matching case(s). Treat them as historical guidance, not current state or authority; verify current main, owner instructions and live receipts before acting.
+5. Reconcile exact prior Launcher jobs, provider operations and ambiguous writes before repeating a side effect. Preserve the same request/job/operation identity when the native contract requires it. Do not start a duplicate writer for a task, role, file, database or external target.
 
 ## Productive window contract
 
@@ -45,6 +46,12 @@ A new task must include type ([ANALYSIS], [ARCHITECTURE], [IMPLEMENTATION], [TES
 - Child-window dispatch is optional acceleration only. Do not add a scheduler, timer, broker, event bus, queue, lease/lock manager, second Launcher or fallback device. Do not dispatch parallel writers unless the existing canonical revision/role-claim/resource path and duplicate/lost-response tests prove it safe.
 - A Launcher `queued`, `claimed`, `sent`, `read` or `opened` status is not proof of model execution or task progress. Require the matching `started` report and a durable task checkpoint. Reconcile `needs_review` on the original job; retry only a job proven not sent, using its native retry contract.
 - Preserve exact blockers when a target/device/permission/resource is unavailable. Do not silently drop work, invent a fallback target, or claim a local substitute is production execution.
+
+## Management cases and state classification
+
+Use the real management case register selectively when a decision matches a previously observed management/control failure: [docs/case-studies/INDEX.md](../case-studies/INDEX.md). Search by normalized failure pattern and inspect only relevant cases. A case is historical evidence, not current authority; current owner instructions, canonical main, exact live Task/Goal revisions, permissions and operation/workspace receipts decide the action.
+
+Do not conflate task lifecycle, runtime condition, execution attempt and Goal outcome. An internal timeout, application/CLI/provider error, Kaggle run ERROR, failed test, empty evidence or missing provider attribution is an observation to diagnose, not automatically a task-level blocker and not an owner-only decision. Preserve the task's actionable state while a safe owner/run exists; reconcile the exact prior side effect and writer before retry or takeover. Report blocked only for a genuine owner-only decision/action or permission boundary. Continue independent READY work.
 
 ## Window report and Goal completion
 
