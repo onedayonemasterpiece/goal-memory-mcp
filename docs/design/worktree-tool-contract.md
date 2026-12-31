@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Task | GM-0113 / revision 1 |
+| Task | GM-0113 / revision 2 |
 | Status | Accepted design contract; implementation and live continuity are not implied |
-| Date | 2026-12-29 |
+| Date | 2026-12-31 |
 | Canonical repository | `onedayonemasterpiece/goal-memory-mcp`, `main` |
 | Dependencies | GM-0010 and GM-0107 ACCEPTED |
 | Normative inputs | GM-0010 worktree continuity audit; GM-0107 role-bound worktree contract; GM-0105 task lifecycle; GM-0102 canonical record mapping; GM-0103 MCP bootstrap contract |
