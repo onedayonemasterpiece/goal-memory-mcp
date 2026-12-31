@@ -12,6 +12,7 @@ from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import AccessToken, TokenVerifier
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.shared.exceptions import MCPError
 from pydantic import BaseModel, Field, ValidationError
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -30,6 +31,27 @@ from .postgres import (
 
 
 _REGISTERED_TOOL_NAMES = ("goal.bootstrap", "memory.append")
+
+
+async def _reject_undeclared_memory_append_arguments(
+    ctx: Any, call_next: Any
+) -> Any:
+    """Reject raw fields the pinned MCP SDK would otherwise silently ignore."""
+    params = ctx.params
+    if (
+        ctx.method == "tools/call"
+        and isinstance(params, Mapping)
+        and params.get("name") == "memory.append"
+    ):
+        raw_arguments = params.get("arguments")
+        if isinstance(raw_arguments, Mapping):
+            undeclared = set(raw_arguments).difference(MemoryAppendCommand.model_fields)
+            if undeclared:
+                raise MCPError(
+                    code=-32602,
+                    message="memory.append contains undeclared input properties.",
+                )
+    return await call_next(ctx)
 
 
 class AuthenticationRequiredError(GoalMemoryError):
@@ -418,6 +440,9 @@ def create_server(
         token_verifier=adapters.token_verifier,
         auth=auth_settings,
     )
+    # MCP SDK 2.4.1's generated ArgModelBase ignores unknown keys; middleware
+    # sees the original tools/call params before that model is applied.
+    server.middleware.append(_reject_undeclared_memory_append_arguments)
 
     @server.tool(
         name=_REGISTERED_TOOL_NAMES[0],

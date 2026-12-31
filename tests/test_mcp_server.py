@@ -7,6 +7,7 @@ from dataclasses import replace
 from unittest.mock import Mock, patch
 
 from mcp import Client
+from mcp.shared.exceptions import MCPError
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings
@@ -354,6 +355,47 @@ class MCPServerSmokeTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(role_array_schema["maxItems"], 8)
         self.assertEqual(source_array_schema["maxItems"], 16)
         self.assertEqual(database.append_calls, [])
+
+    async def test_memory_append_rejects_undeclared_raw_properties_before_resolution(self) -> None:
+        adapters, database = synthetic_adapters()
+        server = create_server(
+            adapters, auth_settings=synthetic_auth_settings(), settings=synthetic_settings()
+        )
+        arguments = {
+            "idempotency_key": "client-key-0001",
+            "scope": "project",
+            "project_id": "synthetic-project",
+            "content": "A source-grounded synthetic observation.",
+            "author_label": "observation",
+            "unexpected": "must-not-be-silently-ignored",
+        }
+
+        with self.assertRaises(ExceptionGroup) as raised:
+            with patch(
+                "goal_memory_mcp.runtime.get_access_token",
+                return_value=synthetic_access_token(),
+            ):
+                async with Client(
+                    server, mode="legacy", raise_exceptions=False
+                ) as client:
+                    await client.call_tool("memory.append", arguments)
+
+        nested = [raised.exception]
+        protocol_errors = []
+        while nested:
+            error = nested.pop()
+            if isinstance(error, BaseExceptionGroup):
+                nested.extend(error.exceptions)
+            else:
+                protocol_errors.append(error)
+        self.assertTrue(
+            any(
+                isinstance(error, MCPError) and error.code == -32602
+                for error in protocol_errors
+            )
+        )
+        self.assertEqual(database.append_calls, [])
+        self.assertEqual(adapters.principal_resolver.access_tokens, [])
 
     async def test_memory_append_requires_verified_transport_identity(self) -> None:
         adapters, database = synthetic_adapters()
