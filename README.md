@@ -22,6 +22,8 @@ The ASGI app also exposes `GET /health/live` and `GET /health/ready`. Liveness r
 
 The distributable wheel includes the ordered SQL bundle at `goal_memory_mcp/migrations/`. Set the required `GOAL_MEMORY_MIGRATIONS_DIR` to that installed directory before starting the migration runner; for an editable checkout it is `src/goal_memory_mcp/migrations`. The first migration creates the constrained singleton `goal_memory.runtime_identity` table. It intentionally does not insert or update runtime identity values: only the trusted Goal Memory provisioning path may seed the exact target owner/ID and database/writer generations, then verify readback. The serving-role read-only grant is a separate GM-0206 task.
 
+The PostgreSQL pool factories consume the explicit login roles from the same immutable `Settings` snapshot: `GOAL_MEMORY_PG_READER_USER`, `GOAL_MEMORY_PG_WRITER_USER` and `GOAL_MEMORY_PG_MIGRATOR_USER`. All three are required; the reader and writer roles must differ, and the migrator must differ from both serving roles. These values identify PostgreSQL login roles only: passwords are not accepted in application settings and authentication remains the target's configured libpq mechanism. Goal Memory does not create these roles or grant privileges; target provisioning and exact grants remain a separate owner-controlled step (GM-0206). Supplying role names is configuration, not proof that the roles exist or can connect.
+
 ## Canonical project identity
 
 - Repository: https://github.com/onedayonemasterpiece/goal-memory-mcp

@@ -33,6 +33,9 @@ class Settings:
     pg_socket_dir: Path
     pg_data_dir: Path
     pg_database: str
+    pg_reader_user: str
+    pg_writer_user: str
+    pg_migrator_user: str
     database_generation: str
     writer_generation: str
     pg_major_version: int
@@ -55,6 +58,9 @@ class Settings:
             pg_socket_dir=_absolute_path(source, "GOAL_MEMORY_PG_SOCKET_DIR"),
             pg_data_dir=_absolute_path(source, "GOAL_MEMORY_PG_DATA_DIR"),
             pg_database=_required(source, "GOAL_MEMORY_PG_DATABASE"),
+            pg_reader_user=_postgres_login_role(source, "GOAL_MEMORY_PG_READER_USER"),
+            pg_writer_user=_postgres_login_role(source, "GOAL_MEMORY_PG_WRITER_USER"),
+            pg_migrator_user=_postgres_login_role(source, "GOAL_MEMORY_PG_MIGRATOR_USER"),
             database_generation=_required(source, "GOAL_MEMORY_DATABASE_GENERATION"),
             writer_generation=_required(source, "GOAL_MEMORY_WRITER_GENERATION"),
             pg_major_version=_positive_integer(source, "GOAL_MEMORY_PG_MAJOR_VERSION"),
@@ -75,6 +81,14 @@ def _required(env: Mapping[str, str], name: str) -> str:
     if value is None or not value.strip():
         raise MissingConfigurationError(name)
     return value.strip()
+
+
+def _postgres_login_role(env: Mapping[str, str], name: str) -> str:
+    """Load a trusted PostgreSQL login-role name without accepting NUL bytes."""
+    value = _required(env, name)
+    if "\x00" in value:
+        raise InvalidConfigurationError(name, "must be a PostgreSQL login-role name")
+    return value
 
 
 def _absolute_path(env: Mapping[str, str], name: str) -> Path:
