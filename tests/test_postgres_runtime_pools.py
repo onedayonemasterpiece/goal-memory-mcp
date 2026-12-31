@@ -184,10 +184,12 @@ class PostgreSQLRuntimePoolFactoryTests(unittest.TestCase):
         self.assertTrue(reader_pool.closed)
         self.assertTrue(writer_pool.closed)
 
-    def test_migration_pool_keeps_existing_target_socket_and_no_runtime_user(self) -> None:
+    def test_migration_pool_uses_an_explicit_trusted_role(self) -> None:
         settings = make_settings()
 
-        database = open_postgres_migration_database(settings)
+        database = open_postgres_migration_database(
+            settings, migration_user="goal_memory_migrator"
+        )
 
         self.assertIsInstance(database, PsycopgMigrationDatabase)
         pool = SyntheticConnectionPool.instances[0]
@@ -200,12 +202,39 @@ class PostgreSQLRuntimePoolFactoryTests(unittest.TestCase):
                     "host": str(settings.pg_socket_dir),
                     "dbname": settings.pg_database,
                     "application_name": "goal-memory-mcp-migrations",
+                    "user": "goal_memory_migrator",
                 }
             ],
         )
-        self.assertNotIn("user", self.conninfo_calls[0])
+        self.assertNotIn("password", self.conninfo_calls[0])
+        self.assertNotIn(
+            self.conninfo_calls[0]["user"],
+            {"goal_memory_reader", "goal_memory_writer"},
+        )
         database.close()
         self.assertTrue(pool.closed)
+
+    def test_migration_pool_rejects_a_missing_role_name(self) -> None:
+        settings = make_settings()
+
+        with self.assertRaises(TypeError):
+            open_postgres_migration_database(settings)  # type: ignore[call-arg]
+
+        self.assertEqual(SyntheticConnectionPool.instances, [])
+        self.assertEqual(self.conninfo_calls, [])
+
+    def test_migration_pool_rejects_blank_or_nul_role_before_opening(self) -> None:
+        for migration_user in ("", "   ", "bad\x00role"):
+            with self.subTest(migration_user=migration_user):
+                with self.assertRaises(InvalidConfigurationError) as raised:
+                    open_postgres_migration_database(
+                        make_settings(), migration_user=migration_user
+                    )
+                self.assertEqual(
+                    raised.exception.setting, "GOAL_MEMORY_PG_MIGRATOR_USER"
+                )
+        self.assertEqual(SyntheticConnectionPool.instances, [])
+        self.assertEqual(self.conninfo_calls, [])
 
     @staticmethod
     def _dict_row() -> object:
