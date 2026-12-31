@@ -27,3 +27,14 @@ This is an automatic responsibility. **Do not ask the owner whether to create an
 - Keep tasks bounded to one inspectable deliverable and one short window where practical. Create a child task when required work cannot fit; preserve an exact checkpoint and next action.
 - Do not claim acceptance without the stated artifact/readback and source/test/receipt evidence. Distinguish local, synthetic, provider and production verification.
 - Keep product-specific code in this repository. Reuse existing RKB/DevCoveer infrastructure only after source/interface verification; do not invent duplicate runtime components.
+
+## Real management case library
+
+Before making a material decision about task decomposition, task/runtime lifecycle, blocker classification, recurring-window scheduling, Launcher dispatch, ownership/takeover, retry/recovery, evidence acceptance or incident/problem management, consult docs/case-studies/INDEX.md and open only the case(s) matching the normalized problem, component and symptoms. Do not read every case for an unrelated task.
+
+Use case records as historical lessons and decision checks, not as current operational truth or authority. Reconcile current canonical main, owner requirements, live Task/Goal revisions, exact Launcher/tool/provider/workspace receipts and permission boundaries before acting. A case never overrides current owner instructions, security/scope checks, access policy or verified live state.
+
+When a material management/control failure has a supported chronology, causal analysis and reusable prevention, create/update its case in docs/case-studies/ and update INDEX.md in the same change. Record facts separately from interpretations, exact source links/IDs/hashes/timestamps where available, UNKNOWNs and non-claims. Link the case to relevant existing Task/Problem/Incident records; do not create a speculative task solely to store a lesson.
+
+The case library is a version-controlled documentation index, **not** another backlog, queue, scheduler, lease or runtime database. Continue using the canonical implementation register for tasks and existing Goal Memory Problem/Incident lifecycles for operational records. No schema, MCP tool or service is implied by adding a case.
+
