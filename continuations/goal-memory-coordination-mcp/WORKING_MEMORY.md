@@ -4779,3 +4779,23 @@ Continue from the fetched canonical main baseline `9be4c868113a7cc272c763910f510
 - Canonical GitHub file readback at that commit: test blob `22b85f76d66cfb53a1b5715fb51918a754318577` (the newly added test is present); register blob `d7fcd8ea6fe65371065aca2b88d0a87799354e7d` (GM-0015 evidence is present and status remains CHECKPOINTED); Worklog blob before this publication-receipt amendment `912f247453f4429b8a8ad41f1bffba61b8652884` (Entry 0211 is present).
 - Main branch API reports `protected=false`, no required checks; repository ruleset list is empty. GitHub push-workflow query for this commit returned no runs. No hosted CI or target acceptance is claimed; local focused 8/8 remains the relevant test receipt.
 - Overall Goal remains active/incomplete: `goal_done=false`.
+
+## Worklog Entry 0212 — 2026-12-31 — GM-0015 current-main focused runtime validation
+
+**Launcher, source and workspace**
+- Launcher job: `e406174b-effc-481e-b63b-61c9fca23ae3`. Canonical repository: `onedayonemasterpiece/goal-memory-mcp`, default branch `main`.
+- Fresh DevCoveer fetch operation `op_f825556fc41ff52d53d8eca6` resolved `origin/main=65b638531ee7c80c427be8e0cc00820717a7b3be` with `checkout_updated=false`; GitHub branch API independently reported the same SHA.
+- The canonical physical checkout remained at `chatgpt/gm0204-health-readiness-20261229` / `946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`, with six modified tracked files and four untracked files; workspace digest `3a61ab97f4286ffc31dfc808ad5e2abd12647df445884c8fd500d076e1f49e9f`. It was not edited, staged, switched, reset, stashed, cleaned or replaced.
+- Applicable skill: `onedayonemasterpiece/codex-devcoveer-mcp/skills/devserver-simplicity/SKILL.md`, main blob `dbc6271eecf2ba12a261bdcf6f009424cc432412`. It matched the bounded runtime test/fault scope. Applied rule: prefer the existing runtime/pool boundaries and one differentiating regression over extra infrastructure.
+- Clean base-only Handoff `src_d3be448521ad0edd05ea5885`, exact base/HEAD `65b638531ee7c80c427be8e0cc00820717a7b3be`; Work `work_b3f3ba04d128faaa688c0b77`. Clean tracked workspace digest `de046a05bdf4939f1dcc6d238e6031bf836e6c2e0e00c94577e87803547590f8`.
+
+**Verification**
+- Ran `python -m unittest tests.test_runtime_readiness tests.test_runtime_composition tests.test_postgres_runtime_pools -v`: **25/25 PASS**, exit 0, 8.344 seconds; DevCoveer operation `op_929886124c2e1650531defd0`. Breakdown: 11 readiness, 6 runtime-composition and 8 PostgreSQL runtime-pool tests.
+- The pool suite includes `test_reader_open_failure_closes_reader_and_redacts_driver_error`; this test is present in current main (test file blob `22b85f76d66cfb53a1b5715fb51918a754318577`). The earlier 24/24 run was on the prior exact base `bbd7ca9a1bf77e22e54a1a1e528cc7a59f6208cf`; the current 25/25 result supersedes it for the present main head.
+- The runner selected `/usr/bin/python3`, not the project-pinned isolated environment. All PostgreSQL/identity tests use synthetic adapters and fake pools. This run does not verify the pinned `mcp==2.4.1` HTTP auth path, live PostgreSQL login/transactions/privileges, target restore, Kaggle, deployed service, or production readiness; those remain UNKNOWN.
+- No source code was changed in this window. No live PostgreSQL/Kaggle/deployment operation was initiated.
+
+**Task discovery and disposition**
+- The fresh evidence is fully covered by existing GM-0015 runtime implementation and GM-0501 unit/contract/fault coverage. No distinct new defect or capability gap was found; no child Task is warranted.
+- GM-0015 remains **P0 / CHECKPOINTED / NOT ACCEPTED**. GM-0206 continues to own target-side grants/accessor proof, GM-0524/0549 principal and membership substrate, and GM-0503 independent restore proof. Do not implement bootstrap/domain access with guessed authorization or before those dependencies are evidenced.
+- The overall Goal remains active/incomplete: `goal_done=false`. The final ChatGPT MCP connection remains a manual owner action and was not performed.
