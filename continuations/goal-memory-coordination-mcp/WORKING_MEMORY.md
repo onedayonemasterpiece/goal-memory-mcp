@@ -3651,3 +3651,42 @@ These are architecture review findings, not provider/target acceptance. Both rev
 - Tests: NOT APPLICABLE (read-only CLI/architecture investigation; no code or SQL changed). CLI exit/readback observations above are not PG, permission or deployment acceptance.
 
 **Canonical publication.** This evidence entry and the corresponding `GM-0206` register-row update are prepared against canonical main `3d7149b614758cad167a41cbd9aefcc340cd7c17`. Overall product Goal remains active/incomplete (`goal_done=false`).
+
+
+## Entry 0167 — GM-0555 accepted: evidence-led RKB task-goal effectiveness retrospective (2026-12-31)
+
+**Launcher parent:** `3b9ca44d-cc0f-4924-8e23-8b9fc613aff0`; Goal `goal-memory-mcp`, lane `main`. Bounded research/documentation window; persistent Goal remains incomplete (`goal_done=false`).
+
+**Canonical source / workspace.**
+- Goal Memory repo `onedayonemasterpiece/goal-memory-mcp`, default `main`; source base `1cecbacd0a34d20cca05193168b27b1d574d2840`; final main after publication `be03c6a684b73880ca648f8c58a39af32e4a343b`.
+- Existing task GM-0555 [ANALYSIS], P1 / OPEN at selection, now ACCEPTED.
+- DevCoveer project `goal-memory-mcp`; physical checkout `/home/dev/projects/goal-memory-mcp`, branch `chatgpt/gm0204-health-readiness-20261229`, HEAD `946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`, six modified tracked paths, four untracked, tracked digest `3a61ab97f4286ffc31dfc808ad5e2abd12647df445884c8fd500d076e1f49e9f`. Dirty checkout and existing unique handoffs were preserved; no reset, stash, clean, switch or replacement.
+- Work identity `work_123d8d51a2acc5f567b04de5`. work_open with nonexistent project requirement refs was denied; recent_direct_ops readback showed no created receipt. work_open without false requirement binding succeeded. Source Handoff attempt stopped in local JS before any tool call because `TextEncoder` was unavailable; no handoff was created. Publication used a dedicated GitHub branch from exact base and DevCoveer-guarded PR merge.
+- Applicable skill: `onedayonemasterpiece/codex-devcoveer-mcp` main commit `935af2f505f12467fd8335ea148e51d749c8e0df`, `skills/devserver-simplicity/SKILL.md`, blob `dbc6271eecf2ba12a261bdcf6f009424cc432412`. Read before action. Applied: no new scheduler/queue/retry/daemon/service/store without demonstrated uncovered failure; no code change needed.
+
+**RKB source pins and method.**
+- RKB `onedayonemasterpiece/rkb-comment` main HEAD `5b9ec6d953b1d8f3ab82ae665fbe49b14799a2f2`; charter blob `290a7b8b62570604fae679c46802d9a60d72f52a`; append-only Worklog `90bf7a5f1ead7f2c45d5879963e466edd6258ffc` (35 numbered entries; duplicate 0023 gives 36 headings); issue ledger `fdb5e5f636a1894181543e2736b7070a5a0232da`; task register `092dbd638e9709f4740145cd510c46ebc362a22d`; plan `b3c6ea2b2947096834283716fbe01886daa4c45d`; lifecycle/reliability `24451f93123f7185f1a1abb665833fe334bae1fe`; archived prompt `6ac1d9c284e24b7010352b3e16be339d78087d09` is historical only.
+- Launcher readback `2026-12-31T04:58:56.587Z`: `rkb-comments-tasks`, lane tasks, 8m, enabled/active, run_count=131, prompt length 27,183 (not a prompt blob/hash).
+- Task results cited in artifact: `c7c40a98-e60b-42d8-9575-81582dc1a737` (Slack `1798660567.051869`/`1798660688.913679`); `478ad756-d6bd-469d-906b-6b6a4e906477` (Slack `1798674866.032089`); `3bf6d375-fdcf-4646-9ab1-9531370ffdc0` (Slack `1798661832.172669`/`1798662220.784309`); H3 jobs `a3e3fa9b-93c5-453f-98bc-076b547a28c0`, `f80f9a7c-174a-45fd-b429-63adad505c02`, `6489b28b-9d09-4a5a-a4e8-7fd7c02abcc2`; Slack root `C0C8RT9JB2P / 1798468236.395289`. Historical Launcher status lookups now return Job not found; Worklog/Slack are source records, not fabricated status receipts.
+- Entries 0033–0035: 3 + 4 + 4 completed reviewable windows; aggregate 0 PRODUCT_ADVANCE, 2 EVIDENCE_ADVANCE, 9 STATUS_ONLY; 2/11 substantive (18.2%), 0/11 product delivery. Recent tranche only, not all 131 runs; incomplete jobs excluded. Review overhead and delivery timestamps UNKNOWN.
+
+**Findings / dispositions.**
+- H1/ORG-001 dual ownership/immediate-executability: systemic ledger says RETAINED at 3/3 exposures. Worklog Entry 0035 records conflicting PENDING text; preserve as source-state inconsistency/UNKNOWN. No universal productivity claim or prompt edit.
+- H2/ORG-002 Pareto/value-density: original 3/3 sample RESOLVED/REJECTED (counterargument dominates); later owner-requested revalidation INCONCLUSIVE. No numeric score/Pareto/ease-first prompt change.
+- H3/ORG-003 false owner-approval gate: delegated engineering choices distinguished from true owner-exclusive decisions; one counterexample followed by compliant Main-first qualification windows; correction retained. Not RKB product acceptance.
+- ORG-004 BLOCKED classification: internal Main /42 native tool TimeoutError with provider attribution UNKNOWN was initially treated as an external block. Owner correction requires diagnosis and keeping in-scope work actionable; latest Worklog says 2/3 post-change exposures, still pending.
+- Latest 11-window mix confirms no product delivery in that slice; evidence-only increments do not remove INT-001 gates. MAIN-008, FIOO and EXP producer stages remain open/conditional; no integrated RKB acceptance.
+- Goal Memory mapping: GM-0105 separates Task/attempt/checkpoint/native operation; GM-0550/0551 closed-loop review/blocker flow; GM-0553/0554 Role/Task selection (GM-0554 CHECKPOINTED, not accepted); GM-0501/0505/0518 and GM-0401/0402/0412/0413 are existing test/continuity/evidence owners.
+
+**Task discovery.**
+- GM-0555 accepted in the register after artifact readback.
+- Existing owners cover the identified Goal Memory implementation/test paths; no duplicate task.
+- No new task: H1/ORG-004 discrepancies are source-of-truth issues in RKB review docs, captured as UNKNOWN and outside the read-only scope; a Goal Memory feature ticket would not resolve them. No RKB task/prompt/Goal changed. No owner-only decision needed.
+
+**Publication / verification.**
+- Artifact `docs/research/rkb-task-goal-effectiveness-review-analysis.md`: 134 lines, blob `190cb75519da255b16040c25f36b6b067d79bcd1`, fetched from canonical `main`.
+- Branch `chatgpt/gm0555-rkb-effectiveness-20261231`; commit `dd37a4bd00f4e8229548f2d74e256e6e204ecf87`; PR #171. DevCoveer Direct Ops merge: `op_fbd840a3c2daadb2502ce685`, squash, exact expected head `dd37a4bd00f4e8229548f2d74e256e6e204ecf87`; merge SHA `be03c6a684b73880ca648f8c58a39af32e4a343b`; main readback confirmed artifact blob and all 134 lines.
+- Register now marks GM-0555 ACCEPTED with source/artifact/merge pins. Register commit `fcccc9cbc8d48f3f96cd8e005eea5ff2e5990f83`; readback confirms status and artifact blob.
+- Worklog append is this Entry 0167; earlier entries are preserved. No code tests apply; no live PG/MCP/Kaggle/deployment acceptance or RKB product acceptance claimed.
+
+**Next Goal Memory action:** resume the highest-priority P0 actionable task from the latest canonical register. The P0 runtime/PG acceptance path remains separate; GM-0207 stays gated on GM-0524. Persistent Goal remains incomplete (`goal_done=false`).
