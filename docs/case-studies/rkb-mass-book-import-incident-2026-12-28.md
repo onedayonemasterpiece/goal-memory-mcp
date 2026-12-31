@@ -1,5 +1,7 @@
 # RKB mass book-import incident — Goal Memory & Coordination MCP case study
 
+**Case ID:** MC-2026-001
+
 ## 60. Сквозной кейс: восстановление массового импорта RKB через Goal Memory & Coordination MCP
 
 Это применение существующей модели к реальному RED incident, а не предложение нового Incident Manager. Используются уже описанные Goal, owner requirements, Incident, Problem, Hypothesis, Task Register, role worktree, memory journal, goal.review, native Task Launcher и provider receipts. Никакая новая очередь, планировщик, retry service или role lock для этого кейса не требуется.
