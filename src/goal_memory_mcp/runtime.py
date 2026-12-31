@@ -338,6 +338,36 @@ def compose_postgres_runtime_adapters(
     )
 
 
+def _bootstrap_readiness_satisfied(
+    snapshot: RuntimeReadinessSnapshot, settings: Settings
+) -> bool:
+    """Require the verified core PG/recovery contract for the metadata bootstrap.
+
+    goal.bootstrap reads canonical records only. It does not depend on vector
+    extensions or the indexing worker, whose readiness remains a separate
+    capability and is still reported independently by /health/ready.
+    """
+    return (
+        isinstance(snapshot, RuntimeReadinessSnapshot)
+        and snapshot.target_owner == settings.target_owner
+        and snapshot.target_id == settings.target_id
+        and snapshot.database_name == settings.pg_database
+        and snapshot.database_generation == settings.database_generation
+        and snapshot.writer_generation == settings.writer_generation
+        and isinstance(snapshot.postgres_major_version, int)
+        and not isinstance(snapshot.postgres_major_version, bool)
+        and snapshot.postgres_major_version == settings.pg_major_version
+        and isinstance(snapshot.schema_version, int)
+        and not isinstance(snapshot.schema_version, bool)
+        and snapshot.schema_version > 0
+        and snapshot.database_connected is True
+        and snapshot.schema_ready is True
+        and snapshot.reader_pool_ready is True
+        and snapshot.writer_pool_ready is True
+        and snapshot.recovery_ready is True
+    )
+
+
 def create_server(
     adapters: RuntimeAdapters, *, auth_settings: AuthSettings, settings: Settings
 ) -> MCPServer:
@@ -391,6 +421,9 @@ def create_server(
             raise ToolError(AuthenticationRequiredError().message) from None
 
         try:
+            readiness = await adapters.database.read_readiness()
+            if not _bootstrap_readiness_satisfied(readiness, settings):
+                raise SourceUnavailableError()
             result = await adapters.database.read_bootstrap(
                 principal=principal,
                 goal_id=goal_id,

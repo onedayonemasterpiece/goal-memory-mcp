@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from dataclasses import replace
 from unittest.mock import Mock, patch
 
 from mcp import Client
@@ -257,6 +258,72 @@ class MCPServerSmokeTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(result.is_error)
         self.assertEqual(database.calls, [])
+
+    async def test_bootstrap_refuses_unready_schema_and_unverified_recovery(self) -> None:
+        unready_values = {
+            "target_owner": "unexpected-owner",
+            "target_id": "unexpected-target",
+            "database_name": "other_database",
+            "database_generation": "stale-database-generation",
+            "writer_generation": "stale-writer-generation",
+            "postgres_major_version": 15,
+            "schema_version": 0,
+            "database_connected": False,
+            "schema_ready": False,
+            "reader_pool_ready": False,
+            "writer_pool_ready": False,
+            "recovery_ready": False,
+        }
+        for field, value in unready_values.items():
+            with self.subTest(field=field):
+                adapters, database = synthetic_adapters()
+                database.readiness = replace(database.readiness, **{field: value})
+                server = create_server(
+                    adapters,
+                    auth_settings=synthetic_auth_settings(),
+                    settings=synthetic_settings(),
+                )
+
+                with patch(
+                    "goal_memory_mcp.runtime.get_access_token",
+                    return_value=synthetic_access_token(),
+                ):
+                    async with Client(
+                        server, mode="legacy", raise_exceptions=False
+                    ) as client:
+                        result = await client.call_tool(
+                            "goal.bootstrap", {"goal_id": "synthetic-goal-1"}
+                        )
+
+                self.assertTrue(result.is_error)
+                self.assertEqual(database.calls, [])
+                self.assertEqual(database.readiness_calls, 1)
+
+    async def test_bootstrap_does_not_require_unrelated_indexing_readiness(self) -> None:
+        adapters, database = synthetic_adapters()
+        database.readiness = replace(
+            database.readiness,
+            extensions_ready=False,
+            indexing_worker_ready=False,
+        )
+        server = create_server(
+            adapters,
+            auth_settings=synthetic_auth_settings(),
+            settings=synthetic_settings(),
+        )
+
+        with patch(
+            "goal_memory_mcp.runtime.get_access_token",
+            return_value=synthetic_access_token(),
+        ):
+            async with Client(server, mode="legacy", raise_exceptions=False) as client:
+                result = await client.call_tool(
+                    "goal.bootstrap", {"goal_id": "synthetic-goal-1"}
+                )
+
+        self.assertFalse(result.is_error)
+        self.assertEqual(len(database.calls), 1)
+        self.assertEqual(database.readiness_calls, 1)
 
 
 class MCPHTTPAuthTest(unittest.TestCase):

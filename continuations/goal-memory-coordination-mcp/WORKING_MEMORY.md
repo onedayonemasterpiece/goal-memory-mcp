@@ -3689,4 +3689,35 @@ These are architecture review findings, not provider/target acceptance. Both rev
 - Register now marks GM-0555 ACCEPTED with source/artifact/merge pins. Register commit `fcccc9cbc8d48f3f96cd8e005eea5ff2e5990f83`; readback confirms status and artifact blob.
 - Worklog append is this Entry 0167; earlier entries are preserved. No code tests apply; no live PG/MCP/Kaggle/deployment acceptance or RKB product acceptance claimed.
 
-**Next Goal Memory action:** resume the highest-priority P0 actionable task from the latest canonical register. The P0 runtime/PG acceptance path remains separate; GM-0207 stays gated on GM-0524. Persistent Goal remains incomplete (`goal_done=false`).
+## Entry 0168 — 2026-12-31 — GM-0015 fail-closed readiness barrier for goal.bootstrap
+
+**Launcher / Goal.** Exact Launcher job ID: `ce54f40d-dbbb-4a9d-821e-5d2e669d3fa1`. The start receipt was sent before work. This is one bounded engineering window; the persistent Goal remains incomplete (`goal_done=false`).
+
+**Canonical source and workspace preservation.**
+- Repository `onedayonemasterpiece/goal-memory-mcp`, current `main` at window selection: `e3ebc07cb879f6d089357928a7676f57b01a7cc4`. Fresh DevCoveer `origin/main` readback matched this SHA; fetch operation `op_3d3942156a7a5d6e9fb0f712` reported `checkout_updated=false`.
+- Canonical physical checkout `/home/dev/projects/goal-memory-mcp` was preserved untouched: branch `chatgpt/gm0204-health-readiness-20261229`, HEAD `946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`, six modified tracked files and four untracked files, workspace digest `3a61ab97f4286ffc31dfc808ad5e2abd12647df445884c8fd500d076e1f49e9f`. No dirty or untracked file was modified, staged, reset, stashed, cleaned, switched or replaced.
+- Work was isolated in clean exact-base Source Handoff `src_eeb6099da57846c7ecd938c9` (detached at `e3ebc07...`). The final candidate diff is restricted to `src/goal_memory_mcp/runtime.py` and `tests/test_mcp_server.py`.
+- Read current project `AGENTS.md`, `docs/TASK_WINDOW_CONTRACT.md`, `docs/TASK_PACKET_TEMPLATE.md`, architecture §5 and the current lifecycle model G242–G300. The applicable approved `devserver-simplicity` skill was read from `onedayonemasterpiece/codex-devcoveer-mcp/main/skills/devserver-simplicity/SKILL.md`, blob `dbc6271eecf2ba12a261bdcf6f009424cc432412`; applied rule: reuse the already composed PG/readiness adapter and introduce no extra service, store, queue, cache or scheduler.
+
+**Selected task and observed defect.**
+- Resumed existing `GM-0015` (P0 / CHECKPOINTED), the current runtime adapter task. No P0 READY task was found in the current register; `GM-0206` remains the separate target-role/accessor/grant continuation.
+- In the exact `main` source, `create_server().goal_bootstrap` validated the SDK bearer and provisioned principal, then called `read_bootstrap` directly. `read_readiness` was only invoked by `/health/ready`. Therefore a caller could receive domain bootstrap data without any same-request proof of target, generation, schema, serving pools or recovery readiness.
+- Added red-first tests to the existing MCP server suite. Before the fix, the three targeted bootstrap tests produced the expected failing evidence: bootstrap proceeded with `schema_ready=false` and `recovery_ready=false`, and it never called the readiness adapter (operation `op_cfd62eefbcccdad2eec9b99c`, exit 1).
+
+**Implementation.**
+- Added `_bootstrap_readiness_satisfied` in `src/goal_memory_mcp/runtime.py`. It requires an actual `RuntimeReadinessSnapshot` and exact configured target owner/id, database, database/writer generations and PG major; positive schema version; connected DB; completed schema; reader and writer pools ready; and `recovery_ready=true`.
+- `goal.bootstrap` now reads readiness after trusted principal resolution and before domain bootstrap. A false/invalid snapshot is mapped to the existing sanitized `SourceUnavailableError`/MCP `ToolError`; no private backend diagnostic is exposed.
+- The check intentionally does not require extension or indexing-worker readiness: the current fixed `goal.bootstrap` tool reads metadata, not vectors. Those remain independent full-runtime checks in `/health/ready`. No new store, queue, service, worker, lifecycle or production mock mode was introduced.
+- Source SHA-256: `runtime.py` `527bc60c9ef8910b3c9388f6e8ce8f60ea8980d572cd1702c386cecbb8111047` (20,972 bytes). Test SHA-256: `tests/test_mcp_server.py` `c342e146fc1b0afae61ded7af44eeee7b88b2a401b563deb3058b79e1b45d7e6` (19,515 bytes).
+
+**Verification (local synthetic only).**
+- `python -m unittest discover -s tests -p test_mcp_server.py -k bootstrap -v`: 3/3 tests PASS, including a 12-case negative readiness matrix (target owner/id, DB name, DB/writer generation, PG major, schema version/completion, DB connection, reader pool, writer pool, recovery) and the permitted metadata-only case where extension/indexing readiness is false. DevCoveer operation `op_f33b62cf0a35dd9474c14378`, exit 0.
+- `python -m unittest discover -s tests -p test_runtime_readiness.py -v`: 7/7 PASS, operation `op_9ff5624a051b12919fa0293f`, exit 0.
+- `python -m compileall -q src/goal_memory_mcp tests/test_mcp_server.py`: exit 0, operation `op_075be5ea3db066e142ec73b0`.
+- These focused runs used DevCoveer `/usr/bin/python3` (Python 3.14; system SDK environment differs from the declared project pin `mcp==2.4.1`). The tests exercised in-process fake adapters and synthetic readiness snapshots only; this is not pinned-SDK full-suite evidence, PostgreSQL, role grants, Kaggle, persistence, provider, deployment, or live readiness proof. No live target operation was attempted.
+
+**Task discovery and disposition.**
+- The discovered bypass and its regression coverage are fully within existing `GM-0015` runtime adapter/readiness scope; no new child GM ID is warranted. The requirement for a verified recovery capability remains an existing actionable dependency, not an accepted fact. Target role grants and the protected data-directory accessor remain `GM-0206`; principal/membership persistence remains `GM-0524`; independent restore proof remains `GM-0503`; broader runtime fault/contract acceptance remains `GM-0016`/`GM-0501`. No duplicate task or infrastructure was created.
+- `GM-0015` remains CHECKPOINTED / NOT ACCEPTED. The current composed PG readiness adapter deliberately reports `recovery_ready=false` until a source-owned recovery proof exists, so the real composed runtime will fail closed for `goal.bootstrap` until that work lands. This is intentional and prevents local/synthetic evidence from being mistaken for recovery acceptance.
+
+**Next action.** Continue `GM-0015` with the next source-owned production runtime slice and exact local contract tests, coordinated with `GM-0206` target-role/accessor proof and `GM-0524` principal persistence. Once the dedicated Goal Memory target is identified and authorized, verify it through its existing Kaggle/provider path; do not infer target absence or run PostgreSQL on RKB resources. The final ChatGPT MCP connection remains a manual owner action. Overall Goal remains active/incomplete (`goal_done=false`).
