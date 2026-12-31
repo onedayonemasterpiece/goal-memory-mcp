@@ -1,5 +1,7 @@
 # RKB Source Handoff publication blocker — Goal Memory case study
 
+**Case ID:** MC-2026-002
+
 **Evidence window:** 2026-12-29 UTC  
 **Purpose:** preserve the failure → root cause → recovery → code correction trail for Goal Memory's development-execution contract.  
 **Disposition:** publication failure was reproduced and explained; a narrow DevCoveer correction is tested in an open draft PR but is not yet merged or deployed.
