@@ -162,6 +162,18 @@ These are documentation/instruction changes only. They do not change RKB code, N
 4. Include deterministic instruction/contract tests for the decision boundary: internal runtime failure remains actionable; only explicit owner-only permission/decision becomes BLOCKED_OWNER. The linked regression baseline is the existing GM-0501 task in [IMPLEMENTATION_TASK_REGISTER.md](../IMPLEMENTATION_TASK_REGISTER.md).
 5. Do not create a new runtime table, MCP tool, queue, scheduler, lease or second task registry merely to remember these cases. The case library is a small, version-controlled documentation index; existing Problem/Incident/Task lifecycles continue to own their respective records.
 
+## Owner-requested Task history follow-up (2026-12-31)
+
+After this case was documented, the owner identified a product-design requirement prompted by the continuity failure: keep a complex Task readable as (a) its current постановка, (b) prior versions of that постановка, and (c) an append-only sequence of investigation findings and corrections that survives new scheduled windows. The owner specifically proposed comments that are not edited in place; a correction should be another comment.
+
+This is a design input and linked work, not an assertion that the architecture or runtime already implements Task comments.
+
+The current Goal Memory design already specifies immutable Task revisions in work_item_revisions. Earlier постановка should therefore be preserved through that existing revision model, not through a duplicate version table. The current canonical mapping does not explicitly define a Task-scoped discussion stream. Attempts, checkpoints, domain_events and Memory have different contracts and should not be treated as interchangeable comment histories.
+
+The bounded analysis is GM-0576, with the source-pinned artifact docs/research/task-brief-history-and-append-only-discussion-analysis.md. GM-0577 owns the normative architecture decision; GM-0578 owns conditional implementation only if a real gap is confirmed. Existing regression owners GM-0501, GM-0505 and GM-0518 should be extended rather than creating a second test register. No new Task store, case registry, scheduler, queue, comment service or event ledger is presumed.
+
+This addendum does not change the case chronology or previously recorded evidence. It records the owner's subsequent design requirement and the linked follow-up work.
+
 ## Evidence references
 
 - [RKB current lifecycle / execution reliability contract](https://github.com/onedayonemasterpiece/rkb-comment/blob/main/docs/operations/WINDOW_LIFECYCLE_AND_EXECUTION_RELIABILITY.md)
