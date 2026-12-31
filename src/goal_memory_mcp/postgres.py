@@ -27,8 +27,14 @@ _RUNTIME_IDENTITY_READ_SQL = """
 SELECT singleton, target_owner, target_id, database_generation, writer_generation
 FROM goal_memory.runtime_identity
 """
+_RUNTIME_LOGIN_ROLE_SQL = """
+SELECT session_user::text AS session_user,
+       current_user::text AS current_user
+"""
 _RUNTIME_SERVER_FACTS_SQL = """
-SELECT current_database() AS database_name,
+SELECT session_user::text AS session_user,
+       current_user::text AS current_user,
+       current_database() AS database_name,
        goal_memory.runtime_data_directory() AS data_directory,
        current_setting('server_version_num') AS server_version_num
 """
@@ -224,6 +230,32 @@ class PostgreSQLTargetMismatchError(GoalMemoryError):
         )
 
 
+class PostgreSQLLoginRoleMismatchError(GoalMemoryError):
+    """The authenticated PostgreSQL login/effective role is not the configured role."""
+
+    code = "postgres_login_role_mismatch"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The connected PostgreSQL login role does not match the configured Goal Memory role."
+        )
+
+
+def _assert_postgres_login_role(
+    rows: Sequence[Mapping[str, object]], expected_login_role: str
+) -> None:
+    """Fail closed unless both the authenticated login and effective role match."""
+    if (
+        not isinstance(expected_login_role, str)
+        or not expected_login_role
+        or expected_login_role != expected_login_role.strip()
+        or len(rows) != 1
+        or rows[0].get("session_user") != expected_login_role
+        or rows[0].get("current_user") != expected_login_role
+    ):
+        raise PostgreSQLLoginRoleMismatchError()
+
+
 @dataclass(frozen=True)
 class PostgreSQLRuntimeAttestation:
     """Server and Goal Memory schema facts observed from one transaction snapshot."""
@@ -240,18 +272,25 @@ class PostgreSQLRuntimeAttestation:
 
 
 def attest_postgres_runtime(
-    tx: MigrationTransaction, settings: Settings, *, read_only: bool = True
+    tx: MigrationTransaction,
+    settings: Settings,
+    *,
+    expected_login_role: str,
+    read_only: bool = True,
 ) -> PostgreSQLRuntimeAttestation:
-    """Read server identity, protected generation and schema from one stable snapshot.
+    """Read login, server, protected generation and schema in one stable snapshot.
 
     The first statement fixes REPEATABLE READ before any observations. Read-only
     adapters additionally request READ ONLY; write-capable adapters retain their
     transaction's write capability while verifying the target before yielding it.
+    Both session_user (authenticated login) and current_user (effective role) must
+    match the immutable pool role; SET ROLE or a miswired pool fails closed.
     """
     tx.execute(_READ_ONLY_REPEATABLE_READ_SQL if read_only else _REPEATABLE_READ_SQL)
     rows = tx.fetch_all(_RUNTIME_SERVER_FACTS_SQL)
     if len(rows) != 1:
         raise PostgreSQLTargetMismatchError()
+    _assert_postgres_login_role(rows, expected_login_role)
 
     database_name = rows[0].get("database_name")
     data_directory = rows[0].get("data_directory")
@@ -452,28 +491,44 @@ class PsycopgMigrationDatabase:
     The pool is connected to the configured local PostgreSQL Unix socket and
     database. Authentication is delegated to the target service account and
     PostgreSQL's configured local authentication; tool arguments never select
-    a database or supply credentials. Migrations use the writer pool only.
-    The deployment owner remains responsible for pinning this pool to the
-    configured database and writer generation before injecting it.
+    a database or supply credentials. Migrations use the trusted migrator pool
+    only, and every transaction verifies its authenticated login before SQL.
     """
 
-    def __init__(self, pool: _ConnectionPool) -> None:
+    def __init__(
+        self, pool: _ConnectionPool, *, expected_login_role: str
+    ) -> None:
         self._pool = pool
+        self._expected_login_role = _runtime_database_user(
+            "GOAL_MEMORY_PG_MIGRATOR_USER", expected_login_role
+        )
 
     @contextmanager
-    def transaction(self):
-        """Commit on success and roll back on every exception."""
+    def _transaction(self, *, verify_login_role: bool):
+        """Own one transaction and optionally verify the pool login before use."""
         with self._pool.connection() as connection:
             with connection.transaction():
                 with connection.cursor() as cursor:
-                    yield PsycopgMigrationTransaction(cursor)
+                    tx = PsycopgMigrationTransaction(cursor)
+                    if verify_login_role:
+                        rows = tx.fetch_all(_RUNTIME_LOGIN_ROLE_SQL)
+                        _assert_postgres_login_role(rows, self._expected_login_role)
+                    yield tx
+
+    @contextmanager
+    def transaction(self):
+        """Commit on success and roll back unless the configured migrator is active."""
+        with self._transaction(verify_login_role=True) as tx:
+            yield tx
 
     def read_runtime_attestation(
         self, settings: Settings
     ) -> PostgreSQLRuntimeAttestation:
-        """Attest the target and schema over one read-only pool transaction."""
-        with self.transaction() as tx:
-            return attest_postgres_runtime(tx, settings)
+        """Attest the migrator login, target and schema in one read-only snapshot."""
+        with self._transaction(verify_login_role=False) as tx:
+            return attest_postgres_runtime(
+                tx, settings, expected_login_role=self._expected_login_role
+            )
 
     def close(self) -> None:
         """Close the owned pool during target-runtime shutdown."""
@@ -501,6 +556,10 @@ class PsycopgGenerationBoundDatabase:
         self._pool = pool
         self._settings = settings
         self._read_only = read_only
+        self._expected_login_role = _runtime_database_user(
+            "GOAL_MEMORY_PG_READER_USER" if read_only else "GOAL_MEMORY_PG_WRITER_USER",
+            settings.pg_reader_user if read_only else settings.pg_writer_user,
+        )
 
     @property
     def read_only(self) -> bool:
@@ -515,7 +574,10 @@ class PsycopgGenerationBoundDatabase:
                 with connection.cursor() as cursor:
                     tx = PsycopgMigrationTransaction(cursor)
                     attestation = attest_postgres_runtime(
-                        tx, self._settings, read_only=self._read_only
+                        tx,
+                        self._settings,
+                        expected_login_role=self._expected_login_role,
+                        read_only=self._read_only,
                     )
                     if not attestation.schema_ready:
                         raise PostgreSQLSchemaNotReadyError()
@@ -533,7 +595,10 @@ class PsycopgGenerationBoundDatabase:
                 with connection.cursor() as cursor:
                     tx = PsycopgMigrationTransaction(cursor)
                     return attest_postgres_runtime(
-                        tx, self._settings, read_only=True
+                        tx,
+                        self._settings,
+                        expected_login_role=self._expected_login_role,
+                        read_only=True,
                     )
 
     def close(self) -> None:
@@ -694,4 +759,6 @@ def open_postgres_migration_database(settings: Settings) -> PsycopgMigrationData
         max_size=settings.writer_pool_size,
         database_user=migration_role,
     )
-    return PsycopgMigrationDatabase(pool)
+    return PsycopgMigrationDatabase(
+        pool, expected_login_role=migration_role
+    )

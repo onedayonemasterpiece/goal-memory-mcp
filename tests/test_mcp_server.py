@@ -22,6 +22,7 @@ from goal_memory_mcp.runtime import (
     RuntimeAdapters,
     RuntimeAdaptersUnavailableError,
     RuntimeReadinessSnapshot,
+    PostgreSQLLoginRoleMismatchError,
     PostgreSQLTargetMismatchError,
     ReadinessUnavailableError,
     create_server,
@@ -666,6 +667,7 @@ class MCPHealthReadinessTest(unittest.TestCase):
     def test_readiness_uses_stable_sanitized_reasons_for_typed_failures(self) -> None:
         failures = (
             (PostgreSQLTargetMismatchError(), "database_target_mismatch"),
+            (PostgreSQLLoginRoleMismatchError(), "database_login_role_mismatch"),
             (ReadinessUnavailableError(), "readiness_unavailable"),
         )
         for error, reason in failures:

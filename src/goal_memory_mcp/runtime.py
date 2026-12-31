@@ -23,6 +23,7 @@ from .errors import GoalMemoryError
 from .migrations import MigrationDatabase, MigrationTransaction
 from .memory_append import MemoryAppendCommand, MemorySourceReference
 from .postgres import (
+    PostgreSQLLoginRoleMismatchError,
     PostgreSQLRuntimeDatabases,
     PostgreSQLTargetMismatchError,
     PsycopgGenerationBoundDatabase,
@@ -583,6 +584,14 @@ def create_server(
         except PostgreSQLTargetMismatchError:
             return JSONResponse(
                 {"status": "not_ready", "reason": "database_target_mismatch"},
+                status_code=503,
+            )
+        except PostgreSQLLoginRoleMismatchError:
+            return JSONResponse(
+                {
+                    "status": "not_ready",
+                    "reason": "database_login_role_mismatch",
+                },
                 status_code=503,
             )
         except ReadinessUnavailableError:

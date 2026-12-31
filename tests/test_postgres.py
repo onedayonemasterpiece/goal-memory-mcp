@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from goal_memory_mcp.postgres import (
     PsycopgGenerationBoundDatabase,
     PsycopgMigrationDatabase,
+    PostgreSQLLoginRoleMismatchError,
     PostgreSQLSchemaNotReadyError,
     PostgreSQLUnavailableError,
 )
@@ -35,13 +36,24 @@ class FakeCursor:
         self.rows: list[dict[str, object]] = [
             {"version": 1, "name": "initial", "checksum": "a" * 64}
         ]
+        self.current_statement = ""
+        self.session_user = "goal_memory_migrator"
+        self.current_user = "goal_memory_migrator"
 
     def execute(
         self, statement: str, parameters: tuple[object, ...] = ()
     ) -> None:
         self.executed.append((statement, parameters))
+        self.current_statement = statement
 
     def fetchall(self):
+        if "session_user" in self.current_statement:
+            return [
+                {
+                    "session_user": self.session_user,
+                    "current_user": self.current_user,
+                }
+            ]
         return [dict(row) for row in self.rows]
 
     def __enter__(self) -> "FakeCursor":
@@ -69,6 +81,8 @@ class ScriptedAttestationCursor(FakeCursor):
 
     def fetchall(self):
         if "current_database()" in self.current_statement:
+            return [dict(row) for row in self.server_facts]
+        if "session_user" in self.current_statement:
             return [dict(row) for row in self.server_facts]
         if "FROM goal_memory.runtime_identity" in self.current_statement:
             return [dict(row) for row in self.identity_rows]
@@ -262,7 +276,7 @@ class RuntimeIdentityProvisioningTests(unittest.TestCase):
 class PsycopgMigrationDatabaseTests(unittest.TestCase):
     def test_transaction_executes_and_fetches_mapping_rows_with_parameters(self):
         pool = FakePool()
-        database = PsycopgMigrationDatabase(pool)
+        database = PsycopgMigrationDatabase(pool, expected_login_role="goal_memory_migrator")
 
         with database.transaction() as tx:
             tx.execute("CREATE TABLE goal_memory.items (id INT)")
@@ -275,6 +289,10 @@ class PsycopgMigrationDatabaseTests(unittest.TestCase):
         self.assertEqual(
             pool.connection_value.cursor_value.executed,
             [
+                (
+                    "\nSELECT session_user::text AS session_user,\n       current_user::text AS current_user\n",
+                    (),
+                ),
                 ("CREATE TABLE goal_memory.items (id INT)", ()),
                 (
                     "SELECT version FROM goal_memory.schema_migrations WHERE version=%s",
@@ -289,7 +307,7 @@ class PsycopgMigrationDatabaseTests(unittest.TestCase):
 
     def test_exception_rolls_back_and_releases_the_connection(self):
         pool = FakePool()
-        database = PsycopgMigrationDatabase(pool)
+        database = PsycopgMigrationDatabase(pool, expected_login_role="goal_memory_migrator")
 
         with self.assertRaisesRegex(RuntimeError, "synthetic failure"):
             with database.transaction() as tx:
@@ -302,8 +320,13 @@ class PsycopgMigrationDatabaseTests(unittest.TestCase):
 
     def test_non_mapping_rows_fail_inside_the_transaction(self):
         pool = FakePool()
-        pool.connection_value.cursor_value.fetchall = lambda: ["unexpected row"]
-        database = PsycopgMigrationDatabase(pool)
+        cursor = pool.connection_value.cursor_value
+        cursor.fetchall = lambda: (
+            [{"session_user": "goal_memory_migrator", "current_user": "goal_memory_migrator"}]
+            if "session_user" in cursor.current_statement
+            else ["unexpected row"]
+        )
+        database = PsycopgMigrationDatabase(pool, expected_login_role="goal_memory_migrator")
 
         with self.assertRaisesRegex(TypeError, "mapping rows"):
             with database.transaction() as tx:
@@ -312,9 +335,28 @@ class PsycopgMigrationDatabaseTests(unittest.TestCase):
         self.assertEqual(pool.connection_value.commits, 0)
         self.assertEqual(pool.connection_value.rollbacks, 1)
 
+    def test_migration_transaction_refuses_a_misconfigured_login_before_sql(self):
+        pool = FakePool()
+        pool.connection_value.cursor_value.session_user = "goal_memory_writer"
+        pool.connection_value.cursor_value.current_user = "goal_memory_writer"
+        database = PsycopgMigrationDatabase(
+            pool, expected_login_role="goal_memory_migrator"
+        )
+
+        with self.assertRaises(PostgreSQLLoginRoleMismatchError):
+            with database.transaction() as tx:
+                tx.execute("CREATE TABLE goal_memory.must_not_exist (id INT)")
+
+        executed = pool.connection_value.cursor_value.executed
+        self.assertEqual(len(executed), 1)
+        self.assertIn("session_user", executed[0][0])
+        self.assertEqual(pool.connection_value.commits, 0)
+        self.assertEqual(pool.connection_value.rollbacks, 1)
+        self.assertEqual(pool.connection_value.releases, 1)
+
     def test_close_releases_the_owned_pool(self):
         pool = FakePool()
-        PsycopgMigrationDatabase(pool).close()
+        PsycopgMigrationDatabase(pool, expected_login_role="goal_memory_migrator").close()
         self.assertTrue(pool.closed)
 
     def test_driver_absence_is_a_sanitized_runtime_error(self):
@@ -332,6 +374,7 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
         identity_overrides=None,
         migration_checksum_override=None,
         partial_frontier=False,
+        login_role=None,
     ):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
@@ -361,7 +404,10 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
                 pg_data_dir=data_directory,
                 migrations_dir=migration_dir,
             )
+            expected_login_role = login_role or settings.pg_migrator_user
             server_facts = {
+                "session_user": expected_login_role,
+                "current_user": expected_login_role,
                 "database_name": settings.pg_database,
                 "data_directory": str(data_directory),
                 "server_version_num": "170002",
@@ -385,7 +431,7 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
 
     def test_attestation_uses_one_read_only_repeatable_read_transaction(self):
         with self.runtime_fixture() as (settings, pool):
-            result = PsycopgMigrationDatabase(pool).read_runtime_attestation(settings)
+            result = PsycopgMigrationDatabase(pool, expected_login_role="goal_memory_migrator").read_runtime_attestation(settings)
 
             self.assertEqual(result.database_name, settings.pg_database)
             self.assertEqual(result.data_directory, settings.pg_data_dir.resolve())
@@ -402,6 +448,8 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
                 ),
             )
             self.assertEqual(len(executed), 4)
+            self.assertIn("session_user::text AS session_user", executed[1][0])
+            self.assertIn("current_user::text AS current_user", executed[1][0])
             self.assertIn("current_database()", executed[1][0])
             self.assertIn("goal_memory.runtime_data_directory()", executed[1][0])
             self.assertNotIn("current_setting('data_directory')", executed[1][0])
@@ -411,6 +459,32 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
             self.assertEqual(pool.connection_value.commits, 1)
             self.assertEqual(pool.connection_value.rollbacks, 0)
             self.assertEqual(pool.connection_value.releases, 1)
+
+    def test_login_or_effective_role_mismatch_fails_closed_before_identity_read(self):
+        cases = (
+            {"session_user": "wrong_login", "current_user": "wrong_login"},
+            {"session_user": "goal_memory_migrator", "current_user": "SET_ROLE"},
+        )
+        for overrides in cases:
+            with self.subTest(overrides=overrides):
+                with self.runtime_fixture(server_overrides=overrides) as (
+                    settings,
+                    pool,
+                ):
+                    database = PsycopgMigrationDatabase(
+                        pool, expected_login_role=settings.pg_migrator_user
+                    )
+                    with self.assertRaises(PostgreSQLLoginRoleMismatchError):
+                        database.read_runtime_attestation(settings)
+
+                    executed = pool.connection_value.cursor_value.executed
+                    self.assertEqual(len(executed), 2)
+                    self.assertIn("current_database()", executed[1][0])
+                    self.assertFalse(
+                        any("FROM goal_memory.runtime_identity" in sql for sql, _ in executed)
+                    )
+                    self.assertEqual(pool.connection_value.commits, 0)
+                    self.assertEqual(pool.connection_value.rollbacks, 1)
 
     def test_server_database_directory_and_major_mismatches_fail_closed(self):
         cases = (
@@ -425,7 +499,7 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
                     pool,
                 ):
                     with self.assertRaises(PostgreSQLTargetMismatchError):
-                        PsycopgMigrationDatabase(pool).read_runtime_attestation(
+                        PsycopgMigrationDatabase(pool, expected_login_role="goal_memory_migrator").read_runtime_attestation(
                             settings
                         )
 
@@ -440,7 +514,7 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
             identity_overrides={"writer_generation": "stale-writer"}
         ) as (settings, pool):
             with self.assertRaises(RuntimeIdentityMismatchError):
-                PsycopgMigrationDatabase(pool).read_runtime_attestation(settings)
+                PsycopgMigrationDatabase(pool, expected_login_role="goal_memory_migrator").read_runtime_attestation(settings)
 
             executed = pool.connection_value.cursor_value.executed
             self.assertEqual(len(executed), 3)
@@ -453,7 +527,7 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
             migration_checksum_override="0" * 64
         ) as (settings, pool):
             with self.assertRaises(MigrationDriftError):
-                PsycopgMigrationDatabase(pool).read_runtime_attestation(settings)
+                PsycopgMigrationDatabase(pool, expected_login_role="goal_memory_migrator").read_runtime_attestation(settings)
 
             executed = pool.connection_value.cursor_value.executed
             self.assertEqual(len(executed), 4)
@@ -463,7 +537,7 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
 
     def test_valid_partial_migration_prefix_is_not_schema_ready(self):
         with self.runtime_fixture(partial_frontier=True) as (settings, pool):
-            result = PsycopgMigrationDatabase(pool).read_runtime_attestation(settings)
+            result = PsycopgMigrationDatabase(pool, expected_login_role="goal_memory_migrator").read_runtime_attestation(settings)
 
             self.assertEqual(result.migration_frontier.current_version, 1)
             self.assertEqual(result.migration_frontier.expected_version, 2)
@@ -473,7 +547,7 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
 
 
     def test_generation_bound_writer_attests_before_yield_in_same_transaction(self):
-        with self.runtime_fixture() as (settings, pool):
+        with self.runtime_fixture(login_role="goal_memory_writer") as (settings, pool):
             database = PsycopgGenerationBoundDatabase(pool, settings, read_only=False)
             statement = "INSERT INTO goal_memory.sample (id) VALUES (%s)"
             with database.transaction() as tx:
@@ -491,8 +565,24 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
             self.assertEqual(pool.connection_value.rollbacks, 0)
             self.assertEqual(pool.connection_value.releases, 1)
 
+    def test_generation_bound_writer_rejects_reader_login_before_application_sql(self):
+        with self.runtime_fixture(login_role="goal_memory_reader") as (settings, pool):
+            database = PsycopgGenerationBoundDatabase(pool, settings, read_only=False)
+
+            with self.assertRaises(PostgreSQLLoginRoleMismatchError):
+                with database.transaction() as tx:
+                    tx.execute("INSERT INTO goal_memory.sample (id) VALUES (9)")
+
+            executed = pool.connection_value.cursor_value.executed
+            self.assertEqual(len(executed), 2)
+            self.assertFalse(
+                any("INSERT INTO goal_memory.sample" in sql for sql, _ in executed)
+            )
+            self.assertEqual(pool.connection_value.commits, 0)
+            self.assertEqual(pool.connection_value.rollbacks, 1)
+
     def test_generation_bound_reader_keeps_transaction_read_only(self):
-        with self.runtime_fixture() as (settings, pool):
+        with self.runtime_fixture(login_role="goal_memory_reader") as (settings, pool):
             database = PsycopgGenerationBoundDatabase(pool, settings, read_only=True)
             with database.transaction() as tx:
                 tx.execute("SELECT 1")
@@ -510,7 +600,8 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
 
     def test_generation_mismatch_never_yields_writer_transaction(self):
         with self.runtime_fixture(
-            identity_overrides={"writer_generation": "stale-writer"}
+            identity_overrides={"writer_generation": "stale-writer"},
+            login_role="goal_memory_writer",
         ) as (settings, pool):
             database = PsycopgGenerationBoundDatabase(pool, settings, read_only=False)
             with self.assertRaises(RuntimeIdentityMismatchError):
@@ -524,7 +615,9 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
             self.assertEqual(pool.connection_value.rollbacks, 1)
 
     def test_incomplete_schema_never_yields_reader_transaction(self):
-        with self.runtime_fixture(partial_frontier=True) as (settings, pool):
+        with self.runtime_fixture(
+            partial_frontier=True, login_role="goal_memory_reader"
+        ) as (settings, pool):
             database = PsycopgGenerationBoundDatabase(pool, settings, read_only=True)
             with self.assertRaises(PostgreSQLSchemaNotReadyError):
                 with database.transaction() as tx:
@@ -537,7 +630,7 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
             self.assertEqual(pool.connection_value.rollbacks, 1)
 
     def test_generation_bound_pool_attestation_is_read_only_even_for_writer(self):
-        with self.runtime_fixture() as (settings, pool):
+        with self.runtime_fixture(login_role="goal_memory_writer") as (settings, pool):
             database = PsycopgGenerationBoundDatabase(pool, settings, read_only=False)
 
             attestation = database.read_runtime_attestation()
@@ -562,7 +655,9 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
     def test_generation_bound_attestation_reports_partial_frontier_without_accepting_it(
         self,
     ):
-        with self.runtime_fixture(partial_frontier=True) as (settings, pool):
+        with self.runtime_fixture(
+            partial_frontier=True, login_role="goal_memory_reader"
+        ) as (settings, pool):
             database = PsycopgGenerationBoundDatabase(pool, settings, read_only=True)
 
             attestation = database.read_runtime_attestation()
@@ -575,7 +670,8 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
 
     def test_generation_bound_attestation_mismatch_rolls_back(self):
         with self.runtime_fixture(
-            identity_overrides={"writer_generation": "stale-writer"}
+            identity_overrides={"writer_generation": "stale-writer"},
+            login_role="goal_memory_writer",
         ) as (settings, pool):
             database = PsycopgGenerationBoundDatabase(pool, settings, read_only=False)
 
