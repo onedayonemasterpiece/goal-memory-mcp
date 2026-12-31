@@ -4185,3 +4185,32 @@ Continue from the fetched canonical main baseline `9be4c868113a7cc272c763910f510
 
 **Task discovery and next action**
 - No new Task is needed: the branch-policy read-method correction is resolved inside GM-0580. Remaining actionable work is still the existing GM-0580 scope: reconcile the 90-current/104-earlier remote-branch discrepancy and 82 local refs; recover the exact missing `src_92ac3c9d4e9e316e4998b6de` cleanup receipt; classify remaining branches/workspaces by unique content, Task owner and active/dirty state. Preserve the dirty canonical checkout and both unique GM-0206 Handoffs.
+
+
+## Worklog Entry 0186 — 2026-12-31 — GM-0580 verified safe Handoff cleanup tranche
+
+**Launcher, task and canonical source**
+- Launcher job: `ad798f23-034f-444f-8464-70047b139916`. Existing DevCoveer Work: `work_2de73b68423299cac7f9a2c8`, GM-0580 P0 / CHECKPOINTED. This is one bounded operational tranche; the Goal remains incomplete (`goal_done=false`).
+- Canonical repository: `onedayonemasterpiece/goal-memory-mcp`, branch `main`. Fresh GitHub branch readback and DevCoveer `remote_head` both showed `429bd00dc1f9d0d784495552d21606bc143d1014`; local `refs/remotes/origin/main` matched. The branch object reports `protected=false`; the connected repository actor has admin/push permission. No branch protection bypass or PR was used.
+- Required `devserver-simplicity` skill was read from `onedayonemasterpiece/codex-devcoveer-mcp/main/skills/devserver-simplicity/SKILL.md`, blob `dbc6271eecf2ba12a261bdcf6f009424cc432412`. Applied rule: use the existing typed Source Handoff GC only for conservatively proven safe workspaces; do not introduce new cleanup infrastructure or delete unique changes by age/name.
+
+**Refreshed evidence and cleanup**
+- Current GitHub branch list: 90 remote branches including `main`; open-PR search: 0. This refresh does not explain the earlier 104-remote-ref snapshot versus the 90 current refs and 82 local refs; those unmatched refs remain to be classified in GM-0580.
+- Immediately before GC, the complete Source Handoff inventory identified two inactive, clean, ref-preserved, `cleanupSafe=true` handoffs: `src_eff46ac1c4a6526e50caca2d` and `src_8e255906915440a7925ecd0e`. Work recovery snapshot for `work_2de73b68423299cac7f9a2c8` returned `uncertain_operations=[]` and `safe_to_start_new_side_effect=true`.
+- Existing typed operation `source_handoff_gc` completed as operation `op_2740275c69f2b3fefc46fe88`, request key `gm0580-clean-current-main-empty-handoffs-20261231-429bd00d`: `candidateCount=2`, removed exactly the two handoffs named above, `failed=[]`, `complete=true`, `remainingSafeEstimate=0`, `replayed=false`. Exact `operation_get` readback confirmed terminal `completed` and the same result.
+- Immediate post-GC inventory and physical worktree readback show four remaining handoffs:
+  - `src_b02980737ed6af936b5bc98b`: existing GM-0206 workspace, residual unique/subsumption-review changes, `cleanupSafe=false`; preserve under Work `work_0911bc7a168db89d05500f7d`.
+  - `src_00154b33d2122040332fa9f8`: existing GM-0206 workspace, five residual changes, `cleanupSafe=false`; preserve under the same GM-0206 Work.
+  - `src_7ba8f1df40b4f0b89b770491`: detached at `7d8a6208cb68a91d627971762a60b74287538639`; full comparison against `origin/main` found two locally modified documents (`WORKING_MEMORY.md` and `IMPLEMENTATION_TASK_REGISTER.md`) plus `GOAL_RUN_PROMPT.md` differing at HEAD; preserve (`cleanupSafe=false`). It was created by prior GM-0580 stage operation `op_5befdb23627dd6f9e4f2b178`, but no separate owning Task/work was established in this tranche.
+  - `src_9d0b5dfe3a491af7c459b7f9`: detached at current main `429bd00dc1f9d0d784495552d21606bc143d1014`; full comparison found two local modifications (`WORKING_MEMORY.md` and `IMPLEMENTATION_TASK_REGISTER.md`); preserve (`cleanupSafe=false`). It had appeared clean in an earlier listing, so the complete post-GC content comparison supersedes that earlier classification.
+- The canonical physical checkout remains at `/home/dev/projects/goal-memory-mcp`, branch `chatgpt/gm0204-health-readiness-20261229`, HEAD `946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`; six tracked files modified, four untracked, staged none, digest `3a61ab97f4286ffc31dfc808ad5e2abd12647df445884c8fd500d076e1f49e9f`. Exact before/after Git state and `worktree_list` show no checkout changes. No branches or PRs were merged/deleted in this tranche.
+
+**Unresolved Handoff and task-discovery disposition**
+- Historical `src_92ac3c9d4e9e316e4998b6de` is absent from the complete current Handoff/worktree inventory; its exact removal operation and receipt remain UNKNOWN. The earlier checkpoint recorded its HEAD as `4dab2b040571a4fe89b7093cf700138673ccdae4` and described staged/dirty PostgreSQL-pool, test, register and Worklog differences. A current remote branch `chatgpt/gm0015-explicit-migrator-role-20261231` still points at that same commit, so the commit object/ref is preserved; that does **not** prove the Handoff's uncommitted/staged diff was preserved. Do not claim the old dirty workspace was safely removed until the exact receipt or equivalent diff recovery is established.
+- The new unique `src_7ba8...` / `src_9d0...` contents and the missing `src_92ac...` receipt are within GM-0580's existing ref/worktree ownership and safe-cleanup scope. Current register and Worklist were checked; no separate Task is warranted and no new GM ID was created. Keep GM-0580 P0 / CHECKPOINTED; do not mark it accepted.
+- No source code or tests changed; no PostgreSQL, Kaggle, deployment, restore, live MCP or final ChatGPT connection was attempted. This operation only removed two proven empty temporary Handoffs; it does not establish product or Goal completion.
+
+**Next**
+- Correlate the two newly discovered unique Handoffs with exact Task/attempt/operation ownership and inspect their document deltas without overwriting either writer.
+- Recover the exact `src_92ac...` removal receipt and determine whether its staged/dirty diff survives in another workspace/ref; preserve any recovered unique bytes.
+- Continue complete remote/local ref and Task ownership classification against the latest fetched `main`. Preserve the two GM-0206 Handoffs and the dirty canonical checkout.
