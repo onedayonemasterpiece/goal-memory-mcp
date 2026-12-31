@@ -3937,3 +3937,44 @@ These are architecture review findings, not provider/target acceptance. Both rev
 - Final ChatGPT MCP connection remains a manual owner action. Overall product Goal is incomplete (`goal_done=false`).
 
 **Next bounded action.** Resume the nearest independent local critical-path increment after reconciling current main/register and any newer receipts; do not claim live target readiness until the exact authorized host, PG owner/roles and same-run target attestation/readback are evidenced.
+
+## Entry 0177 — 2026-12-31 — MC-2026-004 continuous integration case, branch-lifecycle instructions and P0 consolidation Task
+
+**Owner request and source.**
+- The owner supplied a 406-line conversation transcript describing the repeated long-term agent-development failure: useful work accumulates in per-window branches, while later windows restart from main and cannot reliably discover or reuse those implementations. The owner explicitly rejected a standing sponsor/reviewer role and asked that the Task executor carry its own accepted result through integration.
+- The supplied transcript's reports that instructions in other projects and five other persistent goals were previously changed are owner-provided historical context, not independently verified current settings in this Goal Memory window.
+- Existing approved simplicity skill was read before changing instructions: codex-devcoveer-mcp main commit 935af2f505f12467fd8335ea148e51d749c8e0df, skills/devserver-simplicity/SKILL.md blob dbc6271eecf2ba12a261bdcf6f009424cc432412. Applied constraint: use existing Git, Goal/Task and DevCoveer mechanisms; do not add a branch manager, queue, lease, scheduler, daemon or mandatory reviewer.
+
+**Canonical source and existing case register.**
+- Repository: onedayonemasterpiece/goal-memory-mcp; exact fetched origin/main base: f017880081ecbe19b83419c964f01872d3dc16e2.
+- The real management case register already existed on canonical main at docs/case-studies/INDEX.md (pre-change blob 4e32696a20eba69fef883ab1b98dee73034e6a6c). It was not necessary to import or duplicate another register. Existing MC-2026-002 records the narrower detached Source Handoff publication-blocker defect; it does not cover the systemic rule that accepted implementation must become part of the integrated product baseline.
+- Added MC-2026-004, docs/case-studies/agentic-branch-accumulation-main-integration-2026-12-31.md (11,544 bytes; SHA-256 877689c85c26817f53960b8fbfbc72eff95688785fc66b418394de8728c90318), and indexed it in docs/case-studies/INDEX.md (new SHA-256 e9427ced03820caf8366bf417ba7e1a3fef843216930bf06d5c714c3bc9a31e3). README now links to MC-2026-004 (SHA-256 bb191c1c85b3834bba577a09648df0824f9037acb5052fdc3f755653464ba247).
+- The case distinguishes owner-supplied observations from directly inspected current facts and from causal interpretation. It records the existing rule gap and the distinction from MC-2026-002. It states non-claims and does not authorize indiscriminate deletion.
+
+**Current-state evidence at selection.**
+- GitHub paginated branch inventory: 187 remote branches (page 1: 100; page 2: 87).
+- DevCoveer project probe: 79 local branches, 11 physical worktrees (canonical checkout plus 10 Source Handoff worktrees), zero open PRs at the time of the GitHub open-PR query.
+- Current remote main at inventory time: f017880081ecbe19b83419c964f01872d3dc16e2. Before fetch, local origin/main tracking was stale at 6322828a74efde0a17d780f7a24767cc4176e443; explicit git_fetch updated origin/main to f017880... without updating the checkout.
+- The physical canonical checkout remains dirty and untouched: /home/dev/projects/goal-memory-mcp, branch chatgpt/gm0204-health-readiness-20261229, HEAD 946c486d8d6031bdd6d0a246f5ed0b205b5d22ef, six modified tracked files, four untracked files, tracked digest 3a61ab97f4286ffc31dfc808ad5e2abd12647df445884c8fd500d076e1f49e9f.
+- Two unique dirty GM-0206 Source Handoffs remain preservation-only until their ownership and exact changes are reconciled. The current case and this instruction update did not mutate, switch, reset, stash or clean any of these workspaces.
+- Branch/worktree counts are time-bound inventory facts only. No commit-by-commit classification of all branches and no safety conclusion about any branch follows from the count or zero-open-PR result.
+
+**Instruction changes.**
+- AGENTS.md now makes canonical origin/main the continuously integrated product baseline, assigns implementation-through-integration responsibility to the Task executor, requires same-window integration of independently accepted vertical slices, defaults to direct main where policy permits and existing PR workflow only where required, and mandates exact main-ref/test/readback receipts. It explicitly rejects a routine sponsor/reviewer role and preserves branch-protection, dirty/untracked and safe-cleanup boundaries. New SHA-256: 99dff8f127309aa1792f8947f0f9758b7dbaf84bad690ac94a7e21d407c3f2d7.
+- docs/TASK_WINDOW_CONTRACT.md makes main integration the normal delivery boundary for canonical repository changes, defines the minimum task-owned route and post-merge evidence, and retains the existing detailed detached Source Handoff publication safeguards. New SHA-256: 097b90c106ee399df25d3058031cfd27411a9551c9a0dd5fe8a90e6cecf083f0.
+- docs/operations/GOAL_RUN_PROMPT.md now instructs each recurring executor to integrate independently accepted Task slices in the same Task/window, verify the exact merged main, preserve blockers and clean only proven-safe refs/worktrees. New SHA-256: c9348fb89f49ac24af4f3558c0c487989cab98c1377588a5ab368f1ad505cba5.
+- No old case-index rules, task lifecycle semantics, Goal completion rules, source-Handoff behavior, branch-protection requirements or external deployment boundaries were removed.
+
+**Canonical task registration.**
+- Allocated the next unused stable ID GM-0580 after checking the whole current register and detailed recent task packets; GM-0576–GM-0579 were already occupied.
+- Added GM-0580 — [OPERATIONS] Reconcile accumulated Task branches, integrate verified work and safely prune obsolete workspaces — as P0 / READY, 12–16 minutes per bounded window, with accepted dependencies GM-0010, GM-0107, GM-0113 and GM-0544.
+- The packet requires exact remote/local branch, PR, worktree and Handoff inventories; per-ref unique-commit/merge-base/diff and dirty/active-owner classification; integration of independently accepted work with post-merge main readback; preservation and Task linkage for unfinished or unique work; and safe deletion only with proof that no active/dirty/unique owner or dependency remains. It explicitly forbids age-based blanket deletion, force push, branch-protection bypass, reset/stash/clean/replacement checkout, merging incomplete work and new cleanup infrastructure.
+- GM-0580 appears both in the summary table and as a full detailed packet; the current ready queue calls it out as the new P0 READY task. Register SHA-256 after this change: 6823dea97f08e53136bb40d1880f91bc70b70b0a20500f56b176f6e1716248a7.
+- This is a separate execution task as requested. The current case-writing task did not attempt the full 187/79/11 branch cleanup, and it did not delete or merge any historical branch.
+
+**Scope, tests and acceptance boundary.**
+- Eight canonical files are changed in the isolated Source Handoff: AGENTS.md, README.md, docs/TASK_WINDOW_CONTRACT.md, docs/case-studies/INDEX.md, the new MC-2026-004 case, docs/operations/GOAL_RUN_PROMPT.md, docs/IMPLEMENTATION_TASK_REGISTER.md and this Worklog.
+- This is documentation/register work, so no product code test applies. Readback verified the new case file, index row, README link, instruction sections, GM-0580 summary row and detailed packet. A full branch-cleanup or runtime test is not claimed.
+- The canonical physical checkout and its six modified tracked/four untracked paths remain unchanged. The new isolated workspace is handoff src_71194d5f78e351ef46ea601f at the exact fetched main base f017880081ecbe19b83419c964f01872d3dc16e2.
+- No separate registry, scheduler, manager, queue, lease, daemon, role or reviewer process was introduced. The branch reconciliation remains owned by GM-0580; every branch disposition, merge and deletion must be evidenced there before the task can be accepted.
+- Overall product Goal remains active/incomplete. No production deploy, PostgreSQL/Kaggle action or final ChatGPT MCP connection occurred in this window.
