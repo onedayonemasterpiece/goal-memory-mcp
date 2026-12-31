@@ -4013,3 +4013,40 @@ These are architecture review findings, not provider/target acceptance. Both rev
 
 **Next bounded action**
 - Continue GM-0580 with `src_71064a56635bb52823878577` (HEAD `e0d3d215a533f3bc6958666cacc7bd28f0fd9a1e`), then `src_5845488ef9b7ca36825df0d9` and `src_ea8d75326c0dd2567f8828f0`; separately inspect PRs #148, #133, #101, #92 and #30 against exact branches, ancestry and alternate merged replacements. Do not delete or merge anything from an unresolved workspace.
+
+## Worklog Entry 0180 — 2026-12-31 — GM-0580 Handoff ancestry and superseded-PR reconciliation
+
+**Launcher / current Goal**
+- Launcher job 4cf4c15e-3b08-4d06-8252-54912b9b021b; STARTED was acknowledged. This is a bounded GM-0580 operations window, not completion of the persistent Goal. Overall goal_done=false.
+- Canonical repository onedayonemasterpiece/goal-memory-mcp, default branch main. DevCoveer git_fetch operation op_dc2e821d209bb7c80cce422a refreshed origin/main to 267b63f9d4becc1d4074ff2a9009f9bf9509dba9, checkout_updated=false.
+- Before this update, current source readbacks were docs/IMPLEMENTATION_TASK_REGISTER.md blob 400a9d4a68dbbead24ebc0ee2c2a4296f21b15ff and this Worklog blob b9207830ade4dcf93916f0d6b0d42c53878956ee.
+- Refreshed inventory at observation time: 185 remote branches (100 + 85), 80 local branches, 8 Source Handoffs and zero open PRs. Handoff inventory was complete and process-scan-complete; all eight had cleanupSafe=false. Counts are point-in-time. One additional Handoff src_3b2e23931bfac5d28a54807a appeared in the latest list with two current changes; it was not inspected or modified and remains unclassified/preserved.
+
+**Project / workspace preservation**
+- Physical checkout /home/dev/projects/goal-memory-mcp remains branch chatgpt/gm0204-health-readiness-20261229, HEAD 946c486d8d6031bdd6d0a246f5ed0b205b5d22ef, six modified tracked files, four untracked files, no staged files/conflicts; tracked workspace digest 3a61ab97f4286ffc31dfc808ad5e2abd12647df445884c8fd500d076e1f49e9f. It was not switched, edited, staged, reset, stashed, cleaned or replaced.
+- Current task instructions and evidence were read from canonical main: AGENTS.md blob c7f6e6e83898b5ae3cb95e01ba67bac12a375a16; docs/TASK_WINDOW_CONTRACT.md blob fca33d83432d6749973762bbd653c29e5d76aafa; case study docs/case-studies/agentic-branch-accumulation-main-integration-2026-12-31.md blob b2eecacc1e4405738be97f7e64815d73fe2f5083; approved DevCoveer skills/devserver-simplicity/SKILL.md blob dbc6271eecf2ba12a261bdcf6f009424cc432412. Applied rule: keep using the existing canonical Task/Worklog, Git, and Source Handoff surfaces; do not infer cleanup from branch age or merged ancestry alone.
+- The canonical task register showed GM-0542–GM-0546 ACCEPTED. GM-0580 is the existing P0 operational consolidation task. Its register row had incorrectly remained READY despite Worklog Entry 0179 explicitly checkpointing it. This window reconciled that discrepancy to CHECKPOINTED; no duplicate task was created.
+
+**Three next Handoff ancestry checks**
+Each comparison used the exact Handoff worktree path and current origin/main 267b63f9d4becc1d4074ff2a9009f9bf9509dba9. All three Handoff HEAD commits are ancestors of current main (GitHub compare result: status=ahead, behind_by=0), so their committed history does not need another merge:
+- src_71064a56635bb52823878577, HEAD e0d3d215a533f3bc6958666cacc7bd28f0fd9a1e: main is 56 commits ahead, 0 behind. The Handoff still has three actual working-tree deltas where worktree bytes differ from the index: Worklog index blob 6eb92c3269321275154158ed7f54e859f99fd119 vs working-tree blob 391cc2a2aa801c3469d1419e7eca0594a2782ad5 (762,747 bytes); register index 963d127fea8207510b2ce912992f85380ed0305c vs working-tree blob 2255b8fb9c4a6ecb64424d870c1d0e163e5e06d2 (388,192 bytes); closed-loop contract index a85149b4e5c69eb2359891f736da2a6d4f5b7a13 vs working-tree blob 0c4d413a29dc17f860cd2f83c30e627f476f861d (94,302 bytes).
+- src_5845488ef9b7ca36825df0d9, HEAD 8acd3b169fdd2f7b05d360ec4b644869dc898548: main is 103 commits ahead, 0 behind. Two actual working-tree deltas remain: register index blob 3750c3cd73ecbbad6ecce34e98151aa608e1357d vs working-tree blob 7018284c9b4b7ad2f117a6aee471d36e67b8d34a (301,605 bytes); laboratory prototype research index blob 96ba5db2884ac738d062a4b52ec1c0da752de7fe vs working-tree blob 357ae6ece8e4ebc7497e7d25cc482a6b06ea60c6 (38,996 bytes).
+- src_ea8d75326c0dd2567f8828f0, HEAD 0d52c5b25ea685b15eb1a6a2686d11bd21e8b873: main is 168 commits ahead, 0 behind. Three actual working-tree/untracked deltas remain: Worklog index blob 4923c99e3646e6251efcc94fa724a930791a1d68 vs working-tree blob f7f5f3b3a9eaa5240ddbd19d5a9e3a717d1abd13 (480,494 bytes); register index blob 8e5cf605635fffd76558329c2c709d622f439383 vs working-tree blob 484c00652b5fb47db8eff772198647c2a9211822 (189,123 bytes); untracked docs/design/skill-discovery-and-routing-contract.md, blob 1e2917f3203a36c5685d73fb6012ea0f0f890269 (29,077 bytes).
+- Source Handoff inventory marks the three as inactive but not clean, with 3/2/3 current changes respectively and cleanupSafe=false / unique_changes. The current worktree_compare yielded blob identities and sizes, not file bodies; therefore residual contents and their exact semantic owners remain UNKNOWN. No file was read from or modified within these Handoffs, no commit was replayed, and no worktree was removed. The three historical commits are already integrated, but their unstaged/untracked deltas are not proven subsumed.
+
+**Closed PR dispositions independently checked**
+All five previously named stale PRs are intentionally closed unmerged; each has a verified replacement or duplicate-resolution outcome on main:
+- #148 is superseded by #150; #150 is merged as 9e9e1f927fdef25042d94fdcabb28ad89035dabf.
+- #133 is superseded by #134; #134 is merged as 6834d76aecc077dd0b892cdc5e7f6662f4072d5b.
+- #101's test fix is published through #100 from the same head bb93672a04e16a489ebe1bf9c92fec52f41d2702; #100 merged as eebfdd57b248a6b8eceb3ec93e7684292e308472.
+- #92 was superseded by #93; #93 merged as e340b5b7c9d366b6118d1dcf2079f7662c4b40c1.
+- #30 was a redundant receipt-only duplicate of already merged #29; #29 merged as bf1e405615e376bbcf357116c523488fc39c0f98.
+- Current GitHub readback showed zero open PRs. No stale PR or branch was merged, deleted or rewritten in this window.
+
+**Task disposition / canonical publication**
+- All findings are within existing GM-0580 scope: prove committed ancestry, resolve stale PR state, classify current dirty/untracked workspace deltas and preserve unresolved unique work. No materially distinct product task was discovered; no new GM ID is warranted. No code change or code test is claimed.
+- Updated the unique GM-0580 row in docs/IMPLEMENTATION_TASK_REGISTER.md from P0 READY to P0 CHECKPOINTED and added an Entry 0180 pointer. GitHub direct main update commit: 3db726aa7b4d2b2c92c2f91be3f571fad957d9dc; exact remote default-branch file readback blob: 7ceeeac12c1541724b9ea6ef15aeb100139643df. Remote main before the Worklog append was verified to equal the register commit 3db726aa7b4d2b2c92c2f91be3f571fad957d9dc.
+- No branch or Handoff deletion, no local code/test execution, no Kaggle/PG/provider/deployment/restore operation, and no final ChatGPT MCP connection were performed or claimed.
+
+**Next bounded action**
+Continue GM-0580 by safely reading and semantically comparing the exact residual working-tree blobs for src_71064a56635bb52823878577 first, then src_5845488ef9b7ca36825df0d9 and src_ea8d75326c0dd2567f8828f0; reconcile the newly appeared src_3b2e23931bfac5d28a54807a, then continue the remaining Handoff/branch inventory. Retain every non-clean or owner-unknown workspace. Do not remove anything until exact content, ownership, active writer/PR/job state and canonical subsumption are independently established. Overall Goal remains active/incomplete (goal_done=false).
