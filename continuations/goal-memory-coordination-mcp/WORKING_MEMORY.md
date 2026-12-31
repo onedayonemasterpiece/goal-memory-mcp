@@ -3990,3 +3990,26 @@ These are architecture review findings, not provider/target acceptance. Both rev
 
 **Acceptance boundary.**
 - The case, index, instructions and GM-0580 are now in canonical main and independently read back. The separate GM-0580 task owns the actual branch-by-branch integration and safe-cleanup work. Overall product Goal remains active/incomplete (goal_done=false).
+
+
+## Entry 0179 — 2026-12-31 — GM-0580 Handoff ownership reconciliation tranche
+
+**Launcher and canonical source**
+- Launcher job `bb8ba762-a1c3-4e01-b54f-78257e9943da`; STARTED was acknowledged. Overall Goal remains active/incomplete (`goal_done=false`).
+- Canonical repository `onedayonemasterpiece/goal-memory-mcp`, default branch `main`. DevCoveer `git_fetch` operation `op_6976e6627256218e4271eeee` refreshed `origin/main` to `7e492864c14ec48547623927c7f401f3fc6b5d61` with `checkout_updated=false`. Main readback remained at that SHA during the tranche.
+- Canonical register/Worklog source blobs before this append: `2d63fdc47409d0a79c9a780d4605bd47363f29c6` and `26b4d3da0786a166a89fa989931596f86e0c783e`.
+- Project `AGENTS.md` was read at blob `c7f6e6e83898b5ae3cb95e01ba67bac12a375a16`; case MC-2026-004 and case index were read at blobs `b2eecacc1e4405738be97f7e64815d73fe2f5083` and `728c5016cdb75467f2411a043e83c8854ccf1d02`. The required DevCoveer `devserver-simplicity` skill was read from `codex-devcoveer-mcp/main/skills/devserver-simplicity/SKILL.md`, blob `dbc6271eecf2ba12a261bdcf6f009424cc432412`; applied rule: reuse existing typed Git/Worklist/Handoff mechanisms, avoid new coordination infrastructure, and do not infer cleanup from age, detached HEAD or branch names.
+- Current register confirms GM-0542, GM-0543, GM-0544, GM-0545 and GM-0546 are already ACCEPTED. Selected existing P0 GM-0580 CHECKPOINTED; no duplicate analysis/design work was repeated.
+
+**Workspace and Handoff evidence**
+- Physical checkout `/home/dev/projects/goal-memory-mcp` remains at branch `chatgpt/gm0204-health-readiness-20261229`, HEAD `946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`; 6 modified tracked paths, 4 untracked paths, no staged/conflicts; digest `3a61ab97f4286ffc31dfc808ad5e2abd12647df445884c8fd500d076e1f49e9f`. It was not altered, switched or cleaned.
+- `src_92ac3c9d4e9e316e4998b6de`: HEAD `4dab2b040571a4fe89b7093cf700138673ccdae4`; detached; staged paths `continuations/goal-memory-coordination-mcp/WORKING_MEMORY.md` and `docs/IMPLEMENTATION_TASK_REGISTER.md`; no unstaged/untracked/conflicts; digest `19525c931485412d9427908dbd099cff387fd57876054c696f39655cf4a9926a`. Worklog Entry 0161 names this Handoff for GM-0015/GM-0206; PR #165 head `cfd9fe571dacc7ab93acaf2a746034be1a3a5a1d` has the Handoff HEAD as parent and merged as `142a6ed826d7f9664906117f4c8dc33f2a1089be`. The staged register blob `c1efbe6a3af4a3fb368b91b6337633d8afd88c95` matches the register at the PR source; the staged Worklog blob `203d6845ea8a76c392be38fa3477e1c16f735da1` differs from the PR source Worklog blob `7df6bb928d113c6717131b69ad11f1b44ffb22a2`. Thus the prior implementation slice and register snapshot are attributable and merged, but the current staged Worklog bytes are not yet proven subsumed. Ownership maps to existing GM-0015/GM-0206; retain the Handoff.
+- `src_8d9a10c2ebd8ad0a61140df6`: HEAD `0e102c9f46d559677db73592e57609b0b4751e70`; detached; only staged path is `docs/design/closed-loop-goal-execution-contract.md`; no unstaged/untracked/conflicts; digest `2ebe7b64ad250853c92ff1bcaa181bb43f36804e0dcc4a2ee3e7e11eb198ab68`. HEAD blob `0c4d413a29dc17f860cd2f83c30e627f476f861d`; staged blob `1f896f679b0530a57311915dfcbaef2e3ab0666d`; canonical main blob `074a3eec9b32a9c0f8cf3bcbda1aad3ada6d048d` was published through PR #151 after the GM-0574 AMEND. The staged content is not the accepted main blob. Current Worklist and Worklog reference search did not establish an exact owner/task for this Handoff; file-name overlap with GM-0551/GM-0574 is not enough to assign it. Preserve as unresolved unique staged work.
+- Fresh Handoff list: 7 total, complete and process-scan-complete; all inactive; cleanupSafeCount=0. No Handoff, local branch, remote ref or PR was deleted/changed.
+
+**Task discovery and disposition**
+- Both items fall inside the current GM-0580 deliverable: classify exact Handoff owner/content, integrate only verified accepted work, and preserve unresolved unique state. The src_92ac code increment is already owned by GM-0015/GM-0206; its remaining staged Worklog difference stays within reconciliation. The src_8d9 staged variant is an actionable unknown already owned by GM-0580's scope. No distinct product outcome or separately bounded task is warranted; no new GM ID was created.
+- GM-0580 remains P0/CHECKPOINTED; the overall Goal remains incomplete. No code change or code-test PASS is claimed. No PostgreSQL, Kaggle, deployment, restore, production HTTP or final ChatGPT MCP connection was exercised.
+
+**Next bounded action**
+- Continue GM-0580 with `src_71064a56635bb52823878577` (HEAD `e0d3d215a533f3bc6958666cacc7bd28f0fd9a1e`), then `src_5845488ef9b7ca36825df0d9` and `src_ea8d75326c0dd2567f8828f0`; separately inspect PRs #148, #133, #101, #92 and #30 against exact branches, ancestry and alternate merged replacements. Do not delete or merge anything from an unresolved workspace.
