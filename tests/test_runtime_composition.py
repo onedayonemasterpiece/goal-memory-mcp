@@ -1,0 +1,121 @@
+"""Synthetic composition contracts; no PostgreSQL or identity provider is contacted."""
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from goal_memory_mcp.config import Settings
+from goal_memory_mcp.postgres import PostgreSQLRuntimeDatabases
+from goal_memory_mcp.runtime import (
+    PostgreSQLPrincipalResolver,
+    compose_postgres_runtime_adapters,
+)
+
+
+def settings(*, issuer: str = "https://identity.example/tenant") -> Settings:
+    """Return explicit synthetic settings; no process environment is read."""
+    return Settings(
+        target_owner="synthetic-owner",
+        target_id="synthetic-target",
+        pg_socket_dir=Path("/run/goal-memory"),
+        pg_data_dir=Path("/var/lib/goal-memory/pg"),
+        pg_database="goal_memory",
+        database_generation="synthetic-db-generation",
+        writer_generation="synthetic-writer-generation",
+        pg_major_version=17,
+        migrations_dir=Path("/opt/goal-memory/migrations"),
+        reader_pool_size=2,
+        writer_pool_size=1,
+        auth_issuer=issuer,
+        auth_audience="synthetic-goal-memory",
+    )
+
+
+class PostgreSQLRuntimeCompositionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # These adapters are synthetic handles: the composition tests never
+        # acquire a connection or claim to prove live PostgreSQL behavior.
+        self.reader = SimpleNamespace(read_only=True)
+        self.writer = SimpleNamespace(read_only=False)
+        self.database = object()
+        self.token_verifier = object()
+        self.postgres_databases = PostgreSQLRuntimeDatabases(
+            reader=self.reader, writer=self.writer
+        )
+
+    def test_composes_the_existing_reader_and_supplied_application_ports(self) -> None:
+        adapters = compose_postgres_runtime_adapters(
+            self.database,
+            self.postgres_databases,
+            self.token_verifier,
+            settings=settings(),
+        )
+
+        self.assertIs(adapters.database, self.database)
+        self.assertIs(adapters.token_verifier, self.token_verifier)
+        self.assertIsInstance(adapters.principal_resolver, PostgreSQLPrincipalResolver)
+        self.assertIs(adapters.principal_resolver._database, self.reader)
+        self.assertEqual(
+            adapters.principal_resolver._expected_issuer,
+            "https://identity.example/tenant",
+        )
+
+    def test_rejects_one_adapter_reused_for_reader_and_writer(self) -> None:
+        same = SimpleNamespace(read_only=True)
+        postgres_databases = PostgreSQLRuntimeDatabases(reader=same, writer=same)
+
+        with self.assertRaisesRegex(ValueError, "must be distinct"):
+            compose_postgres_runtime_adapters(
+                self.database,
+                postgres_databases,
+                self.token_verifier,
+                settings=settings(),
+            )
+
+    def test_rejects_a_writable_principal_lookup_reader(self) -> None:
+        self.reader.read_only = False
+
+        with self.assertRaisesRegex(ValueError, "read-only reader"):
+            compose_postgres_runtime_adapters(
+                self.database,
+                self.postgres_databases,
+                self.token_verifier,
+                settings=settings(),
+            )
+
+    def test_rejects_a_read_only_writer_adapter(self) -> None:
+        self.writer.read_only = True
+
+        with self.assertRaisesRegex(ValueError, "write capability"):
+            compose_postgres_runtime_adapters(
+                self.database,
+                self.postgres_databases,
+                self.token_verifier,
+                settings=settings(),
+            )
+
+    def test_requires_an_explicit_token_verifier(self) -> None:
+        with self.assertRaisesRegex(ValueError, "TokenVerifier"):
+            compose_postgres_runtime_adapters(
+                self.database,
+                self.postgres_databases,
+                None,  # type: ignore[arg-type]
+                settings=settings(),
+            )
+
+    def test_rejects_an_empty_configured_issuer_without_provider_fallback(self) -> None:
+        with self.assertRaisesRegex(ValueError, "expected_issuer"):
+            compose_postgres_runtime_adapters(
+                self.database,
+                self.postgres_databases,
+                self.token_verifier,
+                settings=settings(issuer=" "),
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

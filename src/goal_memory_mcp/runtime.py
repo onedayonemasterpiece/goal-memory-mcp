@@ -19,7 +19,11 @@ from . import __version__
 from .config import Settings
 from .errors import GoalMemoryError
 from .migrations import MigrationDatabase
-from .postgres import PsycopgGenerationBoundDatabase, read_principal_ref
+from .postgres import (
+    PostgreSQLRuntimeDatabases,
+    PsycopgGenerationBoundDatabase,
+    read_principal_ref,
+)
 
 
 _REGISTERED_TOOL_NAMES = ("goal.bootstrap",)
@@ -190,6 +194,40 @@ class RuntimeAdapters:
     database: GoalMemoryDatabase
     principal_resolver: PrincipalResolver
     token_verifier: TokenVerifier
+
+
+def compose_postgres_runtime_adapters(
+    database: GoalMemoryDatabase,
+    postgres_databases: PostgreSQLRuntimeDatabases,
+    token_verifier: TokenVerifier,
+    *,
+    settings: Settings,
+) -> RuntimeAdapters:
+    """Bind supplied application and verifier ports to the existing role pools.
+
+    The verifier/provider and the GoalMemoryDatabase implementation remain
+    explicit deployment-owned inputs. Principal lookup is bound only to the
+    existing generation-attested READ ONLY reader; this function opens no pool,
+    provisions no identity, and creates no fallback adapter or service.
+    """
+    reader = postgres_databases.reader
+    writer = postgres_databases.writer
+    if reader is writer:
+        raise ValueError("Goal Memory reader and writer adapters must be distinct")
+    if not reader.read_only:
+        raise ValueError("Goal Memory principal lookup requires the read-only reader")
+    if writer.read_only:
+        raise ValueError("Goal Memory writer adapter must retain write capability")
+    if token_verifier is None:
+        raise ValueError("an explicitly configured MCP TokenVerifier is required")
+
+    return RuntimeAdapters(
+        database=database,
+        principal_resolver=PostgreSQLPrincipalResolver(
+            reader, expected_issuer=settings.auth_issuer
+        ),
+        token_verifier=token_verifier,
+    )
 
 
 def create_server(
