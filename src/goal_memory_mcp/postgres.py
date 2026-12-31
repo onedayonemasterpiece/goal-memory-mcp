@@ -408,6 +408,44 @@ def read_goal_record_details(
     }
 
 
+
+class PrincipalRecordInvalidError(GoalMemoryError):
+    """The canonical principal lookup violated its unique, opaque-reference shape."""
+
+    code = "principal_record_invalid"
+
+    def __init__(self) -> None:
+        super().__init__("The Goal Memory principal record is invalid.")
+
+
+_PRINCIPAL_LOOKUP_SQL = """
+SELECT principal_ref
+FROM goal_memory.principals
+WHERE issuer = %s
+  AND subject = %s
+LIMIT 2
+"""
+
+
+def read_principal_ref(
+    tx: MigrationTransaction, *, issuer: str, subject: str
+) -> str | None:
+    """Resolve one previously provisioned identity using the caller's read transaction.
+
+    The caller must supply issuer/subject taken from the verified MCP AccessToken.
+    This is lookup-only: it never provisions a principal or grants membership.
+    """
+    rows = tx.fetch_all(_PRINCIPAL_LOOKUP_SQL, (issuer, subject))
+    if not rows:
+        return None
+    if len(rows) != 1:
+        raise PrincipalRecordInvalidError()
+    principal_ref = rows[0].get("principal_ref")
+    if not isinstance(principal_ref, str) or not principal_ref.strip():
+        raise PrincipalRecordInvalidError()
+    return principal_ref
+
+
 class PsycopgMigrationDatabase:
     """Pool adapter for the existing MigrationDatabase transaction port.
 
@@ -463,6 +501,11 @@ class PsycopgGenerationBoundDatabase:
         self._pool = pool
         self._settings = settings
         self._read_only = read_only
+
+    @property
+    def read_only(self) -> bool:
+        """Expose the pool's configured transaction mode to adapter composition."""
+        return self._read_only
 
     @contextmanager
     def transaction(self):

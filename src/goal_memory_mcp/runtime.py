@@ -1,6 +1,7 @@
 """Injected Goal Memory application composition and its fixed read-only bootstrap tool."""
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Annotated, Any, Protocol
@@ -18,6 +19,7 @@ from . import __version__
 from .config import Settings
 from .errors import GoalMemoryError
 from .migrations import MigrationDatabase
+from .postgres import PsycopgGenerationBoundDatabase, read_principal_ref
 
 
 _REGISTERED_TOOL_NAMES = ("goal.bootstrap",)
@@ -102,6 +104,59 @@ class PrincipalResolver(Protocol):
         self, access_token: AccessToken
     ) -> AuthenticatedPrincipal | None:
         """Map an SDK-verified access token to a provisioned Goal Memory principal."""
+
+
+class PostgreSQLPrincipalResolver:
+    """Lookup-only identity adapter over Goal Memory's read-only PG pool."""
+
+    def __init__(
+        self,
+        database: PsycopgGenerationBoundDatabase,
+        *,
+        expected_issuer: str,
+    ) -> None:
+        if not isinstance(expected_issuer, str) or not expected_issuer.strip():
+            raise ValueError("expected_issuer must be non-empty")
+        if not database.read_only:
+            raise ValueError("principal resolution requires the read-only database pool")
+        self._database = database
+        self._expected_issuer = expected_issuer
+
+    async def resolve_principal(
+        self, access_token: AccessToken
+    ) -> AuthenticatedPrincipal | None:
+        """Resolve only a verified exact issuer/subject pair; never provision it."""
+        if not isinstance(access_token, AccessToken):
+            return None
+        claims = access_token.claims
+        issuer = claims.get("iss") if isinstance(claims, Mapping) else None
+        subject = access_token.subject
+        if (
+            not isinstance(issuer, str)
+            or not issuer.strip()
+            or issuer != self._expected_issuer
+            or not isinstance(subject, str)
+            or not subject.strip()
+        ):
+            return None
+
+        try:
+            principal_ref = await asyncio.to_thread(
+                self._read_principal_ref, issuer, subject
+            )
+        except Exception:
+            raise AuthenticationUnavailableError() from None
+        if principal_ref is None:
+            return None
+        return AuthenticatedPrincipal(
+            issuer=issuer,
+            subject=subject,
+            principal_ref=principal_ref,
+        )
+
+    def _read_principal_ref(self, issuer: str, subject: str) -> str | None:
+        with self._database.transaction() as tx:
+            return read_principal_ref(tx, issuer=issuer, subject=subject)
 
 
 class GoalMemoryDatabase(MigrationDatabase, Protocol):
