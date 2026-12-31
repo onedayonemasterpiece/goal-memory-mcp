@@ -21,8 +21,9 @@ The budget is a sizing rule, not a promise that all tasks take exactly that long
 1. Read the one assigned task and its dependency/acceptance section in the canonical register.
 2. Resolve current `main` SHA and task status. Do not rely on an old prompt or stale status table.
 3. Read the last accepted artifact/receipt and only the named source sections necessary for this task.
-4. Confirm the task is still READY, its inputs are current and no other window is writing the same file/target.
-5. Record the task/attempt identity in its worklog or the task's checkpoint.
+4. When the task touches management decisions—decomposition, lifecycle/state classification, scheduling/dispatch, ownership/takeover, retry/recovery, evidence acceptance or incident/problem process—consult docs/case-studies/INDEX.md and only the matching case(s). Treat them as historical guidance; reconcile current main, owner instructions and live receipts before acting.
+5. Confirm the task is still READY, its inputs are current and no other window is writing the same file/target.
+6. Record the task/attempt identity in its worklog or the task's checkpoint.
 
 Do not re-read the entire architecture or working-memory history for every task.
 
@@ -74,6 +75,12 @@ This is part of task closeout, not optional future work. A window is not fully c
 - Keep one writer for a shared file, branch, schema migration or external target. Parallelize across independent research files or disjoint work.
 - Use `BLOCKED_OWNER` only for a specific owner-only decision/permission/manual action. Continue independent READY work.
 - A memory note, heartbeat, status update or opened chat is not productive progress unless accompanied by an accepted work unit/checkpoint.
+
+## Management cases and runtime/task-state separation
+
+Consult the real management case register only when the current task overlaps its subject: [case index](case-studies/INDEX.md). Search by the current failure pattern and open only the relevant case. Case records are historical evidence, not a source of current task status, permissions, owner intent or live execution truth. Revalidate consequential decisions against current main, the current Goal/Task revisions and exact receipts.
+
+Keep task lifecycle distinct from runtime/attempt observations. An internal timeout, application exception, tool/CLI/provider error, Kaggle run ERROR, failed test, empty result or missing attribution is evidence to diagnose; it is not automatically BLOCKED_OWNER. Preserve the Task's actionable state while a safe owner/run exists; retry or reopen only after reconciling the exact previous side effect and write target. Use BLOCKED_OWNER only for a specific owner-only decision, permission or manual action. Do not invent a new status to label runtime failure, and do not park unrelated READY work behind one blocked external action.
 
 ## What counts as complete
 
