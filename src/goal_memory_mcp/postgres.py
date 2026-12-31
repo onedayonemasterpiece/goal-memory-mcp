@@ -29,7 +29,7 @@ FROM goal_memory.runtime_identity
 """
 _RUNTIME_SERVER_FACTS_SQL = """
 SELECT current_database() AS database_name,
-       current_setting('data_directory') AS data_directory,
+       goal_memory.runtime_data_directory() AS data_directory,
        current_setting('server_version_num') AS server_version_num
 """
 _READ_ONLY_REPEATABLE_READ_SQL = (
