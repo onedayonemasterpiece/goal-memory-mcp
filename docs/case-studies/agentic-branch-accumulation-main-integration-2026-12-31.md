@@ -72,10 +72,13 @@ When a Task produces an independently useful slice and its stated acceptance cri
 
 ### 3. Use the least-complex route allowed by repository policy
 
-- Commit/push directly to main when the repository permits it and the exact checkout is safe.
-- Use an existing PR workflow only when branch protection, required checks/reviews, or repository policy requires it. Do not create a PR or demand an extra reviewer as ceremony.
-- Respect all branch protection and required checks; never bypass them or force-push.
+- Determine effective branch protection from the branch object (`GET /repos/{owner}/{repo}/branches/{branch}`) or the branch list's `protected=true/false` filter. The GitHub filter includes both classic branch-protection rules and rulesets; `protected=false` means the branch is unprotected by either ([GitHub list branches](https://docs.github.com/en/rest/branches/branches#list-branches)).
+- When `protected=false` and the authenticated actor has repository push permission, use direct, non-force, expected-head-guarded integration to `main` when the physical checkout is safe. A 403 from `/branches/{branch}/protection` alone is not a blocker: that details endpoint has a separate Administration-read permission requirement ([GitHub get branch protection](https://docs.github.com/en/rest/branches/branch-protection#get-branch-protection)). Do not create PR ceremony or mark `BLOCKED_OWNER` on that response alone.
+- When `protected=true`, use the ordinary PR/check/review/merge workflow. If detailed settings are unreadable, the normal merge API is the enforcement boundary; if branch state cannot be established, prefer PR rather than assuming direct push is allowed. Do not bypass administrator protections, required checks/reviews or force-push.
+- Treat actual push denial, required check/review failure, conflict or normal merge-API rejection as the concrete blocker; record its exact response and continue disjoint work.
 - Keep the existing DevCoveer route contract: resolve the correct physical checkout; use exact HEAD/workspace guards; commit detached from a Source Handoff when appropriate; do not switch, reset, stash, clean or replace a sibling worktree.
+
+**Follow-up evidence (2026-12-31):** the earlier `GET /repos/onedayonemasterpiece/goal-memory-mcp/branches/main/protection` returned `403 Resource not accessible by integration`, but the branch resource itself returned `protected=false`; `branches?protected=true` returned no branches, while `branches?protected=false` included `main`. GitHub's current branch API documentation says the `protected` filter includes both branch-protection rules and rulesets. The authenticated login `onedayonemasterpiece` had repository `admin` permission; repository metadata reported `admin`, `maintain` and `push` permissions. Therefore this 403 was an endpoint-specific read limitation, not a branch protection or write-permission blocker. The exact cause of the endpoint denial was not independently established.
 
 ### 4. Verify the integrated baseline, not just the candidate branch
 
@@ -91,7 +94,7 @@ When Task criteria fail, a conflict remains, or a required repository check/revi
 
 ## Task disposition
 
-The one-time branch/worktree reconciliation is assigned to GM-0580 (P0 / READY) in the canonical implementation register. It owns the actual evidence-based inventory, integration of completed unique work, preservation/linkage of unfinished work, and safe removal of obsolete refs/worktrees. This case is guidance and historical context, not a second checklist or execution queue.
+The one-time branch/worktree reconciliation is assigned to GM-0580 (P0 / CHECKPOINTED) in the canonical implementation register. It owns the actual evidence-based inventory, integration of completed unique work, preservation/linkage of unfinished work, and safe removal of obsolete refs/worktrees. This case is guidance and historical context, not a second checklist or execution queue.
 
 ## Explicit non-claims
 
