@@ -3756,3 +3756,21 @@ These are architecture review findings, not provider/target acceptance. Both rev
 **Current publication state and next action.**
 - Research artifact commit is on the isolated branch. The branch also contains the pending canonical register update: commit `044ab91fb64db13f281b97215722307ac38fd64e`, register blob `38b9c8f83f8186265574ebfbbbfe177599bd47c9`. The updated register marks GM-0514 BLOCKED_OWNER and registers GM-0579. The Worklog append and PR/merge/readback are the remaining closeout steps for this window; no claim of canonical-main registration is made until post-merge readback.
 - Overall Goal remains active/incomplete (`goal_done=false`). The final ChatGPT MCP connection remains a separate manual owner action and is not conflated with the Kaggle host-policy decision.
+
+
+## Entry 0170 — GM-0579 canonical publication receipt — 2026-12-31
+
+**Launcher / Goal.** Exact Launcher job ID: `d26c4eaa-290f-4450-a5f9-a0b5060d5600`; lane `main`. This receipt resolves the publication steps left pending in Entry 0169. Overall Goal remains active/incomplete (`goal_done=false`).
+
+**Canonical publication.**
+- PR [#173](https://github.com/onedayonemasterpiece/goal-memory-mcp/pull/173), “docs: assess Kaggle host policy compatibility”, was merged by squash on 2026-12-31 at `05:52:58Z`.
+- Exact source branch: `chatgpt/gm0579-kaggle-policy-compat-20261231`; head commit `d4ffe0a0fe46e960383ec07eb03a31905c65d87f`; merge commit: `12d88ce54cb8d31a77cf4197bf1ce29f643f3429`.
+- The PR changed exactly three paths: `docs/research/kaggle-host-policy-compatibility-analysis.md` (added, 85 lines), `docs/IMPLEMENTATION_TASK_REGISTER.md` (17 additions / 1 deletion), and `continuations/goal-memory-coordination-mcp/WORKING_MEMORY.md` (33-line Entry 0169 append). Total: 135 additions / 1 deletion. No source code or production configuration changed.
+- Independent post-merge readback from canonical `main` confirmed:
+  - DevCoveer remote-head operation read back `refs/heads/main = 12d88ce54cb8d31a77cf4197bf1ce29f643f3429` (2026-12-31T05:53:10.042154Z). The local remote-tracking ref remained at the pre-merge base; the remote SHA is authoritative.
+  - Research artifact blob: `486dbd1e0713aa5bccabba03ffa7eeb25a1c0fd2`, 9,329 characters.
+  - Canonical task register blob: `38b9c8f83f8186265574ebfbbbfe177599bd47c9`; it contains `GM-0579` as P0 / ACCEPTED [ANALYSIS] and `GM-0514` as P0 / BLOCKED_OWNER with the exact written-policy-or-alternate-host gate.
+  - Worklog blob at merge: `ae46dbd9a248f05d4f2188eddf688149d0fb4367`; it contains Entry 0169 with the task, evidence and decision boundary.
+- PR readback reports `merged=true`, merge SHA matching canonical main, and exactly three changed files. No reviewer verdict or code-test PASS is required for this source-analysis artifact; code tests are not applicable. This receipt is documentation publication/readback, not a Kaggle policy exception, provider run, PG/deployment proof or live MCP acceptance.
+
+**Closeout and next action.** GM-0579 is ACCEPTED for its bounded source-analysis deliverable. GM-0514 remains BLOCKED_OWNER. Await the specific owner decision captured in Entry 0169 and the register; continue unrelated local Goal Memory engineering in GM-0015/GM-0206 and other independent tasks. The persistent Goal is not complete.
