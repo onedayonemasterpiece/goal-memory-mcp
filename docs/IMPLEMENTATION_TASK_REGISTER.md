@@ -968,3 +968,10 @@ The six older/uncertain Handoffs above are not being treated as disposable from 
 - **Next:** compare `src_c691...`; resolve owner and exact content disposition for `src_7ba...` and `src_9d0...`; continue branch/PR classification without deleting unique/unreferenced refs or changing the dirty root checkout.
 
 Skill provenance: `codex-devcoveer-mcp/main` `7300851ec458a4d0f6172d456b8630724dda0cb1`, `skills/devserver-simplicity/SKILL.md` blob `dbc6271eecf2ba12a261bdcf6f009424cc432412`.
+
+### GM-0580 execution-window continuation — 2026-12-31 (Launcher job `0ae40366-41b4-4015-89cb-d4b8626eec07`)
+
+- Canonical main after Entry 0197 and this continuation: `b31bbd1d348dc76a45b05be517f828bbec3f1741`. Exact Worklog/Register blobs at this checkpoint are `dfd04206823360bbb957c0ea57d35423298c9dca` and `016ad7cb35e79b2d611bb9cabbe60ca5ae5add45`.
+- Current exact comparisons: `src_1ee...` has only two staged files, both matching main's prior `09d59...` blobs and therefore represented in main history; its recorded `op_ceff854...` still returns `not_found` through `operation_get`, so treat the operation as UNKNOWN and preserve the Handoff. `src_c691...` has only prior-main Worklog/Register snapshots, but the lifecycle inventory remains `cleanupSafe=false`; preserve.
+- `src_7ba...` and `src_9d0...` still contain distinct staged Worklog/Register deltas and committed contract/prompt differences; no integration or cleanup. Handoff inventory is 9 after Entry 0197's single safe cleanup; root checkout remains untouched and GM-0206 handoffs remain preserved.
+- All findings remain inside GM-0580's existing scope; no new child Task is required. Next: reconcile `op_ceff...` from exact retained operation/receipt history without replay, then map owners/dispositions for `src_7ba...` / `src_9d0...` and continue branch/PR inventory. Overall Goal remains incomplete.
