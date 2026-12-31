@@ -159,7 +159,7 @@ These are documentation/instruction changes only. They do not change RKB code, N
 1. Store the facts and the failed management decision as a durable case, rather than only adding a new rule to a prompt.
 2. Require the recurring Goal window to consult the case index only when the work matches the failure domain; do not reread every case on every task.
 3. Treat case material as historical and advisory. The canonical task register, owner instructions, exact live receipts and access controls remain authoritative.
-4. Include deterministic instruction/contract tests for the decision boundary: internal runtime failure remains actionable; only explicit owner-only permission/decision becomes BLOCKED_OWNER.
+4. Include deterministic instruction/contract tests for the decision boundary: internal runtime failure remains actionable; only explicit owner-only permission/decision becomes BLOCKED_OWNER. The linked regression baseline is the existing GM-0501 task in [IMPLEMENTATION_TASK_REGISTER.md](../IMPLEMENTATION_TASK_REGISTER.md).
 5. Do not create a new runtime table, MCP tool, queue, scheduler, lease or second task registry merely to remember these cases. The case library is a small, version-controlled documentation index; existing Problem/Incident/Task lifecycles continue to own their respective records.
 
 ## Evidence references
