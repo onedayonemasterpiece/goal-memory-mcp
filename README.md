@@ -54,9 +54,12 @@ The initial transfer is a project-file migration, not a merge of idea-hub histor
 - `tools/model_goal_lifecycle.py` — offline simulator for shared Goal/Task/Incident/Problem/attempt flows, role-claim-aware multi-agent window scheduling, interrupted-task recovery, incident closure gates and P50/P90 forecasts. It does not yet execute the Project Memory WSS/PG/BGE or worktree scenarios; it is not a production MCP service.
 - `continuations/goal-memory-coordination-mcp/WORKING_MEMORY.md` — append-only research findings, owner corrections, evidence and continuation notes.
 
-## Current case study
+## Real management case register
 
-- [RKB mass book-import incident — goal-to-production lifecycle](docs/case-studies/rkb-mass-book-import-incident-2026-12-28.md)
+- [Real Management Case Register — index and operating rules](docs/case-studies/INDEX.md)
+- [MC-2026-001 — RKB mass book-import incident](docs/case-studies/rkb-mass-book-import-incident-2026-12-28.md)
+- [MC-2026-002 — RKB Source Handoff publication blocker](docs/case-studies/rkb-source-handoff-publication-blocker-2026-12-29.md)
+- [MC-2026-003 — RKB-INT-001 runtime/task-state and orchestration failure](docs/case-studies/rkb-int001-management-control-loop-2026-12-31.md)
 
 
 ## Migration verification — 2026-12-28
