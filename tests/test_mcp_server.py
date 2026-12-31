@@ -21,6 +21,8 @@ from goal_memory_mcp.runtime import (
     RuntimeAdapters,
     RuntimeAdaptersUnavailableError,
     RuntimeReadinessSnapshot,
+    PostgreSQLTargetMismatchError,
+    ReadinessUnavailableError,
     create_server,
 )
 from goal_memory_mcp.server import main
@@ -456,6 +458,52 @@ class MCPHealthReadinessTest(unittest.TestCase):
         self.assertNotIn("private-password-and-query", response.text)
         self.assertEqual(database.readiness_calls, 1)
 
+
+ 
+    def test_readiness_uses_stable_sanitized_reasons_for_typed_failures(self) -> None:
+        failures = (
+            (PostgreSQLTargetMismatchError(), "database_target_mismatch"),
+            (ReadinessUnavailableError(), "readiness_unavailable"),
+        )
+        for error, reason in failures:
+            with self.subTest(reason=reason):
+                adapters, database = synthetic_adapters()
+                database.readiness_error = error
+                server = create_server(
+                    adapters,
+                    auth_settings=synthetic_auth_settings(),
+                    settings=synthetic_settings(),
+                )
+
+                with TestClient(
+                    server.streamable_http_app(host="127.0.0.1")
+                ) as client:
+                    response = client.get("/health/ready")
+
+                self.assertEqual(response.status_code, 503)
+                self.assertEqual(
+                    response.json(), {"status": "not_ready", "reason": reason}
+                )
+                self.assertEqual(database.readiness_calls, 1)
+
+    def test_readiness_rejects_invalid_snapshot_without_exposing_details(self) -> None:
+        adapters, database = synthetic_adapters()
+        database.readiness = object()
+        server = create_server(
+            adapters,
+            auth_settings=synthetic_auth_settings(),
+            settings=synthetic_settings(),
+        )
+
+        with TestClient(server.streamable_http_app(host="127.0.0.1")) as client:
+            response = client.get("/health/ready")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(
+            response.json(),
+            {"status": "not_ready", "reason": "readiness_snapshot_invalid"},
+        )
+        self.assertEqual(database.readiness_calls, 1)
 
 class MCPEntrypointTest(unittest.TestCase):
     def test_entrypoint_requires_adapters_instead_of_serving_empty_registry(self) -> None:
