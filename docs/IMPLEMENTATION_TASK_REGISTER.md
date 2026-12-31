@@ -919,6 +919,14 @@ The six older/uncertain Handoffs above are not being treated as disposable from 
 
 **Skill/source and verification references.** Project `AGENTS.md` was read from current main blob `c7f6e6e83898b5ae3cb95e01ba67bac12a375a16`; case index blob `728c5016cdb75467f2411a043e83c8854ccf1d02`; matching case MC-2026-004 blob `b2eecacc1e4405738be97f7e64815d73fe2f5083`; `docs/TASK_WINDOW_CONTRACT.md` blob `fca33d83432d6749973762bbd653c29e5d76aafa`; DevCoveer `devserver-simplicity` skill blob `dbc6271eecf2ba12a261bdcf6f009424cc432412`. Applicable simplicity rule: use the existing typed safe Handoff GC after exact conservative predicates; do not introduce new branch/workspace tracking or cleanup infrastructure. No code change or code-test PASS is claimed in this operations tranche.
 
+### GM-0580 execution-window checkpoint — 2026-12-31 (Launcher job `01e33b3d-4d30-4e50-9df9-38111366935d`)
+
+- **Current canonical baseline:** freshly verified `origin/main` is `13b3b46044addd375d9a16e80144d473b2529d8b`; Worklog blob after Entry 0190 is `fe6a6e1853e9f46fc527f3329788491223f15d5b3c2674d357f92b1ccf8bc098`. GM-0580 remains P0 / CHECKPOINTED.
+- **PR #184 disposition:** closed/unmerged, source `0772c2558981e5d7e09a2948cb0cdbd52962b573`, two documentation files only. It is superseded by merged PR #185 (merge `9be4c868113a7cc272c763910f5106565fb0a13a`), which is an ancestor of current main and publishes the corrected Entry 0181 after Entry 0180. PR #184's local branch ref remains as a historical pointer; its remote ref is absent, and no safe typed local-branch-delete operation is available.
+- **Preservation:** full Handoff inventory has five entries. `src_7ba8f1df40b4f0b89b770491` contains two staged document deltas and a distinct HEAD-only Goal Run Prompt delta; `src_9d0b5dfe3a491af7c459b7f9` contains two staged deltas. Both remain cleanup-unsafe and are preserved. `src_92ac3c9d4e9e316e4998b6de` remains absent with its removal receipt and uncommitted diff fate UNKNOWN. Both GM-0206 Handoffs remain preserved. The clean `src_3a8a8f756cc20e3476e1b43e` was the isolated exact-main checkpoint workspace. Dirty root checkout remains unchanged at `946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`.
+- **Task discovery:** findings remain within GM-0580's explicit ownership/ref/worktree reconciliation scope; no new GM ID or second backlog is warranted. No source changes, tests, PG/Kaggle, deployment, restore or production acceptance are claimed.
+- **Next:** compare the actual staged Worklog/Register bytes in `src_7ba...` and `src_9d0...` with current canonical files, map their exact operations to Task/attempt owners, then reconcile the `src_92ac...` evidence gap and continue per-ref branch/worktree classification. Do not publish unaccepted staged changes or delete unresolved refs/workspaces. Overall Goal remains incomplete.
+
 
 ### GM-0580 execution-window checkpoint — 2026-12-31 (Launcher job `bb8ba762-a1c3-4e01-b54f-78257e9943da`)
 
