@@ -3948,7 +3948,7 @@ These are architecture review findings, not provider/target acceptance. Both rev
 **Canonical source and existing case register.**
 - Repository: onedayonemasterpiece/goal-memory-mcp; exact fetched origin/main base: f017880081ecbe19b83419c964f01872d3dc16e2.
 - The real management case register already existed on canonical main at docs/case-studies/INDEX.md (pre-change blob 4e32696a20eba69fef883ab1b98dee73034e6a6c). It was not necessary to import or duplicate another register. Existing MC-2026-002 records the narrower detached Source Handoff publication-blocker defect; it does not cover the systemic rule that accepted implementation must become part of the integrated product baseline.
-- Added MC-2026-004, docs/case-studies/agentic-branch-accumulation-main-integration-2026-12-31.md (11,544 bytes; SHA-256 877689c85c26817f53960b8fbfbc72eff95688785fc66b418394de8728c90318), and indexed it in docs/case-studies/INDEX.md (new SHA-256 e9427ced03820caf8366bf417ba7e1a3fef843216930bf06d5c714c3bc9a31e3). README now links to MC-2026-004 (SHA-256 bb191c1c85b3834bba577a09648df0824f9037acb5052fdc3f755653464ba247).
+- Added MC-2026-004, docs/case-studies/agentic-branch-accumulation-main-integration-2026-12-31.md (11,536 bytes; final SHA-256 5dd0b37d1484f7807c80184045d904c670e9673fc67ddd5f3b805330fa8094be), and indexed it in docs/case-studies/INDEX.md (new SHA-256 e9427ced03820caf8366bf417ba7e1a3fef843216930bf06d5c714c3bc9a31e3). README now links to MC-2026-004 (SHA-256 bb191c1c85b3834bba577a09648df0824f9037acb5052fdc3f755653464ba247).
 - The case distinguishes owner-supplied observations from directly inspected current facts and from causal interpretation. It records the existing rule gap and the distinction from MC-2026-002. It states non-claims and does not authorize indiscriminate deletion.
 
 **Current-state evidence at selection.**
@@ -3978,3 +3978,15 @@ These are architecture review findings, not provider/target acceptance. Both rev
 - The canonical physical checkout and its six modified tracked/four untracked paths remain unchanged. The new isolated workspace is handoff src_71194d5f78e351ef46ea601f at the exact fetched main base f017880081ecbe19b83419c964f01872d3dc16e2.
 - No separate registry, scheduler, manager, queue, lease, daemon, role or reviewer process was introduced. The branch reconciliation remains owned by GM-0580; every branch disposition, merge and deletion must be evidenced there before the task can be accepted.
 - Overall product Goal remains active/incomplete. No production deploy, PostgreSQL/Kaggle action or final ChatGPT MCP connection occurred in this window.
+
+## Entry 0178 — 2026-12-31 — MC-2026-004 / GM-0580 canonical publication receipt
+
+**Publication.**
+- PR [#181](https://github.com/onedayonemasterpiece/goal-memory-mcp/pull/181), title: docs: record continuous main integration case and branch cleanup task. Source branch chatgpt/mc2026-004-main-integration-and-gm0580-20261231; source commit 674125a4b13a5ac4ddf3a72a443ee26c23230a5c; exact base f017880081ecbe19b83419c964f01872d3dc16e2. Squash-merged 2026-12-31T09:55:40Z; canonical merge SHA 4d1997f65f2ba9a3bb1bda5c426501ba146f1365.
+- Independent GitHub readback: refs/heads/main resolves to 4d1997f65f2ba9a3bb1bda5c426501ba146f1365; PR state closed, merged=true and merge_commit_sha equals that value. Compare from base f017880081ecbe19b83419c964f01872d3dc16e2 to merge is one commit ahead, zero behind, exactly eight intended files.
+- Canonical-main file readback confirms MC-2026-004 file blob b2eecacc1e4405738be97f7e64815d73fe2f5083; case index blob 728c5016cdb75467f2411a043e83c8854ccf1d02; README blob 55ed0bb75da930ba81a3bf3e47a43d76602f56be; AGENTS.md blob c7f6e6e83898b5ae3cb95e01ba67bac12a375a16; Task Window Contract blob fca33d83432d6749973762bbd653c29e5d76aafa; Goal Run Prompt blob 92945686e1fc45b09945b3348ed5af7dde7164b7; task register blob 8bc77957e6e2d60a826900f6fdaa4af4a9965969. The Worklog already included Entry 0177 in pre-receipt blob 2af1bb1a3a21592a62e4c24b677e468f0a184b45; this Entry 0178 records the final merge receipts.
+- PR had zero reviews, review threads, commit status entries and pull_request workflow runs. No hosted CI or code test is claimed; changes are documentation/register only. Branch-protection read API was not accessible to the integration (403), so the repository's existing PR/squash route was used rather than assuming direct-main permission.
+- The task-register row still records GM-0580 as P0 / READY. No branch/worktree cleanup or historical feature-branch merge/delete was performed by this documentation change.
+
+**Acceptance boundary.**
+- The case, index, instructions and GM-0580 are now in canonical main and independently read back. The separate GM-0580 task owns the actual branch-by-branch integration and safe-cleanup work. Overall product Goal remains active/incomplete (goal_done=false).
