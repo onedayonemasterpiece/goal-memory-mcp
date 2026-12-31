@@ -178,11 +178,11 @@ class MigrationTests(unittest.TestCase):
         first = apply_migrations(database, migration_dir)
         second = apply_migrations(database, migration_dir)
 
-        self.assertEqual(first.current_version, 3)
-        self.assertEqual(first.applied_versions, (1, 2, 3))
-        self.assertEqual(second.current_version, 3)
+        self.assertEqual(first.current_version, 4)
+        self.assertEqual(first.applied_versions, (1, 2, 3, 4))
+        self.assertEqual(second.current_version, 4)
         self.assertEqual(second.applied_versions, ())
-        self.assertEqual([row["version"] for row in database.rows], [1, 2, 3])
+        self.assertEqual([row["version"] for row in database.rows], [1, 2, 3, 4])
         identity_ddl = [
             statement
             for statement in database.statements
@@ -264,6 +264,85 @@ class MigrationTests(unittest.TestCase):
         self.assertNotIn("GRANT EXECUTE", accessor_sql)
         self.assertNotIn("goal_memory_reader", accessor_sql)
         self.assertNotIn("goal_memory_writer", accessor_sql)
+
+        memory_entry_ddl = [
+            statement
+            for statement in database.statements
+            if "CREATE TABLE goal_memory.memory_entries (" in statement
+        ]
+        self.assertEqual(len(memory_entry_ddl), 1)
+        memory_entry_sql = " ".join(memory_entry_ddl[0].split())
+        for clause in (
+            "memory_id TEXT PRIMARY KEY",
+            "principal_ref TEXT NOT NULL",
+            "scope TEXT NOT NULL CHECK (scope IN ('global', 'project', 'role'))",
+            "project_id TEXT",
+            "goal_id TEXT",
+            "role_keys TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[]",
+            "content TEXT NOT NULL CHECK (char_length(content) BETWEEN 1 AND 16000)",
+            "author_label TEXT NOT NULL",
+            "content_sha256 CHAR(64) NOT NULL",
+            "memory_entries_scope_fields_ck",
+            "memory_entries_role_keys_ck",
+        ):
+            self.assertIn(clause, memory_entry_sql)
+        self.assertIn("author_label IN ('assertion', 'observation', 'inference', 'unknown')", memory_entry_sql)
+        self.assertIn("scope = 'global'", memory_entry_sql)
+        self.assertIn("scope = 'project'", memory_entry_sql)
+        self.assertIn("scope = 'role'", memory_entry_sql)
+        self.assertIn("cardinality(role_keys) BETWEEN 1 AND 8", memory_entry_sql)
+        self.assertNotIn("'verified'", memory_entry_sql)
+        self.assertNotIn("'accepted_decision'", memory_entry_sql)
+
+        source_ref_ddl = [
+            statement
+            for statement in database.statements
+            if "CREATE TABLE goal_memory.memory_source_refs (" in statement
+        ]
+        self.assertEqual(len(source_ref_ddl), 1)
+        source_ref_sql = " ".join(source_ref_ddl[0].split())
+        for clause in (
+            "memory_id TEXT NOT NULL",
+            "ordinal SMALLINT NOT NULL CHECK (ordinal BETWEEN 0 AND 15)",
+            "reference_type TEXT NOT NULL",
+            "reference_id TEXT NOT NULL",
+            "source_revision TEXT",
+            "PRIMARY KEY (memory_id, ordinal)",
+            "FOREIGN KEY (memory_id)",
+            "ON DELETE RESTRICT",
+            "'repo_file'",
+            "'git_commit'",
+            "'provider_operation'",
+            "'message'",
+            "'artifact'",
+            "'external_uri'",
+            "'other'",
+        ):
+            self.assertIn(clause, source_ref_sql)
+
+        indexes = "\\n".join(
+            statement
+            for statement in database.statements
+            if "CREATE INDEX memory_entries_" in statement or "CREATE UNIQUE INDEX memory_source_refs_" in statement
+        )
+        for index_name in (
+            "memory_source_refs_identity_uidx",
+            "memory_entries_principal_scope_created_idx",
+            "memory_entries_project_goal_created_idx",
+            "memory_entries_role_keys_gin_idx",
+            "memory_entries_content_fts_gin_idx",
+            "memory_source_refs_lookup_idx",
+        ):
+            self.assertIn(index_name, indexes)
+        self.assertIn("USING GIN (to_tsvector('simple', content))", indexes)
+        self.assertIn("USING GIN (role_keys)", indexes)
+        self.assertIn("COALESCE(source_revision, '')", indexes)
+
+        immutable_triggers = "\\n".join(database.statements)
+        self.assertIn("CREATE TRIGGER memory_entries_are_immutable", immutable_triggers)
+        self.assertIn("CREATE TRIGGER memory_source_refs_are_immutable", immutable_triggers)
+        self.assertNotIn("CREATE TABLE goal_memory.domain_events", immutable_triggers)
+        self.assertNotIn("CREATE TABLE goal_memory.memory_projection", immutable_triggers)
 
 
 if __name__ == "__main__":
