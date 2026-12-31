@@ -3824,3 +3824,37 @@ These are architecture review findings, not provider/target acceptance. Both rev
   - `continuations/goal-memory-coordination-mcp/WORKING_MEMORY.md` at merge: blob `40e7881301c1ea618c854432e31253153315d0c9`, 888,351 bytes; contains Entry 0171.
 - GitHub compare reported one source commit ahead / zero behind and exactly those four paths. PR had no reviews or review threads; its commit had no `pull_request` workflow runs and no combined status checks. Local synthetic tests in Entry 0171 are the available test evidence; there was no hosted CI PASS.
 - This is canonical source publication only. It is not PostgreSQL, role/grant, backup/restore, Kaggle, target deployment, performance or live MCP endpoint acceptance. GM-0015 remains P0 / CHECKPOINTED / NOT ACCEPTED; overall Goal remains incomplete (`goal_done=false`).
+
+## Entry 0173 — 2026-12-31 — GM-0554 action.next implementation-owner crosswalk and independent-review route receipt
+
+**Window and canonical source**
+- Launcher job: `5c75fd02-2785-4991-baa6-47a023dbd865` (STARTED; terminal report pending).
+- Canonical repository: `onedayonemasterpiece/goal-memory-mcp`; current `main` at `d9bdd600ef42eed7d326bd9720e4bed6b6e559ea` (verified both GitHub `refs/heads/main` and DevCoveer `origin/main`).
+- The physical checkout `/home/dev/projects/goal-memory-mcp` remained dirty on `chatgpt/gm0204-health-readiness-20261229`, HEAD `946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`; all tracked/untracked changes were preserved. No reset, stash, clean, switch or overwrite.
+- Isolated DevCoveer Source Handoff: `src_c1fdc434a20abc041ad83fe7`, exact base `d9bdd600ef42eed7d326bd9720e4bed6b6e559ea`, empty patch SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`, clean detached HEAD at base, workspace digest `ec18ee9bb143bdc4ec105ba13a0c65849d1d3d8a5c8266f441a9056a48a3695f`.
+- Selected existing `GM-0554` (P0 / CHECKPOINTED); all listed prerequisites remain ACCEPTED. No new Task is eligible until the independent design acceptance is obtained.
+
+**Source-grounded cross-contract review**
+- Candidate before this window: `docs/design/role-vs-task-action-selection-contract.md`, Git blob `45a353300f37b4cd99ff74b97871f833a54e5f43`.
+- Candidate after the crosswalk correction: Git blob `f66273490a5d9ac32384b8658f82f4a7b8e5266a`, 41,151 UTF-8 bytes / 404 lines; raw file SHA-256 `920dbb372aec01f4467711b541e7cad2469ab00d88acd8c491a8f22bb125f90c`; 90 Markdown table lines.
+- Re-read owner requirement master §10.5, candidate §§9–13, and current-main contracts for MCP bootstrap/read projections, Task lifecycle/DAG, GM-0210 record mapping, control/authz/idempotency, role suitability, and milestone applicability; source pins are recorded in the candidate and this Worklog.
+- Material omission found in §10 implementation crosswalk: no existing Task explicitly owns the request-level `action.next` selector/handler itself. GM-0401/0402 own Goal and Task CRUD/read boundaries; GM-0404 owns Role claim/attempt/checkpoint services; GM-0413 owns Task-only readiness and `task.next`. Those are components, not the general selector. Updated the candidate crosswalk with one conditional linked `[IMPLEMENTATION]` Task for the read-only `action.next` union/selection orchestration, explicitly deferred until GM-0554 is independently accepted. The child will compose the existing owners and preserve their mutation authority; it is not a second dispatcher or queue.
+- The GOAL_ROLE target extension remains a logical extension of GM-0210's canonical claim/attempt/checkpoint/domain-event records; no physical DDL, service or live PG behavior is claimed. GM-0404 remains the base implementation owner for Role claims/attempts; a separate Role persistence child is not pre-created unless the accepted review proves it cannot fit GM-0404.
+- Case-study index has no matching Role-versus-Task selection case; RKB runtime-control case MC-2026-003 is not applicable.
+
+**Independent review attempts and evidence**
+- Kimi K3 request key `gm0554-review-kimi-20261231-r1` failed before dispatch with `OpenCode model is unavailable: nvidia/moonshotai/kimi-k3`. The current register already records the same unavailable-provider failure from an earlier attempt; this repetition adds no new evidence and is not a verdict.
+- GPT-6 Luna High read-only consultation: task `dvt_ef60dc0f87c240d2a14cd4548b0cf63b`, `provided_only` bundle of 68,450 characters with candidate and exact source pins, ended `worker_lost`; no visible review content or verdict. Consultation artifact SHA-256 `e1241ddeaf5364d25626c0485e96d2d0698d1f4a9453cc9a3c0c0c6fa4807ffb`, 375 bytes. No ACCEPT/AMEND/REVISE is inferred; GM-0554 remains CHECKPOINTED.
+
+**Task discovery and disposition**
+- `GM-0554`: covers the crosswalk omission and independent-review prerequisite. Candidate and existing register row updated in place. No separate child created before design acceptance; the conditional `action.next` implementation child is explicitly linked in §10 for creation after acceptance.
+- `GM-0015`: no new local readiness defect found; current main already has liveness/readiness HTTP contracts and synthetic tests. Real GoalMemoryDatabase/provider, PG target, recovery, Kaggle and deployment proof remain in this existing task and its existing owners; no duplicate.
+- `GM-0206`: target-owned roles/accessor/grants and authorized Kaggle target remain UNKNOWN within this existing task; the older dirty Handoff is stale relative to current main and was not merged or modified.
+- All material findings are thus covered by existing IDs; no new task ID or second backlog is warranted.
+
+**Verification boundary**
+- This is a documentation-only architecture/crosswalk correction. No code test, migration, PostgreSQL, Kaggle, deployment or ChatGPT MCP connection operation was run in this window. Canonical readback and publication receipts must be added after the source Handoff is committed and merged.
+- Overall Goal remains active/incomplete: `goal_done=false`.
+
+**Next action**
+- Obtain a working owner-permitted independent architecture reviewer route that returns a visible verdict. Only after ACCEPT should the conditional `action.next` implementation Task be created in the single canonical register; review-driven corrections or rejections must be applied first.
