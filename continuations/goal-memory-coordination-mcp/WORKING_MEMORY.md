@@ -4862,3 +4862,31 @@ Continue from the fetched canonical main baseline `9be4c868113a7cc272c763910f510
 
 **Verification boundary**
 - This window performed exact remote branch-reference cleanup and source/main readback. No application source changed and no new automated code tests ran. No PostgreSQL/Kaggle operation, target role/grant change, migration, BGE/restore action, deployment, live MCP acceptance or final ChatGPT MCP connection is claimed. Overall Goal remains active/incomplete (`goal_done=false`).
+
+## Worklog Entry 0215 — 2027-01-01 — GM-0302 strict raw memory.append input validation
+
+**Launcher, task and workspace**
+- Launcher job `31e18da2-f404-4262-a2d3-5e21d51ebd43`; this window resumed the existing P0/CHECKPOINTED Task GM-0302. The canonical repository is `onedayonemasterpiece/goal-memory-mcp`, default branch `main`.
+- The physical canonical checkout remains `/home/dev/projects/goal-memory-mcp`, branch `chatgpt/gm0204-health-readiness-20261229` at `946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`, with six modified tracked files and four untracked paths, digest `3a61ab97f4286ffc31dfc808ad5e2abd12647df445884c8fd500d076e1f49e9f`. It was not edited, staged, switched, reset, stashed, cleaned or replaced.
+- The exact GM-0302 worktree was Handoff `src_7b59a60f8ecc5dfe47aba74b`, initially detached at `6739157e3c8e6b50c53ea3fee5008f0a9e0c0c8c`; only `src/goal_memory_mcp/runtime.py` and `tests/test_mcp_server.py` were modified. The candidate commit is `65183686390afcc3a896a9faea670e6f8f766e11` on `chatgpt/gm0302-guard-candidate-20270101`.
+- Current `main` at integration preparation was `93161842a7a75500ea1ca883258c3f6c0145a4a0`, a descendant of `6739157e...`; compare showed two ahead, zero behind, and only the Worklog and task-register documents changed. GitHub `GET /branches/main` reported `protected=false`; repository permissions include `push=true`; the repository ruleset list was empty. No branch protection or checks were bypassed.
+- Read the exact approved `devserver-simplicity` procedure from `onedayonemasterpiece/codex-devcoveer-mcp/skills/devserver-simplicity/SKILL.md` (blob `dbc6271eecf2ba12a261bdcf6f009424cc432412`, source main commit recorded as `7300851ec458a4d0f6172d456b8630724dda0cb1`). Applied its reuse-first/minimal-diff rule: use the already-existing MCP server middleware seam, add one distinguishing red/green test, and do not add a service, SDK monkey-patch, retry layer or separate validation subsystem.
+
+**Finding and implementation**
+- The accepted memory-tool contract rejects undeclared input properties. The Pydantic `MemoryAppendCommand` already used `extra=forbid`, but source inspection of the pinned SDK `mcp==2.4.1` showed its generated `ArgModelBase` defaults to `extra=ignore`, silently dropping unknown raw JSON keys before the tool handler. Before the fix, the raw-extra regression probe was accepted instead of rejected.
+- Added a narrow async middleware in `src/goal_memory_mcp/runtime.py`. It inspects only `tools/call` requests named `memory.append`, compares raw argument keys to `MemoryAppendCommand.model_fields`, and raises a non-echoing `MCPError(-32602)` before verified-principal resolution or the DB adapter. It uses the SDK's existing public `MCPServer.middleware` hook and does not change the advertised tool schema or business/PG contract.
+- Added `test_memory_append_rejects_undeclared_raw_properties_before_resolution` in `tests/test_mcp_server.py`. It sends one undeclared raw property, finds the JSON-RPC `-32602` through the in-memory client's `ExceptionGroup` wrapper, and asserts both the principal resolver and append adapter were never called.
+- Final source SHA-256: `runtime.py` `5008db0cc5380ad9ace6756006c99a21f48449cde3ddbf089b23aacd86f83da1`; `test_mcp_server.py` `01da9f5580cb95d56ca02f56820c606377d38ab9b4afdb8a127fee24594b37dd`. No other application source or tests changed.
+
+**Verification receipts**
+- Focused `python -m unittest discover -s tests -p test_mcp_server.py -v`: 18/18 PASS, DevCoveer operation `op_a50c8737c1852a6429432a95`.
+- Full `python -m unittest discover -s tests -v`: 101/101 PASS, exit 0, DevCoveer operation `op_51457e7737caf9e989466087` (47,139 ms). This includes the package-install smoke test and synthetic PostgreSQL/migration/identity/readiness tests using fakes.
+- The candidate branch commit `65183686390afcc3a896a9faea670e6f8f766e11` contains the exact tested source and test changes. The test PASS is local/synthetic evidence only; it is not PostgreSQL, Kaggle, permissions, production, performance or deployment acceptance.
+
+**Task discovery and disposition**
+- The unknown raw-property behavior was already the explicit GM-0302 checkpoint question. It is resolved within GM-0302; no child or duplicate task is necessary. Register GM-0302 remains P0/CHECKPOINTED / NOT ACCEPTED because dependency GM-0015 is still P0/CHECKPOINTED. The command/adapter boundary is not a canonical PG append transaction or production membership proof.
+- GM-0303 remains OPEN for the atomic canonical PG append; GM-0304 remains OPEN for commit/ACK/reconnect reconciliation; GM-0524 retains principal/membership persistence; GM-0015 and GM-0206 retain runtime composition, real target roles/grants and target acceptance. The exact live PG/Kaggle/deployment and final ChatGPT MCP connection properties remain UNKNOWN. The ChatGPT connection is a manual owner action and was not performed.
+
+**Recovery and non-claims**
+- Fresh-main Handoff staging attempt `op_ed47f8abf846f61c3763ac8d` failed with a base-SHA collision against the existing GM-0302 Handoff. Recovery operation readback confirmed `side_effects_started=false`, rollback and collateral checks passed, no residual state, and no existing files changed. The request was not replayed; the existing Handoff was preserved and used.
+- No other task/worktree owner was changed. No Kaggle, PostgreSQL, migration, production runtime, deployment or external RKB operation was invoked. Overall Goal remains active/incomplete (`goal_done=false`).
