@@ -12,6 +12,7 @@ from goal_memory_mcp.config import Settings
 from goal_memory_mcp.postgres import PostgreSQLRuntimeDatabases
 from goal_memory_mcp.runtime import (
     PostgreSQLPrincipalResolver,
+    PostgreSQLReadinessDatabase,
     compose_postgres_runtime_adapters,
 )
 
@@ -58,7 +59,9 @@ class PostgreSQLRuntimeCompositionTests(unittest.TestCase):
             settings=settings(),
         )
 
-        self.assertIs(adapters.database, self.database)
+        self.assertIsInstance(adapters.database, PostgreSQLReadinessDatabase)
+        self.assertIs(adapters.database._application_database, self.database)
+        self.assertIs(adapters.database._postgres_databases, self.postgres_databases)
         self.assertIs(adapters.token_verifier, self.token_verifier)
         self.assertIsInstance(adapters.principal_resolver, PostgreSQLPrincipalResolver)
         self.assertIs(adapters.principal_resolver._database, self.reader)

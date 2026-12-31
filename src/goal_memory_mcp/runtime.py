@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import AbstractContextManager
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Annotated, Any, Protocol
@@ -18,9 +19,10 @@ from starlette.responses import JSONResponse
 from . import __version__
 from .config import Settings
 from .errors import GoalMemoryError
-from .migrations import MigrationDatabase
+from .migrations import MigrationDatabase, MigrationTransaction
 from .postgres import (
     PostgreSQLRuntimeDatabases,
+    PostgreSQLTargetMismatchError,
     PsycopgGenerationBoundDatabase,
     read_principal_ref,
 )
@@ -163,8 +165,8 @@ class PostgreSQLPrincipalResolver:
             return read_principal_ref(tx, issuer=issuer, subject=subject)
 
 
-class GoalMemoryDatabase(MigrationDatabase, Protocol):
-    """Goal Memory-owned PG adapter used by the typed bootstrap read path."""
+class GoalMemoryBootstrapDatabase(MigrationDatabase, Protocol):
+    """Goal Memory-owned adapter for its authorized, coherent bootstrap read."""
 
     async def read_bootstrap(
         self,
@@ -176,15 +178,119 @@ class GoalMemoryDatabase(MigrationDatabase, Protocol):
     ) -> Mapping[str, Any]:
         """Read one authorized, bounded, coherent bootstrap projection."""
 
-    async def read_readiness(self) -> RuntimeReadinessSnapshot:
-        """Read live Goal Memory ownership, PG and runtime readiness.
 
-        The owner adapter must verify the configured target/database identity,
-        database and writer generations, PG compatibility, the exact contiguous
-        checksummed Goal Memory schema frontier, required extensions, usable
-        reader/writer pools, completed startup/recovery and worker attachment.
-        Process liveness or an RKB-owned database must never satisfy this contract.
-        """
+class GoalMemoryDatabase(GoalMemoryBootstrapDatabase, Protocol):
+    """Complete runtime-facing Goal Memory database composition."""
+
+    async def read_readiness(self) -> RuntimeReadinessSnapshot:
+        """Read live Goal Memory ownership, PG and runtime readiness."""
+
+
+class ReadinessUnavailableError(GoalMemoryError):
+    """The configured Goal Memory reader/writer pools could not be attested."""
+
+    code = "readiness_unavailable"
+
+    def __init__(self) -> None:
+        super().__init__("Goal Memory runtime readiness could not be verified.")
+
+
+class PostgreSQLReadinessDatabase:
+    """Compose the existing app adapter with live, role-specific PG readiness reads.
+
+    This wrapper opens no connections or stores. It reuses the already-created
+    reader/writer pools and preserves the application's existing transaction and
+    bootstrap ports. Extension-version, restore/recovery and indexing-worker
+    readiness remain false until their own source-owned checks exist; a successful
+    database connection never implies those independent conditions are ready.
+    """
+
+    def __init__(
+        self,
+        application_database: GoalMemoryBootstrapDatabase,
+        postgres_databases: PostgreSQLRuntimeDatabases,
+        *,
+        settings: Settings,
+    ) -> None:
+        self._application_database = application_database
+        self._postgres_databases = postgres_databases
+        self._settings = settings
+
+    def transaction(self) -> AbstractContextManager[MigrationTransaction]:
+        """Delegate the existing migration transaction boundary unchanged."""
+        return self._application_database.transaction()
+
+    async def read_bootstrap(
+        self,
+        *,
+        principal: AuthenticatedPrincipal,
+        goal_id: str,
+        known_requirement_revisions: tuple[KnownRequirementRevision, ...],
+        task_limit: int,
+    ) -> Mapping[str, Any]:
+        """Delegate the existing authorized application read unchanged."""
+        return await self._application_database.read_bootstrap(
+            principal=principal,
+            goal_id=goal_id,
+            known_requirement_revisions=known_requirement_revisions,
+            task_limit=task_limit,
+        )
+
+    async def read_readiness(self) -> RuntimeReadinessSnapshot:
+        """Attest both existing role pools and report only verified DB facts."""
+        try:
+            reader, writer = await asyncio.gather(
+                asyncio.to_thread(
+                    self._postgres_databases.reader.read_runtime_attestation
+                ),
+                asyncio.to_thread(
+                    self._postgres_databases.writer.read_runtime_attestation
+                ),
+            )
+        except PostgreSQLTargetMismatchError:
+            raise
+        except Exception:
+            raise ReadinessUnavailableError() from None
+
+        identity = reader.runtime_identity
+        if (
+            reader.database_name != writer.database_name
+            or reader.data_directory != writer.data_directory
+            or reader.postgres_major_version != writer.postgres_major_version
+            or reader.runtime_identity != writer.runtime_identity
+            or identity.target_owner != self._settings.target_owner
+            or identity.target_id != self._settings.target_id
+            or identity.database_generation != self._settings.database_generation
+            or identity.writer_generation != self._settings.writer_generation
+            or reader.database_name != self._settings.pg_database
+            or reader.data_directory != self._settings.pg_data_dir
+            or reader.postgres_major_version != self._settings.pg_major_version
+        ):
+            raise PostgreSQLTargetMismatchError()
+
+        same_frontier = reader.migration_frontier == writer.migration_frontier
+        schema_version = min(
+            reader.migration_frontier.current_version,
+            writer.migration_frontier.current_version,
+        )
+        return RuntimeReadinessSnapshot(
+            target_owner=identity.target_owner,
+            target_id=identity.target_id,
+            database_name=reader.database_name,
+            database_connected=True,
+            database_generation=identity.database_generation,
+            writer_generation=identity.writer_generation,
+            postgres_major_version=reader.postgres_major_version,
+            schema_version=schema_version,
+            schema_ready=(
+                same_frontier and reader.schema_ready and writer.schema_ready
+            ),
+            extensions_ready=False,
+            reader_pool_ready=True,
+            writer_pool_ready=True,
+            recovery_ready=False,
+            indexing_worker_ready=False,
+        )
 
 
 @dataclass(frozen=True)
@@ -197,7 +303,7 @@ class RuntimeAdapters:
 
 
 def compose_postgres_runtime_adapters(
-    database: GoalMemoryDatabase,
+    database: GoalMemoryBootstrapDatabase,
     postgres_databases: PostgreSQLRuntimeDatabases,
     token_verifier: TokenVerifier,
     *,
@@ -222,7 +328,9 @@ def compose_postgres_runtime_adapters(
         raise ValueError("an explicitly configured MCP TokenVerifier is required")
 
     return RuntimeAdapters(
-        database=database,
+        database=PostgreSQLReadinessDatabase(
+            database, postgres_databases, settings=settings
+        ),
         principal_resolver=PostgreSQLPrincipalResolver(
             reader, expected_issuer=settings.auth_issuer
         ),
@@ -307,6 +415,16 @@ def create_server(
         """Report whether the owned PG/runtime and fixed tool surface are usable."""
         try:
             snapshot = await adapters.database.read_readiness()
+        except PostgreSQLTargetMismatchError:
+            return JSONResponse(
+                {"status": "not_ready", "reason": "database_target_mismatch"},
+                status_code=503,
+            )
+        except ReadinessUnavailableError:
+            return JSONResponse(
+                {"status": "not_ready", "reason": "readiness_unavailable"},
+                status_code=503,
+            )
         except Exception:
             return JSONResponse(
                 {"status": "not_ready", "reason": "database_unavailable"},
