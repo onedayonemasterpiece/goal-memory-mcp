@@ -62,6 +62,7 @@ The initial transfer is a project-file migration, not a merge of idea-hub histor
 - [MC-2026-001 — RKB mass book-import incident](docs/case-studies/rkb-mass-book-import-incident-2026-12-28.md)
 - [MC-2026-002 — RKB Source Handoff publication blocker](docs/case-studies/rkb-source-handoff-publication-blocker-2026-12-29.md)
 - [MC-2026-003 — RKB-INT-001 runtime/task-state and orchestration failure](docs/case-studies/rkb-int001-management-control-loop-2026-12-31.md)
+- [MC-2026-004 — Agentic branch accumulation and main integration](docs/case-studies/agentic-branch-accumulation-main-integration-2026-12-31.md)
 
 
 ## Migration verification — 2026-12-28

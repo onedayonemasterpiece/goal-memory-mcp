@@ -28,6 +28,18 @@ This is an automatic responsibility. **Do not ask the owner whether to create an
 - Do not claim acceptance without the stated artifact/readback and source/test/receipt evidence. Distinguish local, synthetic, provider and production verification.
 - Keep product-specific code in this repository. Reuse existing RKB/DevCoveer infrastructure only after source/interface verification; do not invent duplicate runtime components.
 
+## Canonical main and branch lifecycle — mandatory
+
+- Treat the current canonical `origin/main` as the continuously integrated product baseline, not merely the home of the task register. At the start of every Task/window, fetch the latest default branch and inspect its actual implementation before creating or continuing a task branch; the local tracking ref can be stale.
+- The executor who owns a Task is responsible for taking its deliverable through the Task's own acceptance criteria and into canonical `main`. Do not add a routine sponsor, team-lead or separate reviewer stage. The Task's stated criteria and repository policy determine whether the result is ready to integrate.
+- Merge each independently useful, completed and verified vertical slice in the same Task/window; do not wait for the whole parent Goal or accumulate finished work in long-lived feature branches. When a proposed change is too large to meet its criteria safely, decompose it into smaller independently accepted Tasks first. Incomplete or failing work is checkpointed, not merged just to satisfy a process rule.
+- Use direct commit/push to `main` when the repository allows it and the exact checkout is safe. Use an existing PR workflow only when branch protection, required CI/review or repository policy requires it. Never bypass these requirements, force-push, or create a PR/extra reviewer merely for ceremony.
+- After merge, read the exact remote `main` ref and confirm it contains the intended merge commit; run the relevant focused tests/readback against that merged state where practical. Record source SHA, merge SHA, changed paths and verification in the existing Task checkpoint/Worklog. A candidate branch, successful push, PR-open state or merge response without remote readback is not delivery evidence. Merge is not deployment or production acceptance.
+- Keep feature branches as temporary Task workspaces. When integration is blocked by a failed criterion, conflict or repository-required check/review, preserve the candidate, record the exact blocker and next action, and leave the Task checkpointed/not accepted; continue unrelated work.
+- Remove local/remote branch refs or physical worktrees only after proving their unique changes are integrated or explicitly disposed and there is no active PR/job/writer, dirty or untracked unique content, registered owner, or unresolved Task dependency. Age, branch name, detached state or an empty PR list is not proof of disposability. Preserve uncertain work; never reset, stash, clean, force-checkout or silently replace a checkout.
+- Keep this lifecycle within the existing Goal/Task/attempt/checkpoint, Worklog, Git and DevCoveer mechanisms. Do not introduce a branch registry, cleanup service, lease, scheduler, queue, role or additional review process.
+
+
 ## Real management case library
 
 Before making a material decision about task decomposition, task/runtime lifecycle, blocker classification, recurring-window scheduling, Launcher dispatch, ownership/takeover, retry/recovery, evidence acceptance or incident/problem management, consult docs/case-studies/INDEX.md and open only the case(s) matching the normalized problem, component and symptoms. Do not read every case for an unrelated task.
