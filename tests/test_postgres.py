@@ -403,6 +403,8 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
             )
             self.assertEqual(len(executed), 4)
             self.assertIn("current_database()", executed[1][0])
+            self.assertIn("goal_memory.runtime_data_directory()", executed[1][0])
+            self.assertNotIn("current_setting('data_directory')", executed[1][0])
             self.assertIn("FROM goal_memory.runtime_identity", executed[2][0])
             self.assertIn("FROM goal_memory.schema_migrations", executed[3][0])
             self.assertEqual(pool.acquisitions, 1)
