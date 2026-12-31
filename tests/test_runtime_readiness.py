@@ -21,6 +21,7 @@ from goal_memory_mcp.runtime import (
     AuthenticatedPrincipal,
     PostgreSQLReadinessDatabase,
     ReadinessUnavailableError,
+    RuntimeReadinessSnapshot,
 )
 
 
@@ -83,12 +84,37 @@ class FakeAttester:
         return self.value
 
 
+def application_readiness(**overrides) -> RuntimeReadinessSnapshot:
+    """Build matching synthetic app readiness; never a live target observation."""
+    values = {
+        "target_owner": "synthetic-owner",
+        "target_id": "synthetic-target",
+        "database_name": "goal_memory",
+        "database_connected": True,
+        "database_generation": "synthetic-db-generation",
+        "writer_generation": "synthetic-writer-generation",
+        "postgres_major_version": 17,
+        "schema_version": 3,
+        "schema_ready": True,
+        "extensions_ready": False,
+        "reader_pool_ready": True,
+        "writer_pool_ready": True,
+        "recovery_ready": False,
+        "indexing_worker_ready": False,
+    }
+    values.update(overrides)
+    return RuntimeReadinessSnapshot(**values)
+
+
 class FakeBootstrapDatabase:
     """Synthetic application adapter used only to verify delegation."""
 
-    def __init__(self) -> None:
+    def __init__(self, readiness=None, readiness_error=None) -> None:
         self.bootstrap_calls = 0
         self.transaction_calls = 0
+        self.readiness_calls = 0
+        self.readiness = readiness or application_readiness()
+        self.readiness_error = readiness_error
 
     @contextmanager
     def transaction(self):
@@ -99,12 +125,26 @@ class FakeBootstrapDatabase:
         self.bootstrap_calls += 1
         return {"goal_id": kwargs["goal_id"], "principal": kwargs["principal"]}
 
+    async def read_readiness(self):
+        self.readiness_calls += 1
+        if self.readiness_error is not None:
+            raise self.readiness_error
+        return self.readiness
+
 
 class PostgreSQLReadinessCompositionTests(unittest.TestCase):
-    def make_adapter(self, reader_value=None, writer_value=None, *, reader_error=None):
+    def make_adapter(
+        self,
+        reader_value=None,
+        writer_value=None,
+        *,
+        reader_error=None,
+        application_value=None,
+        application_error=None,
+    ):
         self.reader = FakeAttester(reader_value, reader_error)
         self.writer = FakeAttester(writer_value)
-        self.application = FakeBootstrapDatabase()
+        self.application = FakeBootstrapDatabase(application_value, application_error)
         pools = PostgreSQLRuntimeDatabases(reader=self.reader, writer=self.writer)
         return PostgreSQLReadinessDatabase(self.application, pools, settings=settings())
 
@@ -115,6 +155,7 @@ class PostgreSQLReadinessCompositionTests(unittest.TestCase):
 
         self.assertEqual(self.reader.calls, 1)
         self.assertEqual(self.writer.calls, 1)
+        self.assertEqual(self.application.readiness_calls, 1)
         self.assertEqual(snapshot.target_owner, "synthetic-owner")
         self.assertEqual(snapshot.target_id, "synthetic-target")
         self.assertEqual(snapshot.database_name, "goal_memory")
@@ -130,6 +171,46 @@ class PostgreSQLReadinessCompositionTests(unittest.TestCase):
         self.assertFalse(snapshot.extensions_ready)
         self.assertFalse(snapshot.recovery_ready)
         self.assertFalse(snapshot.indexing_worker_ready)
+
+    def test_propagates_matching_application_owned_capabilities(self) -> None:
+        capabilities = application_readiness(
+            extensions_ready=True,
+            recovery_ready=True,
+            indexing_worker_ready=True,
+        )
+        adapter = self.make_adapter(application_value=capabilities)
+
+        snapshot = asyncio.run(adapter.read_readiness())
+
+        self.assertTrue(snapshot.schema_ready)
+        self.assertTrue(snapshot.extensions_ready)
+        self.assertTrue(snapshot.recovery_ready)
+        self.assertTrue(snapshot.indexing_worker_ready)
+        self.assertEqual(self.application.readiness_calls, 1)
+
+    def test_application_generation_mismatch_fails_closed(self) -> None:
+        stale = application_readiness(database_generation="stale-generation")
+        adapter = self.make_adapter(application_value=stale)
+
+        with self.assertRaises(PostgreSQLTargetMismatchError):
+            asyncio.run(adapter.read_readiness())
+
+    def test_application_readiness_failure_is_sanitized(self) -> None:
+        adapter = self.make_adapter(
+            application_error=RuntimeError("private recovery provider detail")
+        )
+
+        with self.assertRaises(ReadinessUnavailableError) as raised:
+            asyncio.run(adapter.read_readiness())
+
+        self.assertNotIn("private recovery provider detail", str(raised.exception))
+
+    def test_non_boolean_application_capability_is_not_accepted(self) -> None:
+        invalid = application_readiness(recovery_ready=1)
+        adapter = self.make_adapter(application_value=invalid)
+
+        with self.assertRaises(ReadinessUnavailableError):
+            asyncio.run(adapter.read_readiness())
 
     def test_partial_migration_frontier_is_not_ready(self) -> None:
         partial = attestation(frontier=MigrationFrontier(2, 3))

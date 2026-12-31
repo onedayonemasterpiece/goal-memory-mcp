@@ -196,18 +196,18 @@ class ReadinessUnavailableError(GoalMemoryError):
 
 
 class PostgreSQLReadinessDatabase:
-    """Compose the existing app adapter with live, role-specific PG readiness reads.
+    """Compose app-owned capability checks with live, role-specific PG attestation.
 
-    This wrapper opens no connections or stores. It reuses the already-created
-    reader/writer pools and preserves the application's existing transaction and
-    bootstrap ports. Extension-version, restore/recovery and indexing-worker
-    readiness remain false until their own source-owned checks exist; a successful
-    database connection never implies those independent conditions are ready.
+    This wrapper opens no pools or stores. It reuses the already-created reader and
+    writer pools, delegates bootstrap and migration transactions unchanged, and
+    accepts extension, recovery and indexing readiness only from the existing
+    application readiness port when its target and generations match the PG facts.
+    A successful database connection never implies those conditions are ready.
     """
 
     def __init__(
         self,
-        application_database: GoalMemoryBootstrapDatabase,
+        application_database: GoalMemoryDatabase,
         postgres_databases: PostgreSQLRuntimeDatabases,
         *,
         settings: Settings,
@@ -237,20 +237,24 @@ class PostgreSQLReadinessDatabase:
         )
 
     async def read_readiness(self) -> RuntimeReadinessSnapshot:
-        """Attest both existing role pools and report only verified DB facts."""
+        """Compose source-owned capability checks with both live PG attestations."""
         try:
-            reader, writer = await asyncio.gather(
+            reader, writer, application = await asyncio.gather(
                 asyncio.to_thread(
                     self._postgres_databases.reader.read_runtime_attestation
                 ),
                 asyncio.to_thread(
                     self._postgres_databases.writer.read_runtime_attestation
                 ),
+                self._application_database.read_readiness(),
             )
         except PostgreSQLTargetMismatchError:
             raise
         except Exception:
             raise ReadinessUnavailableError() from None
+
+        if not isinstance(application, RuntimeReadinessSnapshot):
+            raise ReadinessUnavailableError()
 
         identity = reader.runtime_identity
         if (
@@ -265,8 +269,22 @@ class PostgreSQLReadinessDatabase:
             or reader.database_name != self._settings.pg_database
             or reader.data_directory != self._settings.pg_data_dir
             or reader.postgres_major_version != self._settings.pg_major_version
+            or application.target_owner != identity.target_owner
+            or application.target_id != identity.target_id
+            or application.database_name != reader.database_name
+            or application.database_generation != identity.database_generation
+            or application.writer_generation != identity.writer_generation
+            or application.postgres_major_version != reader.postgres_major_version
         ):
             raise PostgreSQLTargetMismatchError()
+
+        capability_flags = (
+            application.extensions_ready,
+            application.recovery_ready,
+            application.indexing_worker_ready,
+        )
+        if not all(isinstance(value, bool) for value in capability_flags):
+            raise ReadinessUnavailableError()
 
         same_frontier = reader.migration_frontier == writer.migration_frontier
         schema_version = min(
@@ -285,11 +303,11 @@ class PostgreSQLReadinessDatabase:
             schema_ready=(
                 same_frontier and reader.schema_ready and writer.schema_ready
             ),
-            extensions_ready=False,
+            extensions_ready=application.extensions_ready,
             reader_pool_ready=True,
             writer_pool_ready=True,
-            recovery_ready=False,
-            indexing_worker_ready=False,
+            recovery_ready=application.recovery_ready,
+            indexing_worker_ready=application.indexing_worker_ready,
         )
 
 
@@ -303,7 +321,7 @@ class RuntimeAdapters:
 
 
 def compose_postgres_runtime_adapters(
-    database: GoalMemoryBootstrapDatabase,
+    database: GoalMemoryDatabase,
     postgres_databases: PostgreSQLRuntimeDatabases,
     token_verifier: TokenVerifier,
     *,
