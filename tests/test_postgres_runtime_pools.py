@@ -180,6 +180,20 @@ class PostgreSQLRuntimePoolFactoryTests(unittest.TestCase):
         self.assertTrue(reader_pool.closed)
         self.assertTrue(writer_pool.closed)
 
+    def test_reader_open_failure_closes_reader_and_redacts_driver_error(self) -> None:
+        SyntheticConnectionPool.fail_application_name = "goal-memory-mcp-reader"
+
+        with self.assertRaises(PostgreSQLUnavailableError) as raised:
+            open_postgres_runtime_databases(make_settings())
+
+        self.assertNotIn("password", raised.exception.message.lower())
+        (reader_pool,) = SyntheticConnectionPool.instances
+        self.assertEqual(len(SyntheticConnectionPool.instances), 1)
+        self.assertTrue(reader_pool.closed)
+        self.assertEqual(
+            reader_pool.open_calls, [{"wait": True, "timeout": 10.0}]
+        )
+
     def test_migration_pool_uses_an_explicit_trusted_role(self) -> None:
         settings = make_settings()
 
