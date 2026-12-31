@@ -3916,3 +3916,24 @@ These are architecture review findings, not provider/target acceptance. Both rev
 
 **Task/Goal disposition.**
 - PR #178 only publishes evidence for existing GM-0206 / GM-0015; it does not change task acceptance or status and creates no new Task. Actual target role/grant proof and same-run live PostgreSQL readback remain UNKNOWN. The persistent Goal remains incomplete (goal_done=false).
+
+
+## Entry 0177 — 2026-12-31 — GM-0206 / GM-0015 full local regression verification
+
+**Source and execution identity.**
+- Launcher window: `236b84f0-4626-49ee-a608-410f83e050c4`.
+- Canonical repository: `onedayonemasterpiece/goal-memory-mcp`; exact `refs/heads/main` at source-read time: `6322828a74efde0a17d780f7a24767cc4176e443`, tree `3ab840e3874d0c2a0d439b2ea7fc13bf54b33d12`.
+- Test workspace: clean inactive DevCoveer Source Handoff `src_4232484d6d697ad7d97f019b`, HEAD `899101e785543a66ae2e18b941267e7e0b846de4`, detached; complete `worktree_compare` reported all 107 tracked paths `same_as_target` against current `origin/main`. The workspace remained clean before/after; tracked diff SHA-256 was the empty-tree digest `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`. The canonical dirty checkout and every other unique/dirty Handoff were left untouched. Only ignored `.venv` was created in the clean Handoff.
+
+**Executable local verification.**
+- Editable install: DevCoveer job `job_786eca9fed267f47cdcd619b`, operation `op_47647784b4bc0262a07d1932`, terminal `succeeded`, exit 0, 58.607 s. It installed repository package `goal-memory-mcp==0.1.0` from `pyproject.toml`, including `mcp==2.4.1` and `psycopg==3.3.11`. Editable wheel SHA-256: `1b72d955f9dfb8591c5cb0ffae2eed77954b7bf42824fc4d11ab3d2f4083bf4e`.
+- Full suite: exact command `python -m unittest discover -s tests -v`; DevCoveer job `job_a93a8b1e3641476b7176ba23`, operation `op_13f54fc55e20127ed5756c8c`, terminal `succeeded`, exit 0. Output: `Ran 85 tests in 86.090s`, `OK`. Coverage exercised configuration, Goal record reads, MCP entrypoint/HTTP authentication/liveness/readiness/bootstrap, migration frontier and migration rollback/idempotency, package install/import, PostgreSQL runtime attestation and transactions, trusted runtime identity provisioning, reader/writer/migration pool fencing, principal resolution and runtime composition/readiness. No test failure was observed.
+- Test fakes/injected adapters are synthetic. This PASS proves local logic and package install only. It does not prove target PostgreSQL version/role grants, real persistence, Kaggle target availability, deployed service, inbound route, restore or production domain readback.
+
+**Task discovery and disposition.**
+- Selected existing P0 checkpoints `GM-0206` (least-privilege PostgreSQL grants/attestation) and `GM-0015` (runtime adapter/readiness composition), with cross-cutting test evidence linked to existing `GM-0501`. The complete current register was checked; no distinct defect or required deliverable was exposed by the 85 tests. No child Task is warranted: this result is within the existing GM-0501 test-baseline scope, while live role/grant/runtime acceptance remains with GM-0206/GM-0015 and is not made green by synthetic tests.
+- `GM-0501` remains P0 / OPEN; its broader acceptance matrix is not complete. `GM-0206` and `GM-0015` remain P0 / CHECKPOINTED / NOT ACCEPTED. No task was marked DONE or ACCEPTED.
+- Material owner boundary remains separate: `GM-0579` is accepted analysis; `GM-0514` is BLOCKED_OWNER pending either written Kaggle confirmation for the exact persistent MCP + PostgreSQL host/ingress workload or owner selection of a different explicitly permitted host. Do not treat this policy/host UNKNOWN as a technical PASS, and continue local work independent of it.
+- Final ChatGPT MCP connection remains a manual owner action. Overall product Goal is incomplete (`goal_done=false`).
+
+**Next bounded action.** Resume the nearest independent local critical-path increment after reconciling current main/register and any newer receipts; do not claim live target readiness until the exact authorized host, PG owner/roles and same-run target attestation/readback are evidenced.
