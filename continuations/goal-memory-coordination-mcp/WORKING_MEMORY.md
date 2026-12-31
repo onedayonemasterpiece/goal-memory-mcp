@@ -3810,3 +3810,17 @@ These are architecture review findings, not provider/target acceptance. Both rev
 - No Goal or milestone acceptance is inferred from this window, test count, commit or provider status. The remaining production provider/recovery proof and deployment policy constraints remain UNKNOWN/owner-bound as recorded by existing tasks.
 
 **Next action.** Continue GM-0015 by implementing or binding the real target-owned GoalMemoryDatabase readiness/bootstrap adapter only against verified target owner, credentials, role/grants and restore/recovery receipts. Coordinate exact serving/migrator/accessor proof with GM-0206, principal/project bootstrap with GM-0524, and the independent backup/cold-restore proof with GM-0503. Preserve fail-closed readiness until those receipts exist. The final ChatGPT MCP connection is still a manual owner action. Overall Goal remains incomplete (`goal_done=false`).
+
+## Entry 0172 — GM-0015 PR #174 canonical publication receipt — 2026-12-31
+
+**Canonical publication.**
+- PR [#174](https://github.com/onedayonemasterpiece/goal-memory-mcp/pull/174), "fix: compose source-owned runtime readiness", squash-merged on 2026-12-31 at `06:35:03Z`.
+- Exact source branch: `chatgpt/gm0015-readiness-capability-bridge-20261231`; source commit `ea87c508bcaa3f195338cfca939e33253cb7a6ba`; exact base `2893bd53811c978aa29a882b020d356417bd9a42`; canonical merge commit `a32b31a34ae86f44b2be8ad6da6efe9c421a6d57`.
+- Independent post-merge DevCoveer readback returned fresh `refs/heads/main = a32b31a34ae86f44b2be8ad6da6efe9c421a6d57`. The local `refs/remotes/origin/main` was subsequently fetched to this same SHA via operation `op_8ca6521a3272bbc199fcaa98`; fetch did not update the dirty canonical checkout.
+- GitHub readback of all four intended files from canonical `main`:
+  - `src/goal_memory_mcp/runtime.py`: blob `2fa643c5fd800c064ff1ba85a7b97ebb22c58388`, 21,938 bytes.
+  - `tests/test_runtime_readiness.py`: blob `6249a4f18dc2a07953a20621591e547dec16c118`, 10,590 bytes.
+  - `docs/IMPLEMENTATION_TASK_REGISTER.md`: blob `1970b3ab4f6147ece87164c31aee46931e3f9d01`, 429,112 bytes.
+  - `continuations/goal-memory-coordination-mcp/WORKING_MEMORY.md` at merge: blob `40e7881301c1ea618c854432e31253153315d0c9`, 888,351 bytes; contains Entry 0171.
+- GitHub compare reported one source commit ahead / zero behind and exactly those four paths. PR had no reviews or review threads; its commit had no `pull_request` workflow runs and no combined status checks. Local synthetic tests in Entry 0171 are the available test evidence; there was no hosted CI PASS.
+- This is canonical source publication only. It is not PostgreSQL, role/grant, backup/restore, Kaggle, target deployment, performance or live MCP endpoint acceptance. GM-0015 remains P0 / CHECKPOINTED / NOT ACCEPTED; overall Goal remains incomplete (`goal_done=false`).
