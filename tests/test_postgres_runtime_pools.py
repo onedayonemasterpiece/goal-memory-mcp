@@ -5,6 +5,7 @@ PostgreSQL, create roles, apply GRANTs, or prove target permissions.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 import sys
 import types
@@ -60,6 +61,9 @@ def make_settings() -> Settings:
             "GOAL_MEMORY_PG_SOCKET_DIR": "/run/goal-memory-test",
             "GOAL_MEMORY_PG_DATA_DIR": "/var/lib/goal-memory-test/pg",
             "GOAL_MEMORY_PG_DATABASE": "goal_memory_test",
+            "GOAL_MEMORY_PG_READER_USER": "goal_memory_reader",
+            "GOAL_MEMORY_PG_WRITER_USER": "goal_memory_writer",
+            "GOAL_MEMORY_PG_MIGRATOR_USER": "goal_memory_migrator",
             "GOAL_MEMORY_DATABASE_GENERATION": "synthetic-db-generation",
             "GOAL_MEMORY_WRITER_GENERATION": "synthetic-writer-generation",
             "GOAL_MEMORY_PG_MAJOR_VERSION": "16",
@@ -105,9 +109,7 @@ class PostgreSQLRuntimePoolFactoryTests(unittest.TestCase):
     def test_opens_distinct_reader_and_writer_pools_with_fenced_modes(self) -> None:
         settings = make_settings()
 
-        databases = open_postgres_runtime_databases(
-            settings, reader_user="goal_memory_reader", writer_user="goal_memory_writer"
-        )
+        databases = open_postgres_runtime_databases(settings)
 
         self.assertIsInstance(databases, PostgreSQLRuntimeDatabases)
         self.assertIsInstance(databases.reader, PsycopgGenerationBoundDatabase)
@@ -151,7 +153,7 @@ class PostgreSQLRuntimePoolFactoryTests(unittest.TestCase):
     def test_rejects_same_role_before_opening_any_pool(self) -> None:
         with self.assertRaises(InvalidConfigurationError) as raised:
             open_postgres_runtime_databases(
-                make_settings(), reader_user="shared_role", writer_user="shared_role"
+                replace(make_settings(), pg_writer_user="goal_memory_reader")
             )
 
         self.assertEqual(raised.exception.setting, "GOAL_MEMORY_PG_WRITER_USER")
@@ -163,9 +165,7 @@ class PostgreSQLRuntimePoolFactoryTests(unittest.TestCase):
             with self.subTest(reader_user=reader_user):
                 with self.assertRaises(InvalidConfigurationError):
                     open_postgres_runtime_databases(
-                        make_settings(),
-                        reader_user=reader_user,
-                        writer_user="goal_memory_writer",
+                        replace(make_settings(), pg_reader_user=reader_user)
                     )
         self.assertEqual(SyntheticConnectionPool.instances, [])
 
@@ -173,11 +173,7 @@ class PostgreSQLRuntimePoolFactoryTests(unittest.TestCase):
         SyntheticConnectionPool.fail_application_name = "goal-memory-mcp-writer"
 
         with self.assertRaises(PostgreSQLUnavailableError) as raised:
-            open_postgres_runtime_databases(
-                make_settings(),
-                reader_user="goal_memory_reader",
-                writer_user="goal_memory_writer",
-            )
+            open_postgres_runtime_databases(make_settings())
 
         self.assertNotIn("password", raised.exception.message.lower())
         reader_pool, writer_pool = SyntheticConnectionPool.instances
@@ -187,9 +183,7 @@ class PostgreSQLRuntimePoolFactoryTests(unittest.TestCase):
     def test_migration_pool_uses_an_explicit_trusted_role(self) -> None:
         settings = make_settings()
 
-        database = open_postgres_migration_database(
-            settings, migration_user="goal_memory_migrator"
-        )
+        database = open_postgres_migration_database(settings)
 
         self.assertIsInstance(database, PsycopgMigrationDatabase)
         pool = SyntheticConnectionPool.instances[0]
@@ -214,11 +208,15 @@ class PostgreSQLRuntimePoolFactoryTests(unittest.TestCase):
         database.close()
         self.assertTrue(pool.closed)
 
-    def test_migration_pool_rejects_a_missing_role_name(self) -> None:
-        settings = make_settings()
-
-        with self.assertRaises(TypeError):
-            open_postgres_migration_database(settings)  # type: ignore[call-arg]
+    def test_migration_pool_rejects_reuse_of_either_serving_role(self) -> None:
+        for serving_role in ("goal_memory_reader", "goal_memory_writer"):
+            with self.subTest(serving_role=serving_role):
+                settings = replace(make_settings(), pg_migrator_user=serving_role)
+                with self.assertRaises(InvalidConfigurationError) as raised:
+                    open_postgres_migration_database(settings)
+                self.assertEqual(
+                    raised.exception.setting, "GOAL_MEMORY_PG_MIGRATOR_USER"
+                )
 
         self.assertEqual(SyntheticConnectionPool.instances, [])
         self.assertEqual(self.conninfo_calls, [])
@@ -228,7 +226,7 @@ class PostgreSQLRuntimePoolFactoryTests(unittest.TestCase):
             with self.subTest(migration_user=migration_user):
                 with self.assertRaises(InvalidConfigurationError) as raised:
                     open_postgres_migration_database(
-                        make_settings(), migration_user=migration_user
+                        replace(make_settings(), pg_migrator_user=migration_user)
                     )
                 self.assertEqual(
                     raised.exception.setting, "GOAL_MEMORY_PG_MIGRATOR_USER"

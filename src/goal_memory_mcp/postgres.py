@@ -614,18 +614,20 @@ def _open_postgres_pool(
     return pool
 
 
-def open_postgres_runtime_databases(
-    settings: Settings, *, reader_user: str, writer_user: str
-) -> PostgreSQLRuntimeDatabases:
+def open_postgres_runtime_databases(settings: Settings) -> PostgreSQLRuntimeDatabases:
     """Open distinct, generation-fenced Goal Memory reader and writer pools.
 
-    reader_user and writer_user come from trusted target configuration. This
-    function never creates PostgreSQL roles or grants privileges; GM-0206 owns
-    their provisioning contract. The reader is transactionally READ ONLY,
-    while the writer retains DML capability after the same generation checks.
+    Reader and writer login roles come from the immutable trusted Settings
+    snapshot. This function never creates PostgreSQL roles or grants privileges;
+    GM-0206 owns their provisioning contract. The reader is transactionally
+    READ ONLY, while the writer retains DML capability after the same generation checks.
     """
-    reader_role = _runtime_database_user("GOAL_MEMORY_PG_READER_USER", reader_user)
-    writer_role = _runtime_database_user("GOAL_MEMORY_PG_WRITER_USER", writer_user)
+    reader_role = _runtime_database_user(
+        "GOAL_MEMORY_PG_READER_USER", settings.pg_reader_user
+    )
+    writer_role = _runtime_database_user(
+        "GOAL_MEMORY_PG_WRITER_USER", settings.pg_writer_user
+    )
     if reader_role == writer_role:
         raise InvalidConfigurationError(
             "GOAL_MEMORY_PG_WRITER_USER",
@@ -664,18 +666,27 @@ def open_postgres_runtime_databases(
     )
 
 
-def open_postgres_migration_database(
-    settings: Settings, *, migration_user: str
-) -> PsycopgMigrationDatabase:
+def open_postgres_migration_database(settings: Settings) -> PsycopgMigrationDatabase:
     """Open the trusted migration pool with an explicit target-owned login role.
 
-    migration_user must come from trusted target configuration, not a tool
-    argument or libpq's process-default identity. This function creates no role
-    and grants no privileges; GM-0206 owns target-side provisioning and grants.
+    The trusted migrator login role comes from Settings, not a tool argument
+    or libpq's process-default identity. This function creates no role and grants
+    no privileges; GM-0206 owns target-side provisioning and grants.
     """
     migration_role = _runtime_database_user(
-        "GOAL_MEMORY_PG_MIGRATOR_USER", migration_user
+        "GOAL_MEMORY_PG_MIGRATOR_USER", settings.pg_migrator_user
     )
+    reader_role = _runtime_database_user(
+        "GOAL_MEMORY_PG_READER_USER", settings.pg_reader_user
+    )
+    writer_role = _runtime_database_user(
+        "GOAL_MEMORY_PG_WRITER_USER", settings.pg_writer_user
+    )
+    if migration_role in {reader_role, writer_role}:
+        raise InvalidConfigurationError(
+            "GOAL_MEMORY_PG_MIGRATOR_USER",
+            "must use a different login role from the serving pools",
+        )
     pool = _open_postgres_pool(
         settings,
         pool_name="goal-memory-migrations",

@@ -21,6 +21,9 @@ def valid_environment() -> dict[str, str]:
         "GOAL_MEMORY_PG_SOCKET_DIR": "/run/goal-memory",
         "GOAL_MEMORY_PG_DATA_DIR": "/var/lib/goal-memory/pg",
         "GOAL_MEMORY_PG_DATABASE": "goal_memory",
+        "GOAL_MEMORY_PG_READER_USER": "goal_memory_reader",
+        "GOAL_MEMORY_PG_WRITER_USER": "goal_memory_writer",
+        "GOAL_MEMORY_PG_MIGRATOR_USER": "goal_memory_migrator",
         "GOAL_MEMORY_DATABASE_GENERATION": "synthetic-db-generation",
         "GOAL_MEMORY_WRITER_GENERATION": "synthetic-writer-generation",
         "GOAL_MEMORY_PG_MAJOR_VERSION": "16",
@@ -39,8 +42,31 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(settings.pg_major_version, 16)
         self.assertEqual(settings.reader_pool_size, 2)
         self.assertEqual(settings.writer_pool_size, 1)
+        self.assertEqual(settings.pg_reader_user, "goal_memory_reader")
+        self.assertEqual(settings.pg_writer_user, "goal_memory_writer")
+        self.assertEqual(settings.pg_migrator_user, "goal_memory_migrator")
         self.assertEqual(settings.log_level, "INFO")
         self.assertIsNone(settings.auth_credential_ref)
+
+    def test_postgres_login_roles_are_required_and_reject_nul(self) -> None:
+        for name in (
+            "GOAL_MEMORY_PG_READER_USER",
+            "GOAL_MEMORY_PG_WRITER_USER",
+            "GOAL_MEMORY_PG_MIGRATOR_USER",
+        ):
+            with self.subTest(setting=name):
+                env = valid_environment()
+                del env[name]
+                with self.assertRaises(MissingConfigurationError) as raised:
+                    Settings.from_env(env)
+                self.assertEqual(raised.exception.setting, name)
+
+                env = valid_environment()
+                env[name] = "bad\x00role"
+                with self.assertRaises(InvalidConfigurationError) as raised:
+                    Settings.from_env(env)
+                self.assertEqual(raised.exception.setting, name)
+                self.assertNotIn("bad", str(raised.exception))
 
     def test_opaque_credential_reference_is_typed_and_redacted(self) -> None:
         env = valid_environment()
