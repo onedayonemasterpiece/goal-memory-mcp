@@ -4013,3 +4013,36 @@ These are architecture review findings, not provider/target acceptance. Both rev
 
 **Next bounded action**
 - Continue GM-0580 with `src_71064a56635bb52823878577` (HEAD `e0d3d215a533f3bc6958666cacc7bd28f0fd9a1e`), then `src_5845488ef9b7ca36825df0d9` and `src_ea8d75326c0dd2567f8828f0`; separately inspect PRs #148, #133, #101, #92 and #30 against exact branches, ancestry and alternate merged replacements. Do not delete or merge anything from an unresolved workspace.
+
+## Entry 0180 — 2026-12-31 — GM-0580 closed-unmerged PR disposition and safe remote-ref cleanup tranche
+
+**Execution and canonical source**
+- Existing DevCoveer Work: `work_2de73b68423299cac7f9a2c8` (GM-0580 owner takeover). This is one bounded reconciliation tranche, not completion of GM-0580.
+- Repository `onedayonemasterpiece/goal-memory-mcp`; exact current `origin/main` SHA `267b63f9d4becc1d4074ff2a9009f9bf9509dba9`. Fresh `git_fetch` receipt `op_acab8658563c59f762951c5d`; `checkout_updated=false`. Pre-edit canonical Worklog blob `b9207830ade4dcf93916f0d6b0d42c53878956ee`; Task Register blob `400a9d4a68dbbead24ebc0ee2c2a4296f21b15ff`. Task remains P0 / CHECKPOINTED.
+- Exact current-main readback of `docs/design/closed-loop-goal-execution-contract.md` confirmed blob `074a3eec9b32a9c0f8cf3bcbda1aad3ada6d048d` contains both the explicit `stale` source-coverage enum and the corresponding source-native freshness semantics. GM-0574's correction/acceptance chain (#150, #151, #152, #153, #154) is present. The earlier apparent discrepancy came from a stale raw-URL response, not a main regression. GM-0574 is source-level ACCEPTED only; runtime/production behavior remains unproven.
+
+**Five closed-unmerged PRs: exact dispositions**
+- **PR #148** — branch `chatgpt/gm0574-goal-wide-blocker-contract-20261231-r3`, head `2d7763a61eec21aac5d86aca3cdcde9fc75b8cc0`. Superseded by PR #150 (r4 merge `9e9e1f927fdef25042d94fdcabb28ad89035dabf`), review correction PR #151 (merge `eb7634b4be24ec878e2fdcc7cd5a32a525e6df9d`), receipt PR #152, independent ACCEPT PR #153 (merge `56098645ac428504b38c8c524e21280ec81bdd91`) and register synchronization PR #154 (merge `742e64589d4f261b095f2df7a00032459b5c2e48`). Current accepted GM-0574 contract blob is `074a3...`; old #148 branch no longer carries unique accepted work.
+- **PR #133** — branch `chatgpt/gm0557-cadence-correction-20261230`, head `a8b6e3e5381efd0ca73c18e52fa5cd7b80649ef0`. Its 301-line / 37,903-character architecture artifact is byte-identical to current main. Canonical Worklog Entry 0138 and candidate blob `4e81cf6211c2d10103257209cf45ae5c7e34b2ea` are present; current GM-0557 register row remains P0 / CHECKPOINTED with the GM-0560 dependency. This cleanup does not accept GM-0557.
+- **PR #101** — branch `chatgpt/gm0015-http-auth-docs-20261230`, head `bb93672a04e16a489ebe1bf9c92fec52f41d2702`. Same source head/test slice was included via merged PR #100 (merge `eebfdd57b248a6b8eceb3ec93e7684292e308472`); canonical Worklog/Register record the publication, and current main's test file is a later superset. No new test run was performed in this operations tranche.
+- **PR #92** — branch `chatgpt/devcoveer-execution-integration-20261229`, head `39293c552f300f3ada78a092669e3bcb8e9197e2`. Canonical Worklog states #92 was closed as superseded and the same two-file patch was reapplied through merged PR #93: source head `c9cd5dd450bc7e5e827e0132860b03a7275b1ca7`, merge `e340b5b7c9d366b6118d1dcf2079f7662c4b40c1`. GM-0543/GM-0544 are accepted in the register.
+- **PR #30** — branch `chatgpt/gm0109-deployment-recovery-contract-20261229`, head `cc365474f3b3027780754cbcb250ca6511508dce`. Canonical Worklog Entry 0053 identifies #30 as a redundant receipt-only duplicate after artifact PR #29 had merged; its 227-line deployment/recovery artifact is byte-identical to current main.
+
+**Remote-ref deletion receipts**
+All five exact typed GitHub deletion calls used an `expected_sha`, returned `status=ok`, `replayed=false` and the matching deleted SHA. A separate GitHub GET for each ref returned 404:
+- #148 source ref @ `2d7763a61eec21aac5d86aca3cdcde9fc75b8cc0`: operation `op_26fd09f664c0541a167e2b09`.
+- #133 source ref @ `a8b6e3e5381efd0ca73c18e52fa5cd7b80649ef0`: `op_7f11a6626083a36f9223e652`.
+- #101 source ref @ `bb93672a04e16a489ebe1bf9c92fec52f41d2702`: `op_7ce1eb2c5a49ee1d15a2822d`.
+- #92 source ref @ `39293c552f300f3ada78a092669e3bcb8e9197e2`: `op_64d84c09594f971bf02267a5`.
+- #30 source ref @ `cc365474f3b3027780754cbcb250ca6511508dce`: `op_c46238b2db90c0d2900484db`.
+- PR records remain closed; no PR was deleted or altered. Local refs for #101 and #30 remain in the local inventory and are not checked out. The current typed project-action surface exposes guarded remote branch deletion but no typed safe local-branch-delete operation; no shell/ref workaround was used. The other three PR source names were not in the local branch list.
+
+**Fresh inventory and preservation**
+- GitHub pagination after cleanup: **185 remote refs including main (184 feature refs)**, **79 local branches**, **183 PR records** (**178 merged, 5 closed-unmerged, 0 open**). Counts are point-in-time; one newer branch/PR record appeared since the earlier 189-branch/182-PR checkpoint, so the net branch-count delta is not attributed solely to the five deletions.
+- DevCoveer: **8 worktrees total** (one canonical checkout + 7 Handoffs), all 7 Handoffs inactive and process-scan-complete, **0 cleanup-safe**. No Handoff/worktree was removed in this tranche.
+- Dirty canonical checkout remains unchanged: `/home/dev/projects/goal-memory-mcp`, branch `chatgpt/gm0204-health-readiness-20261229`, HEAD `946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`; 6 modified tracked paths, 4 untracked paths, no staged/conflicts; tracked digest `3a61ab97f4286ffc31dfc808ad5e2abd12647df445884c8fd500d076e1f49e9f`. It was not edited, staged, switched, reset, stashed or cleaned.
+- Retained Handoffs: `src_b02980737ed6af936b5bc98b` and `src_00154b33d2122040332fa9f8` remain explicitly bound to GM-0206 Work `work_0911bc7a168db89d05500f7d`; preserve. `src_92ac3c9d4e9e316e4998b6de` has staged Worklog residual content not yet proven subsumed. `src_8d9a10c2ebd8ad0a61140df6` has a staged contract variant different from the accepted main blob and no proven precise owner. `src_71064a56635bb52823878577`, `src_5845488ef9b7ca36825df0d9`, and `src_ea8d75326c0dd2567f8828f0` remain dirty and require further exact file/owner/subsumption comparison. None was merged or deleted.
+- No source code changed and no code tests were run. No PostgreSQL/Kaggle/deployment/production action occurred. Overall product Goal remains active/incomplete.
+
+**Next bounded action**
+Continue the existing GM-0580 Work: reconcile the seven retained Handoffs file-by-file against current main, beginning with `src_71064...`, `src_584548...` and `src_ea8d...`; finish the staged Worklog residual for `src_92ac` and identify the exact owner/disposition for `src_8d9`. Then continue commit/merge-base and ownership classification of all remaining remote/local feature refs. GM-0580 must remain open until every observed ref/worktree has an evidence-backed disposition.
