@@ -1,18 +1,18 @@
-"""Injected Goal Memory application composition and its fixed read-only bootstrap tool."""
+"""Injected Goal Memory application composition and its fixed MCP tools."""
 from __future__ import annotations
 
 import asyncio
 from contextlib import AbstractContextManager
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Annotated, Any, Protocol
+from typing import Annotated, Any, Literal, Protocol
 
 from mcp.server import MCPServer
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import AccessToken, TokenVerifier
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
@@ -20,6 +20,7 @@ from . import __version__
 from .config import Settings
 from .errors import GoalMemoryError
 from .migrations import MigrationDatabase, MigrationTransaction
+from .memory_append import MemoryAppendCommand, MemorySourceReference
 from .postgres import (
     PostgreSQLRuntimeDatabases,
     PostgreSQLTargetMismatchError,
@@ -28,7 +29,7 @@ from .postgres import (
 )
 
 
-_REGISTERED_TOOL_NAMES = ("goal.bootstrap",)
+_REGISTERED_TOOL_NAMES = ("goal.bootstrap", "memory.append")
 
 
 class AuthenticationRequiredError(GoalMemoryError):
@@ -185,6 +186,14 @@ class GoalMemoryDatabase(GoalMemoryBootstrapDatabase, Protocol):
     async def read_readiness(self) -> RuntimeReadinessSnapshot:
         """Read live Goal Memory ownership, PG and runtime readiness."""
 
+    async def append_memory(
+        self,
+        *,
+        principal: AuthenticatedPrincipal,
+        command: MemoryAppendCommand,
+    ) -> Mapping[str, Any]:
+        """Authorize and apply one command in a writer-generation-fenced transaction."""
+
 
 class ReadinessUnavailableError(GoalMemoryError):
     """The configured Goal Memory reader/writer pools could not be attested."""
@@ -234,6 +243,17 @@ class PostgreSQLReadinessDatabase:
             goal_id=goal_id,
             known_requirement_revisions=known_requirement_revisions,
             task_limit=task_limit,
+        )
+
+    async def append_memory(
+        self,
+        *,
+        principal: AuthenticatedPrincipal,
+        command: MemoryAppendCommand,
+    ) -> Mapping[str, Any]:
+        """Delegate the typed append command to the same-target application adapter."""
+        return await self._application_database.append_memory(
+            principal=principal, command=command
         )
 
     async def read_readiness(self) -> RuntimeReadinessSnapshot:
@@ -454,6 +474,75 @@ def create_server(
             raise ToolError(SourceUnavailableError().message) from None
         if not isinstance(result, Mapping):
             raise ToolError(SourceUnavailableError().message) from None
+        return dict(result)
+
+    @server.tool(
+        name="memory.append",
+        description=(
+            "Append one typed, idempotent memory command to Goal Memory. "
+            "The authenticated principal comes from the trusted transport; "
+            "durability is reported only by the injected database adapter."
+        ),
+    )
+    async def memory_append(
+        idempotency_key: Annotated[str, Field(min_length=8, max_length=128)],
+        scope: Literal["global", "project", "role"],
+        content: Annotated[str, Field(min_length=1, max_length=16000)],
+        author_label: Literal["assertion", "observation", "inference", "unknown"],
+        project_id: Annotated[str, Field(min_length=1, max_length=128)] | None = None,
+        goal_id: Annotated[str, Field(min_length=1, max_length=128)] | None = None,
+        role_keys: Annotated[
+            list[Annotated[str, Field(min_length=1, max_length=128)]],
+            Field(max_length=8),
+        ] | None = None,
+        source_refs: Annotated[list[MemorySourceReference], Field(max_length=16)] | None = None,
+    ) -> dict[str, Any]:
+        try:
+            command = MemoryAppendCommand(
+                idempotency_key=idempotency_key,
+                scope=scope,
+                project_id=project_id,
+                goal_id=goal_id,
+                role_keys=role_keys,
+                content=content,
+                author_label=author_label,
+                source_refs=source_refs or (),
+            )
+        except ValidationError:
+            raise ToolError(
+                "INVALID_ARGUMENT: The memory.append request is invalid."
+            ) from None
+
+        access_token = get_access_token()
+        if not isinstance(access_token, AccessToken):
+            raise ToolError(AuthenticationRequiredError().message) from None
+
+        try:
+            principal = await adapters.principal_resolver.resolve_principal(access_token)
+        except Exception:
+            raise ToolError(AuthenticationUnavailableError().message) from None
+        if (
+            not isinstance(principal, AuthenticatedPrincipal)
+            or not principal.issuer.strip()
+            or not principal.subject.strip()
+            or not principal.principal_ref.strip()
+        ):
+            raise ToolError(AuthenticationRequiredError().message) from None
+
+        try:
+            result = await adapters.database.append_memory(
+                principal=principal, command=command
+            )
+        except GoalMemoryError as exc:
+            raise ToolError(f"{exc.code.upper()}: {exc.message}") from None
+        except Exception:
+            raise ToolError(
+                "SOURCE_UNAVAILABLE: The Goal Memory data source is unavailable."
+            ) from None
+        if not isinstance(result, Mapping):
+            raise ToolError(
+                "SOURCE_UNAVAILABLE: The Goal Memory data source is unavailable."
+            ) from None
         return dict(result)
 
     @server.custom_route("/health/live", methods=["GET"])

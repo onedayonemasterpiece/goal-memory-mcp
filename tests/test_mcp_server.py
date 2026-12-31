@@ -112,6 +112,7 @@ class SyntheticGoalMemoryDatabase:
 
     def __init__(self) -> None:
         self.calls: list[dict[str, object]] = []
+        self.append_calls: list[dict[str, object]] = []
         self.readiness_calls = 0
         self.readiness_error: Exception | None = None
         self.readiness = RuntimeReadinessSnapshot(
@@ -144,6 +145,16 @@ class SyntheticGoalMemoryDatabase:
             "requirement_revision_count": len(
                 kwargs["known_requirement_revisions"]
             ),
+        }
+
+    async def append_memory(self, **kwargs):
+        self.append_calls.append(kwargs)
+        command = kwargs["command"]
+        return {
+            "evidence_class": "SYNTHETIC_TEST_FIXTURE",
+            "operation": "memory.append",
+            "request_digest": command.request_digest,
+            "content_sha256": command.content_sha256,
         }
 
     async def read_readiness(self) -> RuntimeReadinessSnapshot:
@@ -186,7 +197,7 @@ class MCPServerSmokeTest(unittest.IsolatedAsyncioTestCase):
             async with Client(server, mode="legacy", raise_exceptions=True) as client:
                 self.assertEqual(client.server_info.name, "goal-memory-mcp")
                 tools = await client.list_tools()
-                self.assertEqual([tool.name for tool in tools.tools], ["goal.bootstrap"])
+                self.assertEqual([tool.name for tool in tools.tools], ["goal.bootstrap", "memory.append"])
 
                 result = await client.call_tool(
                     "goal.bootstrap",
@@ -215,6 +226,156 @@ class MCPServerSmokeTest(unittest.IsolatedAsyncioTestCase):
             database.calls[0]["known_requirement_revisions"][0].requirement_id,
             "req-1",
         )
+
+    async def test_memory_append_delegates_fixed_command_with_verified_principal(self) -> None:
+        adapters, database = synthetic_adapters()
+        server = create_server(
+            adapters, auth_settings=synthetic_auth_settings(), settings=synthetic_settings()
+        )
+        arguments = {
+            "idempotency_key": "client-key-0001",
+            "scope": "project",
+            "project_id": "synthetic-project",
+            "goal_id": "synthetic-goal-1",
+            "content": "A source-grounded synthetic observation.",
+            "author_label": "observation",
+            "source_refs": [
+                {
+                    "type": "repo_file",
+                    "id": "owner/repository:docs/README.md",
+                    "revision": "a" * 40,
+                }
+            ],
+        }
+
+        with patch(
+            "goal_memory_mcp.runtime.get_access_token",
+            return_value=synthetic_access_token(),
+        ):
+            async with Client(server, mode="legacy", raise_exceptions=False) as client:
+                tools = await client.list_tools()
+                append_tool = next(
+                    tool for tool in tools.tools if tool.name == "memory.append"
+                )
+                properties = append_tool.input_schema["properties"]
+                self.assertEqual(
+                    set(properties),
+                    {
+                        "idempotency_key",
+                        "scope",
+                        "project_id",
+                        "goal_id",
+                        "role_keys",
+                        "content",
+                        "author_label",
+                        "source_refs",
+                    },
+                )
+                self.assertNotIn("principal_ref", properties)
+                self.assertNotIn("database_generation", properties)
+                result = await client.call_tool("memory.append", arguments)
+
+        self.assertFalse(result.is_error)
+        payload = json.loads(result.content[0].text)
+        self.assertEqual(payload["evidence_class"], "SYNTHETIC_TEST_FIXTURE")
+        self.assertEqual(payload["operation"], "memory.append")
+        self.assertEqual(len(database.append_calls), 1)
+        call = database.append_calls[0]
+        self.assertEqual(call["principal"].principal_ref, "synthetic-principal")
+        command = call["command"]
+        self.assertEqual(command.idempotency_key, "client-key-0001")
+        self.assertEqual(command.scope, "project")
+        self.assertEqual(command.project_id, "synthetic-project")
+        self.assertEqual(command.goal_id, "synthetic-goal-1")
+        self.assertEqual(command.source_refs[0].revision, "a" * 40)
+        self.assertEqual(payload["request_digest"], command.request_digest)
+        self.assertEqual(payload["content_sha256"], command.content_sha256)
+
+    async def test_memory_append_scope_validation_fails_before_adapter(self) -> None:
+        adapters, database = synthetic_adapters()
+        server = create_server(
+            adapters, auth_settings=synthetic_auth_settings(), settings=synthetic_settings()
+        )
+
+        with patch(
+            "goal_memory_mcp.runtime.get_access_token",
+            return_value=synthetic_access_token(),
+        ):
+            async with Client(server, mode="legacy", raise_exceptions=False) as client:
+                result = await client.call_tool(
+                    "memory.append",
+                    {
+                        "idempotency_key": "client-key-0001",
+                        "scope": "global",
+                        "project_id": "forbidden-project",
+                        "content": "This request violates global scope.",
+                        "author_label": "assertion",
+                    },
+                )
+
+        self.assertTrue(result.is_error)
+        self.assertEqual(database.append_calls, [])
+
+    async def test_memory_append_schema_has_no_caller_supplied_authority_fields(self) -> None:
+        adapters, database = synthetic_adapters()
+        server = create_server(
+            adapters, auth_settings=synthetic_auth_settings(), settings=synthetic_settings()
+        )
+
+        async with Client(server, mode="legacy", raise_exceptions=False) as client:
+            tools = await client.list_tools()
+
+        append_tool = next(tool for tool in tools.tools if tool.name == "memory.append")
+        properties = append_tool.input_schema["properties"]
+        for forbidden in (
+            "principal_ref",
+            "principal_id",
+            "tenant_id",
+            "owner",
+            "verified",
+            "accepted_decision",
+            "database_generation",
+            "writer_generation",
+            "sql",
+            "handler",
+            "destination",
+        ):
+            self.assertNotIn(forbidden, properties)
+        role_array_schema = next(
+            branch
+            for branch in properties["role_keys"]["anyOf"]
+            if branch.get("type") == "array"
+        )
+        source_array_schema = next(
+            branch
+            for branch in properties["source_refs"]["anyOf"]
+            if branch.get("type") == "array"
+        )
+        self.assertEqual(role_array_schema["maxItems"], 8)
+        self.assertEqual(source_array_schema["maxItems"], 16)
+        self.assertEqual(database.append_calls, [])
+
+    async def test_memory_append_requires_verified_transport_identity(self) -> None:
+        adapters, database = synthetic_adapters()
+        server = create_server(
+            adapters, auth_settings=synthetic_auth_settings(), settings=synthetic_settings()
+        )
+
+        with patch("goal_memory_mcp.runtime.get_access_token", return_value=None):
+            async with Client(server, mode="legacy", raise_exceptions=False) as client:
+                result = await client.call_tool(
+                    "memory.append",
+                    {
+                        "idempotency_key": "client-key-0001",
+                        "scope": "global",
+                        "content": "No token means no append.",
+                        "author_label": "assertion",
+                    },
+                )
+
+        self.assertTrue(result.is_error)
+        self.assertEqual(database.append_calls, [])
+        self.assertEqual(adapters.principal_resolver.access_tokens, [])
 
     async def test_unauthenticated_context_fails_before_database_access(self) -> None:
         adapters, database = synthetic_adapters(principal=None)
@@ -436,7 +597,7 @@ class MCPHealthReadinessTest(unittest.TestCase):
         self.assertEqual(body["database_generation"], "synthetic-db-generation")
         self.assertEqual(body["writer_generation"], "synthetic-writer-generation")
         self.assertEqual(body["schema_version"], 1)
-        self.assertEqual(body["registered_tools"], ["goal.bootstrap"])
+        self.assertEqual(body["registered_tools"], ["goal.bootstrap", "memory.append"])
         self.assertTrue(all(body["checks"].values()))
         self.assertEqual(database.readiness_calls, 1)
 
