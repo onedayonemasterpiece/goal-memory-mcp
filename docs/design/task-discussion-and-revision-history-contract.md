@@ -260,11 +260,11 @@ All source files below were fetched from canonical `main` at `225533fd700f9fc05d
 | `docs/case-studies/rkb-int001-management-control-loop-2026-12-31.md` (MC-2026-003) | `c929ef8f167be46ae209d1e4a447378c1448de8e` | Historical control failure and preventive rules; not current runtime evidence. |
 | `docs/goal-lifecycle-modeling-2026-12-27.md` | `6c0cf8b449436d78e6a3b0052102b75f4fff9261` | Scenario G233 and the later cross-window continuity scenarios. |
 | `docs/design/closed-loop-goal-execution-contract.md` (GM-0551) | `074a3eec9b32a9c0f8cf3bcbda1aad3ada6d048d` | Task-state and runtime-condition separation; no blocker-service duplication. |
-| `docs/design/dag-aware-parallel-execution-and-capacity-dispatch-decision.md` (GM-0552 dependency family) | `32657034cca4f4a1bcf53cca647f208e6d5ea65c` | Existing DAG/dispatch boundary and simplicity constraints. |
+| `docs/design/role-attempt-checkpoint-mapping.md` (GM-0210) | `7ec9b4293051381a02e2dbe38a63212cfd21bfd9` | Role, attempt and checkpoint identity/reference boundaries. |
 | `src/goal_memory_mcp/runtime.py` | `ca63853fa9ef5d3ac034aa1d400e2f6b3dc38324` | Actual current runtime registers only `goal.bootstrap`. |
 | `src/goal_memory_mcp/migrations/0002_goal_records.sql` | `fd0547ae6a97eb1053f4b2edcb2877d0338c0785` | Current migration creates Goal records, not Task/comment tables. |
 
-The approved development-simplicity skill was read from `onedayonemasterpiece/codex-devcoveer-mcp/main/skills/devserver-simplicity/SKILL.md`, blob `dbc6271eecf2ba12a261bdcf6f009424cc432412` (81 lines). Applied rule: before adding machinery, name the concrete failure, inspect existing mechanisms, prefer the smallest extension, and require a distinguishing verification; this decision adds only the missing Task-domain record/API rather than a service or second store.
+The approved development-simplicity skill was read from `onedayonemasterpiece/codex-devcoveer-mcp/main/skills/devserver-simplicity/SKILL.md`, blob `dbc6271eecf2ba12a261bdcf6f009424cc432412` (82 lines; source main `935af2f505f12467fd8335ea148e51d749c8e0df`). Applied rule: before adding machinery, name the concrete failure, inspect existing mechanisms, prefer the smallest extension, and require a distinguishing verification; this decision adds only the missing Task-domain record/API rather than a service or second store.
 
 **Precedence:** accepted Goal Memory ownership, security, Task lifecycle, owner-decision and evidence contracts remain authoritative. This document extends the canonical record/tool/read contracts only for Task discussion and historical Task revision retrieval. It does not revive historical RKB-shared runtime designs and does not grant authority to retrieved comments or skills.
 
