@@ -664,12 +664,23 @@ def open_postgres_runtime_databases(
     )
 
 
-def open_postgres_migration_database(settings: Settings) -> PsycopgMigrationDatabase:
-    """Open the target-owned migration/bootstrap pool or fail closed."""
+def open_postgres_migration_database(
+    settings: Settings, *, migration_user: str
+) -> PsycopgMigrationDatabase:
+    """Open the trusted migration pool with an explicit target-owned login role.
+
+    migration_user must come from trusted target configuration, not a tool
+    argument or libpq's process-default identity. This function creates no role
+    and grants no privileges; GM-0206 owns target-side provisioning and grants.
+    """
+    migration_role = _runtime_database_user(
+        "GOAL_MEMORY_PG_MIGRATOR_USER", migration_user
+    )
     pool = _open_postgres_pool(
         settings,
         pool_name="goal-memory-migrations",
         application_name="goal-memory-mcp-migrations",
         max_size=settings.writer_pool_size,
+        database_user=migration_role,
     )
     return PsycopgMigrationDatabase(pool)
