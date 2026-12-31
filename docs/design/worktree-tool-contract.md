@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Task | GM-0113 / revision 1 |
+| Task | GM-0113 / revision 2 |
 | Status | Accepted design contract; implementation and live continuity are not implied |
-| Date | 2026-12-29 |
+| Date | 2026-12-31 |
 | Canonical repository | `onedayonemasterpiece/goal-memory-mcp`, `main` |
 | Dependencies | GM-0010 and GM-0107 ACCEPTED |
 | Normative inputs | GM-0010 worktree continuity audit; GM-0107 role-bound worktree contract; GM-0105 task lifecycle; GM-0102 canonical record mapping; GM-0103 MCP bootstrap contract |
@@ -187,10 +187,13 @@ No filesystem deletion, branch switch, stash, commit, reset, clean or worktree c
 **Behavior**
 
 - Read the exact Task, current attempt/checkpoint, responsible role and claim revision. This tool never claims, starts, retries, selects or completes a Task.
-- Resolve the role's primary binding only. Revalidate exact host/runtime, repository identity, addressability, physical path and a fresh Git observation.
+- Resolve the most recent applicable checkpoint for the same unresolved Task attempt and exact Task revision before choosing a workspace. The checkpoint may carry the existing workspace reference (`worktree_id`) plus the route/receipt identity when the physical route is a Source Handoff or native task-bound worktree.
+- **Task workspace takes precedence.** When that checkpoint already names a workspace, resolve that exact registered workspace first. Verify that its registration belongs to the supplied `project_id` and the checkpoint's canonical repository identity/root, and revalidate host/runtime, physical path, branch/HEAD, addressability and fresh Git state. The logical reference is the existing `worktree_id`; a Source Handoff selector/ID is route provenance, not a second Task→workspace registry.
+- **Role primary is only the initial fallback.** Resolve the role's primary binding only when the Task has no applicable checkpoint workspace reference. A task checkpoint that does name a workspace must never silently fall back to another role checkout just because its saved workspace is unavailable, dirty, stale or not addressable.
+- If a saved Task workspace is missing, inaccessible, belongs to another project/repository/host, or cannot be verified, return a precise refusal for that target and preserve all candidate state. Do not create a replacement checkout, restage a new handoff, or silently switch to the role primary. The caller may continue read-only investigation and unrelated work.
 - Return the current `expected_head` and `expected_workspace_digest` that the next guarded project action must use. The caller must pass them through; it must not write through an old path/HEAD/digest.
 - Include staged, unstaged, untracked and conflict paths plus the relevant base-to-HEAD / HEAD-to-index / index-to-worktree diff summary when the host source provides it.
-- A dirty primary remains the continuation target. If a planned write path overlaps an untracked path, or a required scan is incomplete, mark that target read-only rather than overwriting it based only on the tracked digest.
+- A dirty selected workspace remains the continuation target. If a planned write path overlaps an untracked path, or a required scan is incomplete, mark that target read-only rather than overwriting it based only on the tracked digest.
 - A mismatch in Task revision, claim revision, checkpoint HEAD or supported workspace guard returns a refusal for that target. Re-read the same target; do not switch to a different candidate to make the check pass.
 
 **Output**
@@ -207,6 +210,8 @@ No filesystem deletion, branch switch, stash, commit, reset, clean or worktree c
   },
   "workspace": {
     "worktree_id": "stable worktree ID",
+    "selected_from": "task_checkpoint or role_primary",
+    "repository_identity": "verified canonical repository identity",
     "host_runtime_id": "verified host/runtime identity",
     "project_hint": "addressable resolver name",
     "absolute_path": "exact physical path",
@@ -233,7 +238,7 @@ No filesystem deletion, branch switch, stash, commit, reset, clean or worktree c
 }
 ```
 
-`can_continue=false` must include precise refusal reasons and available candidates, but no replacement selection. The result is a validation projection, not evidence that any write, test, or task progress has occurred.
+`selected_from` records whether the exact workspace came from the Task checkpoint or, only when no Task workspace was saved, the role primary binding. `can_continue=false` must include precise refusal reasons and available candidates, but no replacement selection. The result is a validation projection, not evidence that any write, test, or task progress has occurred.
 
 ## 7. `worktree.handoff` — checkpoint exact workspace provenance
 
