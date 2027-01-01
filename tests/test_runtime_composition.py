@@ -13,9 +13,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from goal_memory_mcp.config import Settings
 from goal_memory_mcp.membership import MembershipListCommand
+from goal_memory_mcp.memory_append import MemoryAppendCommand
 from goal_memory_mcp.postgres import PostgreSQLRuntimeDatabases
 from goal_memory_mcp.runtime import (
     AuthenticatedPrincipal,
+    KnownRequirementRevision,
     PostgreSQLPrincipalResolver,
     PostgreSQLReadinessDatabase,
     compose_postgres_runtime_adapters,
@@ -176,6 +178,78 @@ class PostgreSQLRuntimeCompositionTests(unittest.TestCase):
                 self.token_verifier,
                 settings=settings(issuer=" "),
             )
+
+
+    def test_append_memory_delegates_the_principal_and_typed_command_unchanged(self) -> None:
+        class ApplicationDatabase:
+            def __init__(self) -> None:
+                self.received = None
+
+            async def append_memory(self, *, principal, command):
+                self.received = (principal, command)
+                return {"memory_id": "memory-1", "revision": 1}
+
+        application = ApplicationDatabase()
+        runtime = PostgreSQLReadinessDatabase(
+            application, self.postgres_databases, settings=settings()
+        )
+        principal = AuthenticatedPrincipal(
+            issuer="https://identity.example/tenant",
+            subject="verified-subject",
+            principal_ref="principal-ref",
+        )
+        command = MemoryAppendCommand(
+            idempotency_key="append-request-1",
+            scope="project",
+            project_id="project-a",
+            content="source-grounded note",
+            author_label="observation",
+        )
+
+        actual = asyncio.run(runtime.append_memory(principal=principal, command=command))
+
+        self.assertEqual(actual, {"memory_id": "memory-1", "revision": 1})
+        self.assertIs(application.received[0], principal)
+        self.assertIs(application.received[1], command)
+
+    def test_read_bootstrap_delegates_scope_revision_and_limit_unchanged(self) -> None:
+        class ApplicationDatabase:
+            def __init__(self) -> None:
+                self.received = None
+
+            async def read_bootstrap(
+                self, *, principal, goal_id, known_requirement_revisions, task_limit
+            ):
+                self.received = (
+                    principal, goal_id, known_requirement_revisions, task_limit
+                )
+                return {"goal": {"goal_id": goal_id}, "facts": []}
+
+        application = ApplicationDatabase()
+        runtime = PostgreSQLReadinessDatabase(
+            application, self.postgres_databases, settings=settings()
+        )
+        principal = AuthenticatedPrincipal(
+            issuer="https://identity.example/tenant",
+            subject="verified-subject",
+            principal_ref="principal-ref",
+        )
+        revisions = (KnownRequirementRevision(requirement_id="REQ-1", revision=3),)
+
+        actual = asyncio.run(
+            runtime.read_bootstrap(
+                principal=principal,
+                goal_id="goal-1",
+                known_requirement_revisions=revisions,
+                task_limit=9,
+            )
+        )
+
+        self.assertEqual(actual, {"goal": {"goal_id": "goal-1"}, "facts": []})
+        self.assertIs(application.received[0], principal)
+        self.assertEqual(application.received[1], "goal-1")
+        self.assertIs(application.received[2], revisions)
+        self.assertEqual(application.received[3], 9)
 
 
 if __name__ == "__main__":
