@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -55,7 +55,9 @@ class PostgreSQLRuntimeCompositionTests(unittest.TestCase):
         # acquire a connection or claim to prove live PostgreSQL behavior.
         self.reader = SimpleNamespace(read_only=True)
         self.writer = SimpleNamespace(read_only=False)
-        self.database = object()
+        self.database = SimpleNamespace(
+            transaction=Mock(), read_readiness=Mock(), append_memory=Mock()
+        )
         self.token_verifier = object()
         self.postgres_databases = PostgreSQLRuntimeDatabases(
             reader=self.reader, writer=self.writer
@@ -79,6 +81,27 @@ class PostgreSQLRuntimeCompositionTests(unittest.TestCase):
             adapters.principal_resolver._expected_issuer,
             "https://identity.example/tenant",
         )
+
+    def test_rejects_application_database_missing_each_required_callable(self) -> None:
+        for missing in ("transaction", "read_readiness", "append_memory"):
+            with self.subTest(missing=missing):
+                methods = {
+                    "transaction": Mock(),
+                    "read_readiness": Mock(),
+                    "append_memory": Mock(),
+                }
+                methods[missing] = None
+                incomplete = SimpleNamespace(**methods)
+
+                with self.assertRaises(ValueError) as raised:
+                    compose_postgres_runtime_adapters(
+                        incomplete,
+                        self.postgres_databases,
+                        self.token_verifier,
+                        settings=settings(),
+                    )
+
+                self.assertIn(missing, str(raised.exception))
 
     def test_membership_list_uses_existing_reader_transaction_and_verified_principal(self) -> None:
         class Reader:

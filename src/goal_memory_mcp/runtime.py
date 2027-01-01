@@ -236,6 +236,22 @@ class GoalMemoryApplicationDatabase(MigrationDatabase, Protocol):
         """Apply the typed memory command through the canonical writer adapter."""
 
 
+def validate_application_database_port(database: Any) -> None:
+    """Reject incomplete injected application adapters before pool creation."""
+    required_methods = ("transaction", "read_readiness", "append_memory")
+    missing = tuple(
+        name
+        for name in required_methods
+        if not callable(getattr(database, name, None))
+    )
+    if missing:
+        names = ", ".join(missing)
+        raise ValueError(
+            "Goal Memory application database is missing callable methods: "
+            f"{names}"
+        )
+
+
 class GoalMemoryDatabase(GoalMemoryBootstrapDatabase, Protocol):
     """Complete runtime-facing Goal Memory database composition."""
 
@@ -619,6 +635,7 @@ def compose_postgres_runtime_adapters(
     existing generation-attested READ ONLY reader; this function opens no pool,
     provisions no identity, and creates no fallback adapter or service.
     """
+    validate_application_database_port(database)
     reader = postgres_databases.reader
     writer = postgres_databases.writer
     if reader is writer:

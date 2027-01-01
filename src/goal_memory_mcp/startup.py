@@ -27,6 +27,7 @@ from .runtime import (
     GoalMemoryApplicationDatabase,
     RuntimeAdapters,
     compose_postgres_runtime_adapters,
+    validate_application_database_port,
 )
 
 
@@ -119,6 +120,7 @@ def open_postgres_runtime(
     explicit trusted provisioning/deployment inputs. If composition fails,
     both pools are closed before the original error is propagated.
     """
+    validate_application_database_port(database)
     postgres_databases = open_postgres_runtime_databases(settings)
     try:
         adapters = compose_postgres_runtime_adapters(

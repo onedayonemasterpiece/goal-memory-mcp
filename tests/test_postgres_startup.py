@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 import sys
 import unittest
 from typing import get_type_hints
@@ -296,11 +297,15 @@ class PostgreSQLServingRuntimeTests(unittest.TestCase):
     def setUp(self) -> None:
         self.settings = synthetic_settings()
         self.reader_pool = FakePool()
+        self.reader_pool.read_only = True
         self.writer_pool = FakePool()
+        self.writer_pool.read_only = False
         self.pools = PostgreSQLRuntimeDatabases(
             reader=self.reader_pool, writer=self.writer_pool
         )
-        self.application_database = object()
+        self.application_database = SimpleNamespace(
+            transaction=Mock(), read_readiness=Mock(), append_memory=Mock()
+        )
         self.token_verifier = object()
         self.adapters = RuntimeAdapters(
             database=object(),
@@ -350,6 +355,19 @@ class PostgreSQLServingRuntimeTests(unittest.TestCase):
             get_type_hints(open_postgres_runtime)["database"],
             GoalMemoryApplicationDatabase,
         )
+
+    def test_open_runtime_rejects_incomplete_port_before_opening_pools(self) -> None:
+        incomplete = SimpleNamespace(transaction=Mock(), read_readiness=Mock())
+        with patch(
+            "goal_memory_mcp.startup.open_postgres_runtime_databases",
+            return_value=self.pools,
+        ) as open_pools:
+            with self.assertRaisesRegex(ValueError, "append_memory"):
+                open_postgres_runtime(
+                    incomplete, self.token_verifier, settings=self.settings
+                )
+
+        open_pools.assert_not_called()
 
     def test_composition_failure_closes_both_pools_and_preserves_error(self) -> None:
         failure = ValueError("synthetic adapter mismatch")
