@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 import sys
 import unittest
@@ -66,6 +67,7 @@ def attestation(
             writer_generation="synthetic-writer-generation",
         ),
         migration_frontier=frontier,
+        required_indexes_ready=True if frontier.complete else None,
     )
 
 
@@ -236,6 +238,20 @@ class PostgreSQLReadinessCompositionTests(unittest.TestCase):
 
         self.assertEqual(snapshot.schema_version, 2)
         self.assertFalse(snapshot.schema_ready)
+
+    def test_missing_required_indexes_on_either_pool_keeps_schema_not_ready(self) -> None:
+        for reader_ready, writer_ready in ((False, True), (True, False)):
+            with self.subTest(reader_ready=reader_ready, writer_ready=writer_ready):
+                reader = replace(attestation(), required_indexes_ready=reader_ready)
+                writer = replace(attestation(), required_indexes_ready=writer_ready)
+                adapter = self.make_adapter(reader, writer)
+
+                snapshot = asyncio.run(adapter.read_readiness())
+
+                self.assertFalse(snapshot.schema_ready)
+                self.assertFalse(snapshot.extensions_ready)
+                self.assertFalse(snapshot.recovery_ready)
+                self.assertFalse(snapshot.indexing_worker_ready)
 
     def test_reader_writer_target_disagreement_fails_closed(self) -> None:
         reader = attestation()

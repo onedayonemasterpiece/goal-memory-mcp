@@ -18,6 +18,7 @@ from goal_memory_mcp.postgres import (
     PostgreSQLSchemaNotReadyError,
     PostgreSQLServingRolePolicyError,
     PostgreSQLUnavailableError,
+    PostgreSQLIndexCatalogInvalidError,
 )
 from goal_memory_mcp.config import Settings
 from goal_memory_mcp.postgres import (
@@ -68,11 +69,39 @@ class FakeCursor:
 class ScriptedAttestationCursor(FakeCursor):
     """Synthetic query responses for one runtime-attestation transaction."""
 
-    def __init__(self, server_facts, identity_rows, migration_rows) -> None:
+    def __init__(self, server_facts, identity_rows, migration_rows, index_rows=None) -> None:
         super().__init__()
         self.server_facts = [dict(server_facts)]
         self.identity_rows = [dict(row) for row in identity_rows]
         self.migration_rows = [dict(row) for row in migration_rows]
+        index_names = (
+            "memory_source_refs_identity_uidx",
+            "memory_entries_principal_scope_created_idx",
+            "memory_entries_project_goal_created_idx",
+            "memory_entries_role_keys_gin_idx",
+            "memory_entries_content_fts_gin_idx",
+            "memory_source_refs_lookup_idx",
+            "projects_tenant_idx",
+            "tenant_memberships_tenant_state_idx",
+            "project_memberships_project_state_idx",
+            "domain_events_entity_revision_idx",
+        )
+        self.index_rows = [
+            dict(row)
+            for row in (
+                index_rows
+                if index_rows is not None
+                else [
+                    {
+                        "index_name": name,
+                        "indisvalid": True,
+                        "indisready": True,
+                        "indislive": True,
+                    }
+                    for name in index_names
+                ]
+            )
+        ]
         self.current_statement = ""
 
     def execute(
@@ -90,6 +119,8 @@ class ScriptedAttestationCursor(FakeCursor):
             return [dict(row) for row in self.identity_rows]
         if "FROM goal_memory.schema_migrations" in self.current_statement:
             return [dict(row) for row in self.migration_rows]
+        if "FROM pg_catalog.pg_index" in self.current_statement:
+            return [dict(row) for row in self.index_rows]
         raise AssertionError("unexpected synthetic SQL fetch")
 
 
@@ -522,6 +553,7 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
         migration_checksum_override=None,
         partial_frontier=False,
         login_role=None,
+        index_rows=None,
     ):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
@@ -573,6 +605,7 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
                 server_facts,
                 [identity],
                 migration_rows,
+                index_rows=index_rows,
             )
             yield settings, pool
 
@@ -785,6 +818,7 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
             self.assertEqual(attestation.database_name, settings.pg_database)
             self.assertEqual(attestation.runtime_identity.target_id, settings.target_id)
             self.assertTrue(attestation.schema_ready)
+            self.assertTrue(attestation.required_indexes_ready)
             executed = pool.connection_value.cursor_value.executed
             self.assertEqual(
                 executed[0],
@@ -793,7 +827,8 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
                     (),
                 ),
             )
-            self.assertEqual(len(executed), 4)
+            self.assertEqual(len(executed), 5)
+            self.assertTrue(any("pg_catalog.pg_index" in sql for sql, _ in executed))
             self.assertEqual(pool.acquisitions, 1)
             self.assertEqual(pool.connection_value.commits, 1)
             self.assertEqual(pool.connection_value.rollbacks, 0)
@@ -812,8 +847,51 @@ class PostgreSQLRuntimeAttestationTests(unittest.TestCase):
             self.assertEqual(attestation.migration_frontier.current_version, 1)
             self.assertEqual(attestation.migration_frontier.expected_version, 2)
             self.assertFalse(attestation.schema_ready)
+            self.assertIsNone(attestation.required_indexes_ready)
+            executed = pool.connection_value.cursor_value.executed
+            self.assertFalse(any("pg_catalog.pg_index" in sql for sql, _ in executed))
             self.assertEqual(pool.connection_value.commits, 1)
             self.assertEqual(pool.connection_value.rollbacks, 0)
+
+    def test_missing_required_schema_index_is_not_ready(self):
+        with self.runtime_fixture(
+            login_role="goal_memory_reader", index_rows=[
+                {
+                    "index_name": "memory_source_refs_identity_uidx",
+                    "indisvalid": True,
+                    "indisready": True,
+                    "indislive": True,
+                }
+            ]
+        ) as (settings, pool):
+            database = PsycopgGenerationBoundDatabase(pool, settings, read_only=True)
+
+            attestation = database.read_runtime_attestation()
+
+            self.assertFalse(attestation.required_indexes_ready)
+            self.assertTrue(attestation.schema_ready)
+
+    def test_invalid_or_unready_index_is_not_ready(self):
+        for flag in ("indisvalid", "indisready", "indislive"):
+            with self.subTest(flag=flag):
+                with self.runtime_fixture(login_role="goal_memory_reader") as (settings, pool):
+                    cursor = pool.connection_value.cursor_value
+                    cursor.index_rows[0][flag] = False
+                    database = PsycopgGenerationBoundDatabase(pool, settings, read_only=True)
+
+                    attestation = database.read_runtime_attestation()
+
+                    self.assertFalse(attestation.required_indexes_ready)
+
+    def test_malformed_index_catalog_row_is_sanitized(self):
+        with self.runtime_fixture(login_role="goal_memory_reader") as (settings, pool):
+            pool.connection_value.cursor_value.index_rows[0]["indisvalid"] = "true"
+            database = PsycopgGenerationBoundDatabase(pool, settings, read_only=True)
+
+            with self.assertRaises(PostgreSQLIndexCatalogInvalidError) as raised:
+                database.read_runtime_attestation()
+
+            self.assertNotIn("true", str(raised.exception))
 
     def test_generation_bound_attestation_mismatch_rolls_back(self):
         with self.runtime_fixture(

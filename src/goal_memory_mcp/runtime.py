@@ -149,7 +149,7 @@ class PrincipalResolver(Protocol):
     """Trusted adapter that resolves the authenticated MCP request principal."""
 
     async def resolve_principal(
-        self, access_token: <redacted>
+        self, access_token: AccessToken
     ) -> AuthenticatedPrincipal | None:
         """Map an SDK-verified access token to a provisioned Goal Memory principal."""
 
@@ -171,7 +171,7 @@ class PostgreSQLPrincipalResolver:
         self._expected_issuer = expected_issuer
 
     async def resolve_principal(
-        self, access_token: <redacted>
+        self, access_token: AccessToken
     ) -> AuthenticatedPrincipal | None:
         """Resolve only a verified exact issuer/subject pair; never provision it."""
         if not isinstance(access_token, AccessToken):
@@ -582,7 +582,11 @@ class PostgreSQLReadinessDatabase:
             postgres_major_version=reader.postgres_major_version,
             schema_version=schema_version,
             schema_ready=(
-                same_frontier and reader.schema_ready and writer.schema_ready
+                same_frontier
+                and reader.schema_ready
+                and writer.schema_ready
+                and reader.required_indexes_ready is True
+                and writer.required_indexes_ready is True
             ),
             extensions_ready=application.extensions_ready,
             reader_pool_ready=True,
@@ -706,7 +710,7 @@ def create_server(
                 "known_requirement_revisions must have unique requirement_id values."
             ) from None
 
-        access_token = <redacted>
+        access_token = get_access_token()
         if not isinstance(access_token, AccessToken):
             raise ToolError(AuthenticationRequiredError().message) from None
 
@@ -777,7 +781,7 @@ def create_server(
                 "INVALID_ARGUMENT: The memory.append request is invalid."
             ) from None
 
-        access_token = <redacted>
+        access_token = get_access_token()
         if not isinstance(access_token, AccessToken):
             raise ToolError(AuthenticationRequiredError().message) from None
 
@@ -837,7 +841,7 @@ def create_server(
                 "INVALID_ARGUMENT: The membership.list request is invalid."
             ) from None
 
-        access_token = <redacted>
+        access_token = get_access_token()
         if not isinstance(access_token, AccessToken):
             raise ToolError(AuthenticationRequiredError().message) from None
 
