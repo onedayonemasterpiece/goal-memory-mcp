@@ -15,7 +15,7 @@ from mcp.server.auth.provider import AccessToken, TokenVerifier
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
@@ -64,6 +64,21 @@ async def _reject_undeclared_tool_arguments(
                     code=-32602,
                     message=f"{tool_name} contains undeclared input properties.",
                 )
+
+            if tool_name == "goal.bootstrap":
+                nested_revisions = raw_arguments.get("known_requirement_revisions")
+                if isinstance(nested_revisions, list):
+                    for revision in nested_revisions:
+                        if isinstance(revision, Mapping) and set(revision).difference(
+                            KnownRequirementRevision.model_fields
+                        ):
+                            raise MCPError(
+                                code=-32602,
+                                message=(
+                                    "goal.bootstrap contains undeclared nested "
+                                    "input properties."
+                                ),
+                            )
     return await call_next(ctx)
 
 
@@ -134,6 +149,8 @@ class RuntimeReadinessSnapshot:
 
 class KnownRequirementRevision(BaseModel):
     """A comparison hint; it never grants authority or records an acknowledgement."""
+
+    model_config = ConfigDict(extra="forbid")
 
     requirement_id: str = Field(min_length=1, max_length=128)
     revision: int = Field(ge=1)
