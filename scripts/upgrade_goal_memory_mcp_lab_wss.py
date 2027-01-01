@@ -82,6 +82,37 @@ def write_unit(text: str) -> None:
     os.chmod(UNIT, 0o600)
 
 
+def expected_original_backup_hashes(before_receipt: dict[str, Any]) -> dict[str, str | None]:
+    """Prefer immutable backup hashes over legacy fields that may contain live hashes."""
+    return {
+        "edge": before_receipt.get("original_edge_backup_sha256") or before_receipt.get("nginx_before_wss_sha256"),
+        "unit": before_receipt.get("original_unit_backup_sha256") or before_receipt.get("service_unit_before_wss_sha256"),
+    }
+
+
+def deployment_receipt_hash_fields(
+    before_receipt: dict[str, Any],
+    backup_info: dict[str, Any],
+    before_edge: str,
+    before_unit: str,
+    after_edge: str,
+    new_unit: str,
+) -> dict[str, str]:
+    """Keep immutable original rollback hashes separate from this upgrade's live hashes."""
+    original = expected_original_backup_hashes(before_receipt)
+    return {
+        "nginx_before_wss_sha256": original["edge"] or backup_info["edge_sha256"],
+        "nginx_last_upgrade_before_sha256": digest(before_edge),
+        "nginx_after_wss_sha256": digest(after_edge),
+        "nginx_after_sha256": digest(after_edge),
+        "service_unit_before_wss_sha256": original["unit"] or backup_info["unit_sha256"],
+        "service_unit_last_upgrade_before_sha256": digest(before_unit),
+        "service_unit_sha256": digest(new_unit),
+        "original_edge_backup_sha256": backup_info["edge_sha256"],
+        "original_unit_backup_sha256": backup_info["unit_sha256"],
+    }
+
+
 def ensure_upgrade_backups(
     edge_backup: Path,
     unit_backup: Path,
@@ -310,8 +341,8 @@ def upgrade(repo: Path, expected_sha: str) -> dict:
         unit_backup,
         before_edge,
         before_unit,
-        expected_edge_sha=before_receipt.get("nginx_before_wss_sha256"),
-        expected_unit_sha=before_receipt.get("service_unit_before_wss_sha256"),
+        expected_edge_sha=expected_original_backup_hashes(before_receipt)["edge"],
+        expected_unit_sha=expected_original_backup_hashes(before_receipt)["unit"],
     )
     token, token_created = read_or_create_worker_token()
 
@@ -350,10 +381,9 @@ def upgrade(repo: Path, expected_sha: str) -> dict:
             "worker_env_file": str(WORKER_ENV),
             "worker_env_sha256": digest(WORKER_ENV.read_text(encoding="utf-8")),
             "worker_token_created_by_this_upgrade": token_created,
-            "nginx_before_wss_sha256": before_receipt.get("nginx_before_wss_sha256") or backup_info["edge_sha256"],
-            "nginx_last_upgrade_before_sha256": digest(before_edge),
-            "service_unit_before_wss_sha256": before_receipt.get("service_unit_before_wss_sha256") or backup_info["unit_sha256"],
-            "service_unit_last_upgrade_before_sha256": digest(before_unit),
+            **deployment_receipt_hash_fields(
+                before_receipt, backup_info, before_edge, before_unit, after_edge, new_unit
+            ),
             "wsproto_version": wsproto_version,
             "local_wss_handshake": local_wss,
             "public_wss_handshake": public_wss,
@@ -361,13 +391,7 @@ def upgrade(repo: Path, expected_sha: str) -> dict:
             "tools": ["lab_info", "ping", "echo", "send_payload"],
             "local_health": local,
             "public_health": public,
-            "nginx_before_wss_sha256": digest(before_edge),
-            "nginx_after_wss_sha256": digest(after_edge),
-            "nginx_after_sha256": digest(after_edge),
-            "service_unit_sha256": digest(new_unit),
             "original_backup_pair_created": backup_info["created"],
-            "original_edge_backup_sha256": backup_info["edge_sha256"],
-            "original_unit_backup_sha256": backup_info["unit_sha256"],
             "wss_route": f"{PREFIX}kaggle/ws",
             "payload_storage": "memory_only",
         })

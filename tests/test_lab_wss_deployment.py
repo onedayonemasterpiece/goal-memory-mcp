@@ -15,6 +15,8 @@ from scripts.upgrade_goal_memory_mcp_lab_wss import (
     WS_PROTO_REQUIREMENT,
     WSS_MARKER,
     WSS_ROUTE,
+    deployment_receipt_hash_fields,
+    expected_original_backup_hashes,
     ensure_upgrade_backups,
     render_wss_edge,
     verify_websocket_upgrade,
@@ -100,6 +102,55 @@ class VenvPythonLauncherTests(unittest.TestCase):
 
 
 class UpgradeBackupTests(unittest.TestCase):
+    def test_receipt_uses_explicit_original_backup_hashes_not_legacy_live_hash(self) -> None:
+        original_edge = hashlib.sha256(b"original edge").hexdigest()
+        original_unit = hashlib.sha256(b"original unit").hexdigest()
+        live_edge = hashlib.sha256(b"live edge").hexdigest()
+        receipt = {
+            "nginx_before_wss_sha256": live_edge,
+            "service_unit_before_wss_sha256": original_unit,
+            "original_edge_backup_sha256": original_edge,
+            "original_unit_backup_sha256": original_unit,
+        }
+
+        self.assertEqual(
+            expected_original_backup_hashes(receipt),
+            {"edge": original_edge, "unit": original_unit},
+        )
+
+    def test_receipt_keeps_original_backup_hashes_separate_from_live_upgrade_hashes(self) -> None:
+        original_edge = "original edge snapshot\\n"
+        original_unit = "original unit snapshot\\n"
+        current_edge = "live edge before repeat upgrade\\n"
+        current_unit = "live unit before repeat upgrade\\n"
+        after_edge = "live edge after repeat upgrade\\n"
+        new_unit = "new systemd unit\\n"
+        backup_info = {
+            "edge_sha256": hashlib.sha256(original_edge.encode()).hexdigest(),
+            "unit_sha256": hashlib.sha256(original_unit.encode()).hexdigest(),
+        }
+        # Legacy receipt fields were overwritten with current live hashes; the
+        # explicit original_* fields must take precedence on the next upgrade.
+        before_receipt = {
+            "nginx_before_wss_sha256": hashlib.sha256(current_edge.encode()).hexdigest(),
+            "service_unit_before_wss_sha256": hashlib.sha256(original_unit.encode()).hexdigest(),
+            "original_edge_backup_sha256": backup_info["edge_sha256"],
+            "original_unit_backup_sha256": backup_info["unit_sha256"],
+        }
+
+        result = deployment_receipt_hash_fields(
+            before_receipt, backup_info, current_edge, current_unit, after_edge, new_unit
+        )
+
+        self.assertEqual(result["nginx_before_wss_sha256"], backup_info["edge_sha256"])
+        self.assertEqual(result["service_unit_before_wss_sha256"], backup_info["unit_sha256"])
+        self.assertEqual(result["original_edge_backup_sha256"], backup_info["edge_sha256"])
+        self.assertEqual(result["original_unit_backup_sha256"], backup_info["unit_sha256"])
+        self.assertEqual(result["nginx_last_upgrade_before_sha256"], hashlib.sha256(current_edge.encode()).hexdigest())
+        self.assertEqual(result["service_unit_last_upgrade_before_sha256"], hashlib.sha256(current_unit.encode()).hexdigest())
+        self.assertEqual(result["nginx_after_wss_sha256"], hashlib.sha256(after_edge.encode()).hexdigest())
+        self.assertEqual(result["service_unit_sha256"], hashlib.sha256(new_unit.encode()).hexdigest())
+
     def test_repeat_upgrade_preserves_original_backup_pair(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
