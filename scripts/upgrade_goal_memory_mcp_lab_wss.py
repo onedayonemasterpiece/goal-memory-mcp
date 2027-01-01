@@ -174,7 +174,7 @@ def ensure_websocket_backend() -> str:
     ], timeout=180)
     version = run([
         str(python), "-c",
-        "import importlib.metadata as m, wsproto, uvicorn.protocols.websockets.wsproto; "
+        "import importlib.metadata as m, wsproto, uvicorn.protocols.websockets.wsproto_impl; "
         "print(m.version('wsproto'))",
     ], timeout=30).strip()
     if not re.fullmatch(r"1\.\d+(?:\.\d+)?", version):

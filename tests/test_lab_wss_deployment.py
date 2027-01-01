@@ -218,7 +218,7 @@ class RenderWssEdgeTests(unittest.TestCase):
         self.assertIn(WS_PROTO_REQUIREMENT, pyproject)
         self.assertIn(WS_PROTO_REQUIREMENT, installer)
         self.assertIn(WS_PROTO_REQUIREMENT, upgrader)
-        self.assertIn("uvicorn.protocols.websockets.wsproto", upgrader)
+        self.assertIn("uvicorn.protocols.websockets.wsproto_impl", upgrader)
 
 
 if __name__ == "__main__":
