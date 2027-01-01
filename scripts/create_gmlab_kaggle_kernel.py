@@ -294,7 +294,7 @@ def build(token_file: Path, output_dir: Path) -> dict:
         "worker_token_disclosed": False,
         "enable_internet": True,
         "is_private": True,
-        "runtime_timeout_seconds": 780,
+        "runtime_timeout_seconds": 3600,
     }
 
 
