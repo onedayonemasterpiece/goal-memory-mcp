@@ -56,7 +56,7 @@ class MigrationDriftError(MigrationError):
 
 
 class MigrationExecutionError(MigrationError):
-    """A database migration transaction failed and was rolled back."""
+    """A migration failed or its commit outcome could not be confirmed."""
 
     code = "migration_execution_failed"
 
@@ -111,8 +111,10 @@ class MigrationTransaction(Protocol):
 class MigrationDatabase(Protocol):
     """Generation-bound transaction provider supplied by the PG owner adapter.
 
-    Exiting transaction() successfully commits; any exception rolls back.
-    The implementation must never switch database/writer generation silently.
+    Successful exit commits. A raised exception does not prove whether the
+    database committed; callers must reconcile the durable migration ledger
+    before retrying. The implementation must never switch database/writer
+    generation silently.
     """
 
     def transaction(self) -> AbstractContextManager[MigrationTransaction]:
@@ -281,7 +283,8 @@ def apply_migrations(
             raise
         except Exception:
             raise MigrationExecutionError(
-                f"Migration {migration.version:04d} failed; its transaction was rolled back."
+                f"Migration {migration.version:04d} failed or its commit outcome is unknown; "
+                "reconcile the schema migration ledger before retrying."
             ) from None
 
     try:
