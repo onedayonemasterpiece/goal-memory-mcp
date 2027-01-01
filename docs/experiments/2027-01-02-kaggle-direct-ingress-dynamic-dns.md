@@ -57,15 +57,31 @@ The placeholder A record is deliberately non-routable documentation/test data. R
 
 ### Latest notebook observation
 
-At **2027-01-01T23:32:14.838617Z** (2027-01-02 01:32:14 Europe/Tallinn), `kaggle kernels status zigomaro/gmlab-kaggle-ingress-20270102` returned:
+At **2027-01-01T23:32:14.838617Z** (2027-01-02 01:32:14 Europe/Tallinn), `kaggle kernels status zigomaro/gmlab-kaggle-ingress-20270102` returned `KernelWorkerStatus.RUNNING`. The notebook then completed normally. A subsequent status check returned `KernelWorkerStatus.COMPLETE`; no cancel/restart action was issued.
 
-```
-zigomaro/gmlab-kaggle-ingress-20270102 has status "KernelWorkerStatus.RUNNING"
-```
+The saved v5 log gives the exact current-run discovery and listener window:
 
-A contemporaneous `kaggle kernels logs` call returned no saved log and explicitly reported that queued/running sessions have no saved logs yet. This is not a reason to stop or republish the notebook. The last status observation is RUNNING; later status is UNKNOWN until checked again.
+| Field | v5 observation |
+|---|---|
+| Kernel version | `5` (published version) |
+| Notebook execution start | `2027-01-01T23:28:18.337162+00:00` |
+| Container hostname | `9c9d9e0257e6` |
+| Container IPv4 | `172.19.2.2` |
+| Default gateway | `172.19.2.1` |
+| `ipify` / `ifconfig` | `136.66.116.93` / `136.66.116.93` (agreement; egress observation only) |
+| Listener | `0.0.0.0:8765`, 240 seconds |
+| Listener finished | `2027-01-01T23:32:18.615679+00:00` |
+| Accepted connections | `0` (`hits=[]`) |
+| Kaggle run ID | NOT CAPTURED by the notebook receipt/log |
 
-The existing `ingress-probe-init/devcoveer-current-kaggle-runtime.json` is explicitly a **kernel version 4** registration record. It records `35.231.223.67` as `public_egress_ip_only`, with ingress `UNKNOWN` and no external probe. It is historical evidence for v4 only. Do not use that IP for v5 or any later run.
+The final output was downloaded with the official Kaggle CLI to the untracked local evidence directory `ingress-probe-init/v5-output/` and independently read back. SHA-256 values:
+- `ingress_probe_initial.json` (757 bytes): `cf219dde52f3e484f37c7087be908df3f73f5d810c7787c1b5e4464077ef1ac7`
+- `ingress_probe_receipt.json` (816 bytes): `5e9c561424217c4fc74e5eb40b70905399c6f8e6f381eba2e3fa46f2971d34e7`
+- `gmlab-kaggle-ingress-20270102.log` (3,807 bytes): `87f5dca85c5081664eafa59d69fc02a9cbc69f4606bdd1c573521ec48e4b455c`
+
+The v5 listener received no external connection. No probe against `136.66.116.93:8765` was made while v5 was RUNNING, so ingress remains UNKNOWN; `hits=[]` is not a failed reachability test.
+
+The existing `ingress-probe-init/devcoveer-current-kaggle-runtime.json` remains explicitly a **kernel version 4** registration record. It records `35.231.223.67` as `public_egress_ip_only`, with ingress `UNKNOWN` and no external probe. It is historical evidence for v4 only. Do not use that IP for v5 or any later run.
 
 ## 4. Run history and evidence classification
 
@@ -75,7 +91,7 @@ The existing `ingress-probe-init/devcoveer-current-kaggle-runtime.json` is expli
 | v2 | Local container `172.19.2.2`; egress `35.230.4.245`; 240-second listener | No probe during the listener window | Ingress UNKNOWN |
 | v3 | Actual egress `34.26.116.80`; listener ran 2027-01-01 23:03:24.346167Z–23:07:24.621948Z | Attempts mistakenly targeted stale v2 IP `35.230.4.245` | Invalid probe for v3; ingress UNKNOWN |
 | v4 | Actual egress `35.231.223.67`; listener ran 2027-01-01 23:17:39.417596Z–23:21:39.689728Z; zero accepted connections | No TCP probe against the v4 address during its active window | Ingress UNKNOWN |
-| v5 | Published successfully; status observed RUNNING at 2027-01-01T23:32:14.838617Z | No v5 IP was obtained from live logs; no external probe result | Current runtime IP and ingress UNKNOWN |
+| v5 | Container `9c9d9e0257e6`; egress `136.66.116.93`; 2027-01-01 23:28:18.337162Z–23:32:18.615679Z; zero hits | No probe against `136.66.116.93:8765` during the listener window | Egress known; ingress UNKNOWN |
 
 The repeated source hash means v1–v5 used the same basic probe logic. v1–v4 did not establish direct ingress. The v3 stale-IP attempts are explicitly invalid evidence; v4's `hits=[]` only says no connection was accepted, not that ingress is impossible, because the external probe was not performed against the v4 IP during its live window.
 
@@ -91,9 +107,9 @@ A read-only schema inspection of the current DevCoveer Direct Ops gateway (2027-
 
 ### Gate A — preserve and reconcile the current run
 
-1. Recheck the existing v5 kernel status; do not cancel, restart or republish it merely to obtain a log.
-2. When that run completes naturally, retrieve its output and inspect the initial/final receipts. Record its own run ID, notebook version, hostname, container addresses, egress observations, listener timestamps, accepted peer list and artifact hashes.
-3. Classify any data from v5 as belonging only to v5. It cannot establish current ingress for a later runtime.
+1. v5 is now COMPLETE. Its initial/final JSON receipts and log have been downloaded and SHA-256 verified in `ingress-probe-init/v5-output/`; preserve these artifacts as evidence.
+2. The notebook did not record a Kaggle run ID. Treat that field as UNKNOWN rather than deriving or inventing one.
+3. Classify all v5 data as belonging only to v5. It cannot establish current ingress for a later runtime. Do not repeat v5's four-minute probe before fixing live registration.
 
 ### Gate B — live runtime registration before the probe window
 
@@ -161,6 +177,6 @@ A successful TCP probe alone is partial progress, not the final result. Even a s
 
 ## 9. Next action / checkpoint
 
-**Next exact action:** check v5 again without restarting it; if it has naturally completed, retrieve and hash its outputs. Then identify the supported authenticated notebook-to-DevCoveer metadata publication path. The current Direct Ops operation inventory did not expose a dedicated runtime-registration operation, so that interface is an explicit UNKNOWN to resolve before another listener run.
+**Next exact action:** preserve the v5 receipt and implement or identify an authenticated notebook-to-DevCoveer metadata publication path before publishing another listener run. The current Direct Ops operation inventory did not expose a dedicated runtime-registration operation. The registration interface and its authentication are explicit UNKNOWNs to resolve. Once the callback is available, publish the current runtime's metadata before the listener starts and have DevCoveer probe that same IP/port while it is live.
 
-**Current conclusion:** the notebook was necessary, but the prior runs only established outbound egress observations. No run has yet demonstrated an inbound connection to its own current runtime. The permanent hostname exists only as a DNS placeholder and is not a working MCP endpoint.
+**Current conclusion:** v5 completed normally and identified `136.66.116.93` as its public egress IP, but no external probe was made during its listener window and the listener accepted zero connections. Ingress remains UNKNOWN. The permanent hostname still points at the TEST-NET placeholder `192.0.2.1` and is not a working MCP endpoint.
