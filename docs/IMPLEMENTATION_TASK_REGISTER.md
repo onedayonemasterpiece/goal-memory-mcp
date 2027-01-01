@@ -1040,6 +1040,16 @@ Skill provenance: `codex-devcoveer-mcp/main` `7300851ec458a4d0f6172d456b8630724d
 - **Automatic task disposition:** PR #206/#209 source/test dispositions are already covered by GM-0587. The incomplete worktree/Handoff ownership map is within GM-0580. No new stable task is needed; no second queue was created. GM-0015 remains the next P0 implementation target once an exact-main clean workspace can be acquired safely.
 - **Next:** finish complete physical worktree enumeration and exact Task/Work/Handoff ownership crosswalk; then integrate only independently accepted unique work, preserve incomplete/dirty bytes, and prune only after safe ownership is proven. Continue GM-0015 independently as soon as its clean exact-main workspace can be safely acquired. GM-0580 remains CHECKPOINTED.
 
+
+### GM-0580 execution-window checkpoint — 2027-01-02 (Launcher job `b15b5880-c564-4a3d-b240-fac340b539db`)
+
+- **Current exact baseline:** GitHub Branch API returned `main` at `d71db9348f939f3ce9a4ad469ccaacae3a5ecc67` with `protected=false`; the connected repository identity has `admin=true, push=true`. DevCoveer still reports local `origin/main` at `35beb2529eec32579e68a8d29575e676393bc753`, not the current remote head. The canonical checkout remains dirty and unchanged.
+- **Work/Handoff crosswalk:** current Work listing is 15/15 and Handoff listing is 46. Five Handoff IDs appear in the returned Work summary references. Four contain unique changes and are retained. The clean `src_cc9b6ff4fe335434b34b7720` is referenced by both active GM-0580 and waiting GM-0587 Works while catalogued `cleanupSafe=true`; do not GC it. Three additional Handoffs (`src_8534c702f48c0383dec3a6c8`, `src_8740c3abb9b5e79797470613`, `src_69dcf97605fcec3cdad3217c`) have mismatched projectRoot/worktree IDs and contain unique changes; preserve them. Physical worktree inventory remains truncated at 30.
+- **Workspace binding:** the exposed `work_open` payload schema has no explicit cwd/worktree/Handoff binding field. No exact-main writer workspace was safely acquired; do not modify the dirty canonical checkout or infer a Handoff selector.
+- **Recovery and disposition:** `op_4e1caaf14a90f93298ebf8af` is a precondition failure with explicit no-file-change result; do not replay. Older `op_b1de57a92efec0ff246d8ab3` remains unreplayed. Findings are covered by GM-0580; implementation and target gates remain GM-0015/GM-0206, and the separate Lab/Kaggle gate remains GM-0587. No new task/ID is needed.
+- **Tests and live gates:** no code/test changed or ran; no PG/Kaggle/deployment/restore/live acceptance is claimed. GM-0580 remains P0 / CHECKPOINTED; overall Goal remains incomplete.
+- **Next:** obtain a supported clean exact-current-main workspace/Work binding without Handoff auto-GC; reconcile stale local tracking and complete remaining branch/worktree ownership mapping; then resume the P0 GM-0015 source/test slice.
+
 ### GM-0584 — [IMPLEMENTATION] Isolated ChatGPT MCP connector lab
 
 - **Priority / status / estimate:** P0 / WAITING_EVIDENCE / 15 minutes.
