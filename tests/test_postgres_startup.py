@@ -115,10 +115,32 @@ class PostgreSQLProvisioningTests(unittest.TestCase):
         )
 
     def test_provisions_migrations_then_identity_and_closes_migrator(self) -> None:
+        events = []
+
+        def preflight(tx, settings):
+            self.assertIs(tx, self.database)
+            self.assertTrue(self.database.active)
+            self.assertIs(settings, self.settings)
+            events.append("preflight")
+
+        def apply(tx_database, migrations_dir):
+            self.assertIs(tx_database, self.database)
+            self.assertFalse(self.database.active)
+            self.assertEqual(migrations_dir, self.settings.migrations_dir)
+            events.append("migrations")
+            return self.migration_result
+
+        def grant(tx, settings):
+            self.assertIs(tx, self.database)
+            self.assertTrue(self.database.active)
+            self.assertIs(settings, self.settings)
+            events.append("grant")
+
         def seed(tx, settings):
             self.assertIs(tx, self.database)
             self.assertTrue(self.database.active)
             self.assertIs(settings, self.settings)
+            events.append("identity")
             return synthetic_identity()
 
         with (
@@ -127,11 +149,16 @@ class PostgreSQLProvisioningTests(unittest.TestCase):
                 return_value=self.database,
             ) as open_database,
             patch(
-                "goal_memory_mcp.startup.apply_migrations",
-                return_value=self.migration_result,
-            ) as apply,
+                "goal_memory_mcp.startup.verify_migrator_authority",
+                side_effect=preflight,
+            ) as verify,
             patch(
-                "goal_memory_mcp.startup.grant_runtime_data_directory_access"
+                "goal_memory_mcp.startup.apply_migrations",
+                side_effect=apply,
+            ) as apply_migrations,
+            patch(
+                "goal_memory_mcp.startup.grant_runtime_data_directory_access",
+                side_effect=grant,
             ) as grant_access,
             patch(
                 "goal_memory_mcp.startup.initialize_or_verify_runtime_identity",
@@ -141,17 +168,46 @@ class PostgreSQLProvisioningTests(unittest.TestCase):
             result = provision_postgres_runtime(self.settings)
 
         open_database.assert_called_once_with(self.settings)
-        apply.assert_called_once_with(
+        verify.assert_called_once_with(self.database, self.settings)
+        apply_migrations.assert_called_once_with(
             self.database, self.settings.migrations_dir
         )
         grant_access.assert_called_once_with(self.database, self.settings)
         seed_identity.assert_called_once()
-        self.assertEqual(self.database.transactions, 1)
-        self.assertEqual(self.database.commits, 1)
+        self.assertEqual(events, ["preflight", "migrations", "grant", "identity"])
+        self.assertEqual(self.database.transactions, 2)
+        self.assertEqual(self.database.commits, 2)
         self.assertEqual(self.database.rollbacks, 0)
         self.assertEqual(self.database.close_calls, 1)
         self.assertEqual(result.migrations, self.migration_result)
         self.assertEqual(result.runtime_identity, synthetic_identity())
+
+    def test_migrator_preflight_failure_stops_before_any_migration(self) -> None:
+        failure = RuntimeError("synthetic migrator authority failure")
+        with (
+            patch(
+                "goal_memory_mcp.startup.open_postgres_migration_database",
+                return_value=self.database,
+            ),
+            patch(
+                "goal_memory_mcp.startup.verify_migrator_authority",
+                side_effect=failure,
+            ) as verify,
+            patch("goal_memory_mcp.startup.apply_migrations") as apply,
+            patch(
+                "goal_memory_mcp.startup.initialize_or_verify_runtime_identity"
+            ) as seed_identity,
+        ):            with self.assertRaises(RuntimeError) as caught:
+                provision_postgres_runtime(self.settings)
+
+        self.assertIs(caught.exception, failure)
+        verify.assert_called_once_with(self.database, self.settings)
+        apply.assert_not_called()
+        seed_identity.assert_not_called()
+        self.assertEqual(self.database.transactions, 1)
+        self.assertEqual(self.database.commits, 0)
+        self.assertEqual(self.database.rollbacks, 1)
+        self.assertEqual(self.database.close_calls, 1)
 
     def test_migration_failure_closes_migrator_without_seeding_identity(self) -> None:
         with (
@@ -159,6 +215,7 @@ class PostgreSQLProvisioningTests(unittest.TestCase):
                 "goal_memory_mcp.startup.open_postgres_migration_database",
                 return_value=self.database,
             ),
+            patch("goal_memory_mcp.startup.verify_migrator_authority"),
             patch(
                 "goal_memory_mcp.startup.apply_migrations",
                 side_effect=MigrationDriftError("synthetic checksum drift"),
@@ -171,7 +228,9 @@ class PostgreSQLProvisioningTests(unittest.TestCase):
                 provision_postgres_runtime(self.settings)
 
         seed_identity.assert_not_called()
-        self.assertEqual(self.database.transactions, 0)
+        self.assertEqual(self.database.transactions, 1)
+        self.assertEqual(self.database.commits, 1)
+        self.assertEqual(self.database.rollbacks, 0)
         self.assertEqual(self.database.close_calls, 1)
 
     def test_grant_failure_rolls_back_before_runtime_identity_seed(self) -> None:
@@ -181,6 +240,7 @@ class PostgreSQLProvisioningTests(unittest.TestCase):
                 "goal_memory_mcp.startup.open_postgres_migration_database",
                 return_value=self.database,
             ),
+            patch("goal_memory_mcp.startup.verify_migrator_authority"),
             patch(
                 "goal_memory_mcp.startup.apply_migrations",
                 return_value=self.migration_result,
@@ -198,8 +258,8 @@ class PostgreSQLProvisioningTests(unittest.TestCase):
 
         self.assertIs(caught.exception, failure)
         seed_identity.assert_not_called()
-        self.assertEqual(self.database.transactions, 1)
-        self.assertEqual(self.database.commits, 0)
+        self.assertEqual(self.database.transactions, 2)
+        self.assertEqual(self.database.commits, 1)
         self.assertEqual(self.database.rollbacks, 1)
         self.assertEqual(self.database.close_calls, 1)
 
@@ -209,6 +269,7 @@ class PostgreSQLProvisioningTests(unittest.TestCase):
                 "goal_memory_mcp.startup.open_postgres_migration_database",
                 return_value=self.database,
             ),
+            patch("goal_memory_mcp.startup.verify_migrator_authority"),
             patch(
                 "goal_memory_mcp.startup.apply_migrations",
                 return_value=self.migration_result,
@@ -224,8 +285,8 @@ class PostgreSQLProvisioningTests(unittest.TestCase):
             with self.assertRaises(RuntimeIdentityMismatchError):
                 provision_postgres_runtime(self.settings)
 
-        self.assertEqual(self.database.transactions, 1)
-        self.assertEqual(self.database.commits, 0)
+        self.assertEqual(self.database.transactions, 2)
+        self.assertEqual(self.database.commits, 1)
         self.assertEqual(self.database.rollbacks, 1)
         self.assertEqual(self.database.close_calls, 1)
 
@@ -335,8 +396,7 @@ class PostgreSQLServingRuntimeTests(unittest.TestCase):
         )
         server.run.assert_called_once_with(
             transport="streamable-http", host="127.0.0.1", port=8000
-        )
-        self.assertEqual(self.writer_pool.close_calls, 1)
+        )        self.assertEqual(self.writer_pool.close_calls, 1)
         self.assertEqual(self.reader_pool.close_calls, 1)
 
     def test_entrypoint_closes_prepared_pools_when_server_start_raises(self) -> None:

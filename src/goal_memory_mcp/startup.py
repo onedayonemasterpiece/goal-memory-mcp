@@ -14,6 +14,7 @@ from mcp.server.auth.provider import TokenVerifier
 
 from .config import Settings
 from .migrations import MigrationResult, apply_migrations
+from .migrator_policy import verify_migrator_authority
 from .postgres import (
     PostgreSQLRuntimeDatabases,
     RuntimeIdentity,
@@ -87,6 +88,9 @@ def provision_postgres_runtime(settings: Settings) -> PostgreSQLProvisioningResu
     """
     migration_database = open_postgres_migration_database(settings)
     try:
+        # Verify the exact migrator login and grants before the first DDL.
+        with migration_database.transaction() as tx:
+            verify_migrator_authority(tx, settings)
         migration_result = apply_migrations(
             migration_database, settings.migrations_dir
         )
