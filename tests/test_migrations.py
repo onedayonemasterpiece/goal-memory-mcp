@@ -178,11 +178,11 @@ class MigrationTests(unittest.TestCase):
         first = apply_migrations(database, migration_dir)
         second = apply_migrations(database, migration_dir)
 
-        self.assertEqual(first.current_version, 4)
-        self.assertEqual(first.applied_versions, (1, 2, 3, 4))
-        self.assertEqual(second.current_version, 4)
+        self.assertEqual(first.current_version, 5)
+        self.assertEqual(first.applied_versions, (1, 2, 3, 4, 5))
+        self.assertEqual(second.current_version, 5)
         self.assertEqual(second.applied_versions, ())
-        self.assertEqual([row["version"] for row in database.rows], [1, 2, 3, 4])
+        self.assertEqual([row["version"] for row in database.rows], [1, 2, 3, 4, 5])
         identity_ddl = [
             statement
             for statement in database.statements
@@ -354,8 +354,52 @@ class MigrationTests(unittest.TestCase):
         immutable_triggers = "\\n".join(database.statements)
         self.assertIn("CREATE TRIGGER memory_entries_are_immutable", immutable_triggers)
         self.assertIn("CREATE TRIGGER memory_source_refs_are_immutable", immutable_triggers)
-        self.assertNotIn("CREATE TABLE goal_memory.domain_events", immutable_triggers)
+        self.assertIn("CREATE TABLE goal_memory.domain_events", immutable_triggers)
         self.assertNotIn("CREATE TABLE goal_memory.memory_projection", immutable_triggers)
+
+        membership_ddl = [
+            statement
+            for statement in database.statements
+            if "CREATE TABLE goal_memory.principals (" in statement
+        ]
+        self.assertEqual(len(membership_ddl), 1)
+        membership_sql = " ".join(membership_ddl[0].split())
+        for relation in (
+            "principals",
+            "tenants",
+            "projects",
+            "tenant_memberships",
+            "tenant_membership_revisions",
+            "project_memberships",
+            "project_membership_revisions",
+            "domain_events",
+        ):
+            self.assertIn(f"CREATE TABLE goal_memory.{relation} (", membership_sql)
+        for clause in (
+            "CONSTRAINT principals_issuer_subject_uidx UNIQUE (issuer, subject)",
+            "CONSTRAINT projects_tenant_fk",
+            "CONSTRAINT tenant_memberships_identity_uidx UNIQUE (tenant_id, principal_ref)",
+            "CONSTRAINT tenant_membership_revisions_identity_state_uidx",
+            "FOREIGN KEY (membership_ref, current_revision, state)",
+            "DEFERRABLE INITIALLY DEFERRED",
+            "tenant_role IN ('member', 'tenant_owner')",
+            "CONSTRAINT project_memberships_identity_uidx UNIQUE (project_id, principal_ref)",
+            "project_permission IN ('reader', 'contributor', 'maintainer')",
+            "CONSTRAINT project_membership_revisions_identity_state_uidx",
+            "CONSTRAINT domain_events_project_idempotency_uidx",
+            "UNIQUE (project_id, idempotency_key)",
+            "request_digest CHAR(64)",
+            "source_refs JSONB",
+            "result_ref JSONB",
+            "database_generation TEXT NOT NULL",
+            "writer_generation TEXT NOT NULL",
+            "committed_at TIMESTAMPTZ",
+            "CREATE TRIGGER tenant_membership_revisions_are_immutable",
+            "CREATE TRIGGER project_membership_revisions_are_immutable",
+            "CREATE TRIGGER domain_events_are_immutable",
+        ):
+            self.assertIn(clause, membership_sql)
+        self.assertNotIn("CREATE TABLE goal_memory.memory_entries", membership_sql)
 
 
 if __name__ == "__main__":
