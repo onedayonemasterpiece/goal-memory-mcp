@@ -213,7 +213,7 @@ def notebook_source(token: str) -> str:
             return receipt
 
         try:
-            asyncio.run(run_worker())
+            await run_worker()
         except Exception as error:
             failure = {
                 "status": "failed",
@@ -242,6 +242,7 @@ def build(token_file: Path, output_dir: Path) -> dict:
     notebook = {
         "cells": [{
             "cell_type": "code",
+            "id": "gmlab-wss-worker",
             "execution_count": None,
             "metadata": {},
             "outputs": [],
