@@ -5176,3 +5176,55 @@ Overall Goal remains active/incomplete (`goal_done=false`).
 - GitHub reported no reviews/review threads, workflow runs or commit status checks; branch metadata and rulesets showed `main` unprotected with no required checks. This is merge/readback evidence, not CI acceptance.
 - The post-merge canonical register and this receipt update preserve GM-0206 as P0 CHECKPOINTED / NOT ACCEPTED. Serving roles, target identity/PG version, migration-ledger reconciliation, trusted migrator rights, actual target GRANT/readback, Kaggle and deployment remain UNKNOWN. The next target operation is not authorized by synthetic tests; first establish the exact target and reconcile the deployed migration checksum.
 - Overall Goal remains active/incomplete (`goal_done=false`).
+
+
+## Worklog Entry 0226 — 2027-01-01 — GM-0582 Goal/Incident closure-readiness projection contract
+
+**Launcher:** f624a3e4-d19e-4ea3-83f6-aa7fa4683597 (execution window STARTED; terminal window report follows canonical readback).  
+**Canonical repository:** onedayonemasterpiece/goal-memory-mcp, branch main; exact starting main 39eff9eb030a89dba7c55eb5b24c9d59f91307f4 (remote and local tracking matched; GitHub reports unprotected branch/no required checks).  
+**DevCoveer Work:** work_700f43760fbe9e66874d4f72 (gm0582-closure-contract-window-20270101).  
+**Selected Task:** GM-0582 (P1; all six dependencies accepted). No dependency-satisfied P0 implementation was available: GM-0015 and GM-0206 remained P0 CHECKPOINTED on target-side identity, trusted role/provisioning and live PG proof; GM-0207 and GM-0401 remain P0 OPEN behind accepted prerequisites including membership/receipt contracts. GM-0308's merged local slice has no independent new change available without owner-authorized pgvector/model pins and its existing append/membership dependencies. GM-0582 was selected as the nearest bounded dependency-satisfied architecture result with a known source-contract gap.
+
+### Environment and skill
+
+- Resolved canonical checkout /home/dev/projects/goal-memory-mcp; preserved it untouched at branch chatgpt/gm0204-health-readiness-20261229, HEAD 946c486d8d6031bdd6d0a246f5ed0b205b5d22ef, dirty digest 3a61ab97f4286ffc31dfc808ad5e2abd12647df445884c8fd500d076e1f49e9f. Preserved tracked modifications to WORKING_MEMORY, register, pyproject.toml, migrations.py, tests/test_migrations.py and tests/test_package_import.py, plus untracked migration SQL, postgres.py, test_migration_frontier.py and test_postgres.py. No reset, stash, clean, switch or overwrite.
+- Fetched origin/main without checkout; DevCoveer operation op_f598c6f5434ae0e2c7cc76ae succeeded. Remote main rechecked before publication at 39eff9eb030a89dba7c55eb5b24c9d59f91307f4.
+- Mandatory skill read before design/code planning: approved codex-devcoveer-mcp/main/skills/devserver-simplicity/SKILL.md, blob dbc6271eecf2ba12a261bdcf6f009424cc432412. Applied: reuse existing Goal/Incident/Task/domain-event records and read surfaces; no speculative checklist, tool, queue, scheduler, worker or new store.
+
+### Finding and disposition
+
+GM-0581's source analysis (blob 68abd5ebab3262ce19dd331c6529e171184cb78f) supports reuse of existing records and lifecycle tools, but revealed a material contract gap: accepted goal.review and Incident contracts named criterion/gate coverage without defining the exact revision-pinned row shape, evaluation vocabulary and applicability/source-coverage semantics. This is now addressed in GM-0582's architecture artifact. The artifact makes no new persisted checklist or closure authority; Goal and Incident projections remain read-only and use their existing mutation boundaries.
+
+**New canonical artifact:** docs/design/goal-incident-closure-readiness-contract.md  
+- Blob: 0f217c6727d8ee40a6d11667e527635df1299654  
+- Content: 25,195 UTF-8 bytes; 219 lines.  
+- SHA-256 of exact fetched blob bytes: 6933eae43d3f4e06a52b3c2203c684a8857a2903277ea7049a5db88636995831.
+
+**Independent architecture review (exact artifact):**
+1. gpt-6-luna high consultation dvt_c5f355253c3c4cb0b41c979ea2e0c410 returned AMEND. It found that absence of a reproducer had been made a universal Incident-resolution gate.
+2. Revised §§5.1, 5.2 and 6.2: reproducer/non-reproduction evidence is required only when that check is part of this Incident's declared resolution conditions; an inapplicable reproducer check is not a gate. The separate Problem-resolution rule retains its own non-reproduction evidence requirement.
+3. Second gpt-6-luna high consultation dvt_74b48caf07c54c0dbabc8d54cbab8874 returned ACCEPT for the exact artifact SHA above; consultation artifact SHA-256 20dc227870c63d4e84086ab3a2b20dc85763168862a0c52f0d05f37ba3f71c89.
+4. record_task_review did not create a review record because its API accepts only an exact OpenCode task ID, not this Codex-consult ID. An additional read-only OpenCode review attempt was denied because the OpenCode localhost service was unavailable; no task/worktree side effect occurred. The independent Codex review verdict and exact review artifact are retained here. Do not invent a formal task-review receipt.
+
+### Contract content and owner mapping
+
+The 219-line contract defines:
+- shared row evaluations met/unmet/UNKNOWN/stale/unavailable/not_applicable and reuses GM-0574 source-coverage states;
+- Goal criterion/guardrail rows pinned to exact Goal/criterion revisions, force, applicability, evidence authority, source refs, source-native freshness, same snapshot, direct-vs-milestone Task path, verification ref and next action;
+- Incident gate rows for impact/timeline, restoration, declared monitoring window, applicable resolution conditions, post-incident review and independent Problem/Hypothesis/Goal links;
+- separate Goal achievement, Incident recovering→monitoring, monitoring→resolved and resolved→closed gates; owner-authorized Goal transition remains explicit;
+- same authorized PG snapshot for in-database records, external-provider source-native receipts, trusted principal/per-call membership, FORBIDDEN/NOT_FOUND non-disclosure and verified-empty versus unavailable semantics;
+- owner proposal/decision separation, independent Problem/Hypothesis lifecycle, exact Task closeout follow-up/no-action, and eight worked cases.
+
+All implementation/test/live gaps map to existing tasks; no child or duplicate Task was created. Exact existing ownership: GM-0207, GM-0209, GM-0401, GM-0410, GM-0412, GM-0501, GM-0520, GM-0558, GM-0575; target/evidence boundary GM-0016 and GM-0518. No new store, table, queue, scheduler, tool family, status registry or authority.
+
+### Recovery and unrelated findings
+
+- Stage Source Handoff preflight op_39cd3516224d978c931202ed was rejected as invalid_input because task and workspace_key differed; the exact operation readback showed this validation failure, with no created handoff/worktree or source change. Older rejected input op_10c388cc7428163af508b8fe has the same validation class. No original request key was replayed. Recovery snapshot observed safe_to_continue_disjoint_work=true; aggregate safe_to_start_new_side_effect=false due the unresolved invalid-input operation. Direct GitHub main publication is a separate, expected-head-guarded target; there was no residual Source Handoff side effect.
+- GM-0308 nested implementation Work work_ee6411b10cf87d97d287e2c7 is done and its first chunking/projection code is already merged/tested on main (13/13, 10/10, 7/7 focused synthetic tests; compileall exit 0). Its remaining projection-state/upsert work depends on owner-authorized pgvector/model pins and existing append/membership owners; not fabricated. Stale GM-0308 handoff/work inventory evidence is already inside GM-0580's reconciliation scope; no new task.
+- No code or SQL changed in this window. This is documentation-only architecture work; runtime/local code tests are not applicable. No live PostgreSQL, pgvector, BGE, Kaggle, grant, deploy, restore or ChatGPT MCP connection is claimed. Final ChatGPT client connection remains manual owner action.
+
+### Verification and next action
+
+After this Worklog/register update is committed, fetch the exact new main and read back the artifact, GM-0582 register row and this entry. Verify branch ancestry/hash equality and byte identity. Next execution should resume dependency-satisfied P0 implementation/live gates only where target authority and inputs are available; otherwise advance independent local tasks. Overall Goal remains active/incomplete; window completion does not mean goal completion (goal_done=false).
+
