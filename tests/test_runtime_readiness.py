@@ -10,6 +10,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from goal_memory_mcp.config import Settings
+from goal_memory_mcp.memory_append import MemoryAppendCommand
 from goal_memory_mcp.migrations import MigrationFrontier
 from goal_memory_mcp.postgres import (
     PostgreSQLRuntimeAttestation,
@@ -115,6 +116,8 @@ class FakeBootstrapDatabase:
         self.readiness_calls = 0
         self.readiness = readiness or application_readiness()
         self.readiness_error = readiness_error
+        self.append_calls = []
+        self.append_result = {"status": "accepted", "receipt_id": "synthetic-receipt"}
 
     @contextmanager
     def transaction(self):
@@ -124,6 +127,10 @@ class FakeBootstrapDatabase:
     async def read_bootstrap(self, **kwargs):
         self.bootstrap_calls += 1
         return {"goal_id": kwargs["goal_id"], "principal": kwargs["principal"]}
+
+    async def append_memory(self, *, principal, command):
+        self.append_calls.append((principal, command))
+        return self.append_result
 
     async def read_readiness(self):
         self.readiness_calls += 1
@@ -191,7 +198,6 @@ class PostgreSQLReadinessCompositionTests(unittest.TestCase):
     def test_application_generation_mismatch_fails_closed(self) -> None:
         stale = application_readiness(database_generation="stale-generation")
         adapter = self.make_adapter(application_value=stale)
-
         with self.assertRaises(PostgreSQLTargetMismatchError):
             asyncio.run(adapter.read_readiness())
 
@@ -252,6 +258,36 @@ class PostgreSQLReadinessCompositionTests(unittest.TestCase):
             asyncio.run(adapter.read_readiness())
 
         self.assertNotIn("private driver detail", str(raised.exception))
+
+    def test_append_memory_delegates_principal_and_command_unchanged(self) -> None:
+        adapter = self.make_adapter()
+        principal = AuthenticatedPrincipal(
+            issuer="https://identity.example/tenant",
+            subject="synthetic-subject",
+            principal_ref="synthetic-principal",
+        )
+        command = MemoryAppendCommand(
+            idempotency_key="client-key-append-001",
+            scope="project",
+            project_id="synthetic-project",
+            goal_id="synthetic-goal",
+            content="Preserve the exact immutable append command.",
+            author_label="observation",
+        )
+
+        result = asyncio.run(
+            adapter.append_memory(principal=principal, command=command)
+        )
+
+        self.assertIs(result, self.application.append_result)
+        self.assertEqual(len(self.application.append_calls), 1)
+        forwarded_principal, forwarded_command = self.application.append_calls[0]
+        self.assertIs(forwarded_principal, principal)
+        self.assertIs(forwarded_command, command)
+        self.assertEqual(self.reader.calls, 0)
+        self.assertEqual(self.writer.calls, 0)
+        self.assertEqual(self.application.readiness_calls, 0)
+        self.assertEqual(self.application.transaction_calls, 0)
 
     def test_bootstrap_and_migration_transaction_delegate_unchanged(self) -> None:
         adapter = self.make_adapter()

@@ -5064,3 +5064,39 @@ Overall Goal remains active/incomplete (`goal_done=false`).
 - Still absent: a same-Goal-Memory-PostgreSQL projection state and idempotent pgvector upsert adapter through the existing generation-bound writer transaction; durable projection-pending state in the canonical append transaction; runtime wiring and proof that lexical retrieval remains immediately available while BGE projection is pending/error; accepted model/pgvector owner/version/dimension pins; real PG/BGE/Kaggle target acceptance. These are UNKNOWN and remain within existing GM-0308; no child Task is required.
 - Next: implement the same-database PG projection state/upsert adapter using the existing writer transaction boundary, and coordinate its pending-state hook with the canonical append transaction (GM-0303) without introducing another store/queue/worker. Confirm the trusted pgvector extension/model-space pins from the accepted owner path before any target DDL or live BGE operation. Preserve all existing Handoffs and the dirty root checkout.
 - DevCoveer capture attempts against a Handoff selector were denied by its canonical-project boundary (`op_361d816f7f3536fb0ffb9346`, `op_1d15bf9d218cfda7f0406370`); operation readback plus Handoff inventory showed no new Handoff was created. Candidate remains safely staged in its original workspace. A duplicate Work `work_5440647799362ce075b712c5` was closed without file changes after the existing writer was found. All actionable findings are covered by GM-0308; no duplicate task was opened.
+
+
+## Worklog Entry 0222 — 2027-01-01 — GM-0015 append-memory delegation contract
+
+**Task / selected slice**
+- Canonical Task: **GM-0015 P0 / CHECKPOINTED**. This window selected the smallest uncovered runtime-composition contract, not a second production database or transport implementation.
+- Fresh canonical base: `main` / `87fdce4b1ec5eb4b981e4b868c81a3c33224d1fa`; GitHub branch metadata immediately before publication reported `protected=false` and required status checks disabled/empty. No branch protection or CI requirement was bypassed.
+- Physical dirty checkout `/home/dev/projects/goal-memory-mcp` remained on `chatgpt/gm0204-health-readiness-20261229` @ `946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`, preserving its six tracked modifications and four untracked files. No switch/reset/stash/clean was performed.
+- Isolated exact-base Handoff: `src_aefb5c4e50832e6e458ee74a` (`handoff:src_aefb5c4e50832e6e458ee74a`), created at `87fdce4b1ec5eb4b981e4b868c81a3c33224d1fa`, initially clean. Durable DevCoveer Work: `work_1921326f0aae88186b17541e`.
+
+**Source finding and change**
+- Current `src/goal_memory_mcp/runtime.py` already defines `GoalMemoryDatabase.append_memory(principal, command)` and directly delegates both keyword arguments through `PostgreSQLReadinessDatabase.append_memory`. The app-owned contract was correct; the readiness composition suite had no regression assertion for this path.
+- Added only `tests/test_runtime_readiness.py::PostgreSQLReadinessCompositionTests.test_append_memory_delegates_principal_and_command_unchanged`. It asserts object identity for both the trusted `AuthenticatedPrincipal` and frozen `MemoryAppendCommand`, returns the exact application result object, and verifies that the append forwarding layer does not call PG attestations, readiness or the migration transaction. No production source changed.
+- Test file raw SHA-256: `b952926889033bc397ce56d32f5ea9eca9440f751f6705ee7f4b47ae4127e0d2` (12,206 bytes).
+
+**Verification receipts (all local/synthetic)**
+- `python -m unittest discover -s tests -p test_runtime_readiness.py -v`: **12/12 PASS**, exit 0; DevCoveer operation `op_caf9159bd848049d86560802`.
+- `python -m unittest discover -s tests -p test_runtime_composition.py -v`: **6/6 PASS**, exit 0; operation `op_3f8851c41377ee39d3a0d4db`.
+- `python -m unittest discover -s tests -p test_memory_append.py -v`: **8/8 PASS**, exit 0; operation `op_98855e08778103065df24d3d`.
+- `python -m compileall -q src/goal_memory_mcp tests/test_runtime_readiness.py`: exit 0; operation `op_a4ac66e0a32da7dad8f2b9ed`.
+- Total focused synthetic tests: **26/26 PASS**. These fakes prove local forwarding/validation only, not a PostgreSQL connection, SQL transaction, persistence, target role, restore, Kaggle runtime, performance, or deployment.
+
+**Task discovery and disposition**
+- Missing append-delegation regression coverage: **covered and resolved by GM-0015 in this same slice**; acceptance evidence updated in the sole canonical register; no duplicate child Task.
+- Live target PG identity, reader/writer/migrator grants and data-directory access: **existing GM-0206 P0 CHECKPOINTED** owns this; remains UNKNOWN until an authorized Goal Memory target/role is verified. No target DDL or grant action was attempted.
+- Production membership/principal persistence, append receipt/transaction and independent recovery gates remain with existing GM-0524, GM-0303 and GM-0503 tasks respectively; no duplicate follow-up created.
+- DevCoveer staging validation failures `op_4ca63892a23304c36512ce6d` (workspace-key/base collision; recovery confirms rollback and no side effects) and `op_10c388cc7428163af508b8fe` (task/workspace-key mismatch; inventory showed no new Handoff) were operator-side invocation errors, resolved by a unique workspace key and exact Handoff selector. No repository/runtime defect or new Task resulted.
+- Existing GM-0308 Handoff `src_e5692ea5d5e53070e08ab2b5`, GM-0206 Handoffs `src_b02980737ed6af936b5bc98b` and `src_00154b33d2122040332fa9f8`, and the old dirty `src_bcb5de1eaf73a818e42c10ce` were preserved untouched.
+
+**Skill / procedure evidence**
+- Read current `codex-devcoveer-mcp/skills/devserver-simplicity/SKILL.md`, source commit `7300851ec458a4d0f6172d456b8630724dda0cb1`, blob `dbc6271eecf2ba12a261bdcf6f009424cc432412`. Applied: reuse existing typed adapter contract, make the smallest differentiating test change, and do not add infrastructure or duplicate state.
+
+**Acceptance boundary / next action**
+- GM-0015 remains **P0 / CHECKPOINTED / NOT ACCEPTED**. This window does not claim live PG, target grants/identity, Kaggle, durable append/read-back, restore/reconnect, or deployed MCP acceptance.
+- Next actionable continuation: resume GM-0015/GM-0206 at the verified target-bound role/identity gate, after the exact Goal Memory target and least-privilege serving roles are available; independently keep local GM-0303/GM-0524 work moving. Preserve the canonical checkout and all checkpointed Handoffs.
+- Publication of this entry and the matching register update is in the same canonical commit as the tested regression. Exact resulting main commit and independent readback are recorded in Worklog Entry 0223.
