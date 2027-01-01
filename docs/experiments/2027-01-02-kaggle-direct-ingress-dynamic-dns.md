@@ -101,7 +101,11 @@ The current notebook discovers its addresses and writes `/kaggle/working/ingress
 
 Do not repeat this loop by publishing another version with the same 240-second-only local receipt design.
 
-A read-only schema inspection of the current DevCoveer Direct Ops gateway (2027-01-02) found host-probe operations including `network` and host-action operations including `write_registered_file`, but no advertised Kaggle-runtime registration/report operation. A DevCoveer-side local file write is not, by itself, a Kaggle-to-DevCoveer publication channel. The actual authenticated outbound registration mechanism must be identified and tested before claiming runtime registration works.
+A read-only schema inspection of the current DevCoveer Direct Ops gateway (2027-01-02) found host-probe operations including `network` and host-action operations including `write_registered_file`, but no advertised Kaggle-runtime registration/report operation. A DevCoveer-side local file write is not, by itself, a Kaggle-to-DevCoveer publication channel.
+
+The available special edge-route publisher tools are hard-coded for only `street-story.kenigevents.ru` → loopback port 8188 and `projects-hub.kenigevents.ru` → loopback port 8196, using the existing DevCoveer VPN/DNS/TLS renderer. They are not a generic Kaggle runtime registration API and would route traffic through DevCoveer, so they do not satisfy this experiment's no-proxy data-plane constraint. Do not reuse or broaden them for this direct-ingress attempt.
+
+The actual authenticated outbound registration mechanism must therefore be identified and tested before claiming runtime registration works. No notebook-to-DevCoveer publish callback has been demonstrated yet.
 
 ## 6. Required implementation sequence
 
