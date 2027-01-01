@@ -5351,3 +5351,11 @@ After this Worklog/register update is committed, fetch the exact new main and re
 **Window outcome / next action**
 - `GM-0524` stays **P0 OPEN / NOT ACCEPTED**: this is a bounded migration+contract-test increment, not a complete membership implementation or Goal completion.
 - Next: implement the GM-0524 migration/transaction adapters and trusted bootstrap/tool read-write paths against the injected PostgreSQL interface; add the listed replay, cross-tenant, stale revision, last-owner concurrency and revoke-next-call fakes. Keep live migration/ACL/bootstrap proof separate under GM-0016/GM-0206/GM-0507/GM-0516.
+
+
+
+**Canonical publication receipt for Entry 0230**
+- Tested Source Handoff `src_0fe665df1a7ccba60874e8c5` committed/pushed as `65442550e98519153a70e24e1ff671ad62118c5e` to `chatgpt/gm0524-membership-schema-20270101` (DevCoveer operation `op_c96cac93d0ddf25e87a2dfb4`). Exact compare against prior `main` `4c93256da2baacec40601f997c2ab5b9f33e7929`: ahead 1, behind 0, exactly five intended files.
+- Expected-head-guarded non-force GitHub `update_ref` advanced `main` to candidate `65442550e98519153a70e24e1ff671ad62118c5e`; result `success=true`. Independent DevCoveer remote readback `origin/main` returned the same SHA. GitHub compare `4c93256...` → `main` remained ahead 1 / behind 0, exactly these five paths: migration, migration tests, package-install test, register and this Worklog.
+- Default-branch file readbacks: migration blob `292d3274ed5e2e00989e15f73f2849e2beae1fc3` (8,013 bytes); register blob `5563ec5877f0e48ea41fb023d3eb14bda22260c0`; Worklog pre-receipt blob `ee85ceec597aa3d75f4b41a5116c0a11e60d3d17`; migration test blob `52d33e736de1bbc0ff7fa4159ce1b9e853aeddb0`; package test blob `a5e87c4226b450205202e50a69e2cd2e814b7e35`. Commit combined status returned an empty status-check list; no check was reported as failing or required.
+- The dirty physical root checkout was not updated or switched; final root checkout remains branch `chatgpt/gm0204-health-readiness-20261229` / HEAD `946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`.
