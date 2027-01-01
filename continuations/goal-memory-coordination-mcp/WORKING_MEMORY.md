@@ -5623,3 +5623,27 @@ After this Worklog/register update is committed, fetch the exact new main and re
 - Findings disposition: membership capture attribution, merged artifact and Handoff retention are within GM-0580; production application/TokenVerifier boundary is within GM-0015 and GM-0525/GM-0549; grant/revoke semantics are within GM-0524/GM-0523. No new Task is warranted. Next action: continue the P0 GM-0015 runtime implementation only after acquiring a fresh exact-main workspace without risking the still-owned Handoffs; otherwise advance the next independently runnable GM-0524 source/test slice using its accepted contract. Keep live target gates separate.
 - Overall Goal: **incomplete; goal_done=false**.
 
+
+
+## Worklog Entry 0240 — 2027-01-01 — GM-0015 focused runtime/PostgreSQL contract revalidation
+
+**Launcher and canonical baseline**
+- Launcher job: `2cc7353a-6ea0-4b76-95a6-7bd6805275c2`; STARTED was acknowledged. Overall Goal remains active and incomplete.
+- Canonical repository: `onedayonemasterpiece/goal-memory-mcp`, default branch `main`. DevCoveer fetch operation `op_8477498ffb07266e0bfd374e` and remote-head readback both resolved `origin/main` to `e455c01a813e23ea99250d9fd68deba80ef9c60c`.
+- Canonical root checkout was preserved untouched: `/home/dev/projects/goal-memory-mcp`, branch `chatgpt/gm0204-health-readiness-20261229`, HEAD `946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`, 6 tracked modifications and 4 untracked paths, tracked workspace digest `3a61ab97f4286ffc31dfc808ad5e2abd12647df445884c8fd500d076e1f49e9f`. No switch, reset, stash, clean, stage or source write occurred.
+- Required pre-change skill was read from `onedayonemasterpiece/codex-devcoveer-mcp/main/skills/devserver-simplicity/SKILL.md`, blob `dbc6271eecf2ba12a261bdcf6f009424cc432412`. Applied its minimal-mechanism rule: revalidate existing contracts before inventing another adapter, pool, service or fallback.
+
+**Selected task and exact test source closure**
+- Selected existing Task `GM-0015`, P0 / CHECKPOINTED. It remains NOT ACCEPTED; this was a focused verification continuation, not a claim that the production adapter or live target is complete.
+- To avoid the dirty canonical checkout, the test ran read-only in existing Handoff `src_73d53564ee2164c7654af851`, HEAD `a8f8869347c6a961d31032b7bf8e8aaa840ea16a`. The Handoff is already referenced by GM-0524 Work `work_0c853613a5c4e21e11f1d591`; no files, refs or ownership were changed.
+- Exhaustive DevCoveer `worktree_compare` against current `origin/main` `e455c01a813e23ea99250d9fd68deba80ef9c60c` returned 121 paths same-as-target and only 3 differing paths: `continuations/goal-memory-coordination-mcp/WORKING_MEMORY.md`, `docs/IMPLEMENTATION_TASK_REGISTER.md`, and unrelated `tests/test_postgres_startup.py`. No paths were missing. All five selected test files and their implementation dependencies were byte-identical to current main.
+
+**Distinguishing verification**
+- Exact command: `pytest -p no:cacheprovider -q tests/test_runtime_composition.py tests/test_runtime_readiness.py tests/test_principal_resolver.py tests/test_postgres_runtime_pools.py tests/test_postgres.py`.
+- DevCoveer operation `op_55ef4a2319252b701220540f`; job `job_4a2b82f1630bb864c8eb1e1a`; terminal `succeeded`, exit 0. Result: **61 passed, 16 subtests passed in 4.79s**. The selected run used `/usr/bin/python3` (DevCoveer `python_env=auto`); this was not the full project suite or the SDK HTTP wrong-resource acceptance suite.
+- Exact Handoff guard: HEAD remained `a8f8869347c6a961d31032b7bf8e8aaa840ea16a`; tracked workspace digest before and after remained `1a0302c90adf9a3f5780a4172e9a0538dd291d79acd46b6566d8b286aceb48b2`; staged/unstaged/untracked paths remained empty. Job readback also reports empty tracked diff SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`.
+- This proves the selected local synthetic Python contracts on source/test inputs byte-identical to current main. It does NOT prove live PostgreSQL behavior, roles/grants, provider identity, Kaggle availability, BGE, restore, production listener, deployment, or final ChatGPT MCP connection.
+
+**Task discovery and disposition**
+- The test increment and its findings are fully covered by existing GM-0015. The still-open owner/provider principal resolution and production application-database adapter are already scoped to GM-0015 and accepted prerequisite/design tasks GM-0525/GM-0549; target-role grant/accessor proof remains GM-0206; membership/bootstrap transaction work remains GM-0524. No duplicate child Task or new infrastructure is warranted.
+- No source code was changed. GM-0015 remains P0 / CHECKPOINTED / NOT ACCEPTED. The next actionable work is the missing production identity/application-adapter composition using a verified target-owned interface, with injected local fakes and fault tests; keep actual target PG/Kaggle gates separately UNKNOWN. Preserve all referenced Handoffs and the dirty canonical root. Overall `goal_done=false`.
