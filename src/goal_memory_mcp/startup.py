@@ -23,7 +23,7 @@ from .postgres import (
     open_postgres_runtime_databases,
 )
 from .runtime import (
-    GoalMemoryDatabase,
+    GoalMemoryApplicationDatabase,
     RuntimeAdapters,
     compose_postgres_runtime_adapters,
 )
@@ -102,7 +102,7 @@ def provision_postgres_runtime(settings: Settings) -> PostgreSQLProvisioningResu
 
 
 def open_postgres_runtime(
-    database: GoalMemoryDatabase,
+    database: GoalMemoryApplicationDatabase,
     token_verifier: TokenVerifier,
     *,
     settings: Settings,

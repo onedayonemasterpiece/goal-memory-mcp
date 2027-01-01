@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path
 import sys
 import unittest
+from typing import get_type_hints
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -21,6 +22,7 @@ from goal_memory_mcp.postgres import (
     RuntimeIdentityMismatchError,
 )
 from goal_memory_mcp.runtime import (
+    GoalMemoryApplicationDatabase,
     RuntimeAdapters,
     RuntimeAdaptersUnavailableError,
 )
@@ -280,6 +282,12 @@ class PostgreSQLServingRuntimeTests(unittest.TestCase):
         self.assertTrue(prepared._closed)
         self.assertEqual(self.writer_pool.close_calls, 1)
         self.assertEqual(self.reader_pool.close_calls, 1)
+
+    def test_open_runtime_accepts_the_minimal_application_database_port(self) -> None:
+        self.assertIs(
+            get_type_hints(open_postgres_runtime)["database"],
+            GoalMemoryApplicationDatabase,
+        )
 
     def test_composition_failure_closes_both_pools_and_preserves_error(self) -> None:
         failure = ValueError("synthetic adapter mismatch")
