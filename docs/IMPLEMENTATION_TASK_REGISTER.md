@@ -245,7 +245,7 @@ These tasks convert research into decision documents. Keep them narrow; each pro
 
 ## 5. Current ready queue
 
-**P0 frontier (2027-01-01):** GM-0586 is P0 / READY with accepted GM-0205 as its sole prerequisite; it is the next bounded implementation. Other P0 / CHECKPOINTED implementation continuations are GM-0015 and GM-0206; GM-0302 is also CHECKPOINTED but depends on GM-0015. GM-0554 and GM-0557 are P0 architecture checkpoints; GM-0580 is the P0 operations checkpoint. Revalidate all-of dependencies and exact physical Work/Handoff binding before resuming other continuations.
+**P0 frontier (2027-01-01):** No P0 task currently has READY status in the canonical table. GM-0586 is ACCEPTED for local synthetic migration commit-ambiguity handling; target PostgreSQL behavior remains UNKNOWN. P0 / CHECKPOINTED implementation continuations are GM-0015 and GM-0206; GM-0302 is also CHECKPOINTED but depends on GM-0015. GM-0554 and GM-0557 are P0 architecture checkpoints; GM-0580 is the P0 operations checkpoint. Revalidate all-of dependencies and exact physical Work/Handoff binding before resuming other continuations.
 
 **P1 READY — GM-0581:** analyze whether explicit Goal/Incident closure-readiness checklist semantics add value beyond the existing criterion, guardrail, milestone, evidence and lifecycle contracts. This branch is non-blocking to P0 runtime work. GM-0582 is OPEN pending GM-0581; no implementation child is authorized before the analysis and architecture are accepted.
 
