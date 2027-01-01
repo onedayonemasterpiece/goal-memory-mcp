@@ -14,7 +14,7 @@ goal-memory-mcp
 # equivalent: python -m goal_memory_mcp
 ```
 
-The application factory `goal_memory_mcp.runtime.create_server(adapters, auth_settings=..., settings=...)` composes a fixed MCP registry with the read-only `goal.bootstrap` tool. `RuntimeAdapters` requires a trusted MCP `TokenVerifier`, a principal resolver that maps the SDK-verified `AccessToken` to an already provisioned Goal Memory principal, and a Goal Memory-owned database adapter. The application uses the MCP SDK's native Streamable HTTP bearer middleware and requires the configured resource-server URL to match the verified token resource. The production `TokenVerifier` is the trust root: it must verify token signatures and issuer/audience claims; the SDK additionally enforces token expiry and the configured resource URL. The console entrypoint builds `AuthSettings` from `GOAL_MEMORY_AUTH_ISSUER` and `GOAL_MEMORY_AUTH_AUDIENCE` (the resource-server URL), then fails closed until the target-owned token verifier, principal resolver and PostgreSQL adapter are injected. Tests exercise the actual ASGI bearer middleware with explicitly synthetic tokens: missing, invalid, expired and wrong-resource tokens are rejected, and only the verified token reaches the principal resolver. They do not prove a production issuer/JWT verifier, PostgreSQL, Kaggle, deployment or readiness behavior. The loopback listener is not a deployable target until those production adapters and readiness are implemented. The package provides `PsycopgMigrationDatabase` in `goal_memory_mcp.postgres` for the existing migration-transaction port. It opens a Psycopg 3 connection pool against the configured PostgreSQL Unix socket/database, returns mapping rows, commits or rolls back through the driver's transaction context and exposes explicit pool shutdown. A separate `PsycopgGenerationBoundDatabase` wraps an already provisioned role-specific pool: before each transaction is yielded, it checks `current_database()`, the configured data directory and PostgreSQL major, the protected Goal Memory target/database/writer identity row, and the complete checksummed migration frontier in that same `REPEATABLE READ` transaction. Reader mode additionally sets `READ ONLY`; writer mode retains write capability. A mismatch or incomplete schema rolls the transaction back before caller SQL runs. The wrapper does not create roles, grants, credentials or pools and is not yet composed into the production `GoalMemoryDatabase`/entrypoint; it is a local adapter seam, not proof of live PostgreSQL, role permissions, writer-handover quiescence, Kaggle or deployment. Its connection-pool contract tests use explicitly synthetic fakes.
+The application factory `goal_memory_mcp.runtime.create_server(adapters, auth_settings=..., settings=...)` composes a fixed MCP registry with the read-only `goal.bootstrap` tool. `RuntimeAdapters` requires a trusted MCP `TokenVerifier`, a principal resolver that maps the SDK-verified `AccessToken` to an already provisioned Goal Memory principal, and a Goal Memory-owned database adapter. The application uses the MCP SDK's native Streamable HTTP bearer middleware and requires the configured resource-server URL to match the verified token resource. The production `TokenVerifier` is the trust root: it must verify token signatures and issuer/audience claims; the SDK additionally enforces token expiry and the configured resource URL. For an installed console launch, set `GOAL_MEMORY_RUNTIME_FACTORY=package.module:callable` to a trusted deployment module. The synchronous, zero-argument callable must construct the real Goal Memory application database and trusted `TokenVerifier`, call `open_postgres_runtime(...)`, and return its `PreparedPostgreSQLRuntime`; the console entrypoint takes its immutable settings snapshot from that prepared handle. An unset, malformed, failing, or incorrectly typed factory fails closed with a sanitized `runtime_adapters_unavailable` error. The factory is trusted deployment code, not an MCP request input; it does not run migrations or invent providers, credentials, application stores or test adapters. Tests exercise the actual ASGI bearer middleware with explicitly synthetic tokens: missing, invalid, expired and wrong-resource tokens are rejected, and only the verified token reaches the principal resolver. They do not prove a production issuer/JWT verifier, PostgreSQL, Kaggle, deployment or readiness behavior. The loopback listener is not a deployable target until those production adapters and readiness are implemented. The package provides `PsycopgMigrationDatabase` in `goal_memory_mcp.postgres` for the existing migration-transaction port. It opens a Psycopg 3 connection pool against the configured PostgreSQL Unix socket/database, returns mapping rows, commits or rolls back through the driver's transaction context and exposes explicit pool shutdown. A separate `PsycopgGenerationBoundDatabase` wraps an already provisioned role-specific pool: before each transaction is yielded, it checks `current_database()`, the configured data directory and PostgreSQL major, the protected Goal Memory target/database/writer identity row, and the complete checksummed migration frontier in that same `REPEATABLE READ` transaction. Reader mode additionally sets `READ ONLY`; writer mode retains write capability. A mismatch or incomplete schema rolls the transaction back before caller SQL runs. The wrapper does not create roles, grants, credentials or pools and is not yet composed into the production `GoalMemoryDatabase`/entrypoint; it is a local adapter seam, not proof of live PostgreSQL, role permissions, writer-handover quiescence, Kaggle or deployment. Its connection-pool contract tests use explicitly synthetic fakes.
 
 The ASGI app also exposes `GET /health/live` and `GET /health/ready`. Liveness reports only that the process is responding. Readiness requires the adapter to attest the configured Goal Memory target owner/ID and database name, a live database connection, matching database and writer generations, the expected PostgreSQL major version, the exact contiguous checksummed Goal Memory schema frontier, required extensions, usable reader/writer pools, completed startup/recovery, an attached indexing worker and the fixed tool registry. It returns HTTP 503 with sanitized checks when any requirement fails. The health adapter is an explicit seam: synthetic tests verify the contract and reject an RKB owner/target/database mismatch, while real PG ownership, schema and worker readiness remain target acceptance work.
 
@@ -71,13 +71,28 @@ prepared = open_postgres_runtime(
 main(prepared)  # closes the owned serving pools when the server exits
 ```
 
-The regular console entrypoint remains fail-closed until such target-owned
-application and token-verifier implementations are supplied; it does not
-invent either one, run migrations automatically, or offer a production mock
-mode. Readiness still requires the application adapter to prove recovery,
-extension and indexing-worker state. Local orchestration tests use labelled
-synthetic migration handles and pools; they do not prove PostgreSQL behavior,
-target privileges, Kaggle availability, deployment or data readback.
+The installed console entrypoint resolves a trusted host factory from
+`GOAL_MEMORY_RUNTIME_FACTORY`. The host module must be installed in the same
+Python environment and expose a synchronous zero-argument callable returning
+`PreparedPostgreSQLRuntime`; for example:
+
+```bash
+export GOAL_MEMORY_RUNTIME_FACTORY=deployment_host.runtime:create_prepared_runtime
+python -m pip install -e .
+goal-memory-mcp
+```
+
+The deployment-owned `create_prepared_runtime()` must load `Settings`, obtain
+its real application database and trusted `TokenVerifier` from the target's
+approved integrations, and call `open_postgres_runtime(database,
+token_verifier, settings=settings)`. Those integrations are not shipped or
+mocked by this package. The factory must not run migrations during ordinary
+server startup; `provision_postgres_runtime(settings)` remains a separate,
+explicitly authorized operation. Readiness still requires the application
+adapter to prove recovery, extension and indexing-worker state. Local startup
+factory tests use labelled synthetic adapters and pools; they do not prove
+PostgreSQL behavior, target privileges, Kaggle availability, deployment or
+data readback.
 
 ## Canonical project identity
 

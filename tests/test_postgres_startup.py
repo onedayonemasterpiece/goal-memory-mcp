@@ -441,8 +441,95 @@ class PostgreSQLServingRuntimeTests(unittest.TestCase):
         self.assertEqual(self.reader_pool.close_calls, 1)
 
 
-    def test_console_entrypoint_refuses_to_start_without_trusted_adapters(self) -> None:
+    def test_console_entrypoint_loads_prepared_runtime_from_trusted_factory(self) -> None:
+        prepared = PreparedPostgreSQLRuntime(
+            settings=self.settings,
+            adapters=self.adapters,
+            postgres_databases=self.pools,
+        )
+        factory = Mock(return_value=prepared)
+        module = SimpleNamespace(create_prepared_runtime=factory)
+        server = Mock()
+        reference = "deployment_host.runtime:create_prepared_runtime"
+        loader = SimpleNamespace(import_module=Mock(return_value=module))
         with (
+            patch.dict("os.environ", {"GOAL_MEMORY_RUNTIME_FACTORY": reference}),
+            patch("goal_memory_mcp.server.importlib", loader),
+            patch(
+                "goal_memory_mcp.server.create_server", return_value=server
+            ) as create_server,
+            patch("goal_memory_mcp.server.Settings.from_env") as load_settings,
+        ):
+            main()
+
+        loader.import_module.assert_called_once_with("deployment_host.runtime")
+        factory.assert_called_once_with()
+        load_settings.assert_not_called()
+        create_server.assert_called_once()
+        self.assertIs(create_server.call_args.args[0], self.adapters)
+        self.assertEqual(create_server.call_args.kwargs["settings"], self.settings)
+        auth_settings = create_server.call_args.kwargs["auth_settings"]
+        self.assertEqual(str(auth_settings.issuer_url), self.settings.auth_issuer)
+        self.assertEqual(
+            str(auth_settings.resource_server_url), self.settings.auth_audience
+        )
+        server.run.assert_called_once_with(
+            transport="streamable-http", host="127.0.0.1", port=8000
+        )
+        self.assertEqual(self.writer_pool.close_calls, 1)
+        self.assertEqual(self.reader_pool.close_calls, 1)
+
+    def test_console_entrypoint_rejects_malformed_factory_reference_before_import(self) -> None:
+        loader = SimpleNamespace(import_module=Mock())
+        with (
+            patch.dict("os.environ", {"GOAL_MEMORY_RUNTIME_FACTORY": "bad module:create"}),
+            patch("goal_memory_mcp.server.importlib", loader),
+            patch("goal_memory_mcp.server.create_server") as create_server,
+        ):
+            with self.assertRaises(RuntimeAdaptersUnavailableError):
+                main()
+
+        loader.import_module.assert_not_called()
+        create_server.assert_not_called()
+
+    def test_console_entrypoint_rejects_factory_that_returns_unprepared_adapters(self) -> None:
+        factory = Mock(return_value=self.adapters)
+        module = SimpleNamespace(create_prepared_runtime=factory)
+        loader = SimpleNamespace(import_module=Mock(return_value=module))
+        with (
+            patch.dict(
+                "os.environ",
+                {"GOAL_MEMORY_RUNTIME_FACTORY": "deployment_host.runtime:create_prepared_runtime"},
+            ),
+            patch("goal_memory_mcp.server.importlib", loader),
+            patch("goal_memory_mcp.server.create_server") as create_server,
+        ):
+            with self.assertRaises(RuntimeAdaptersUnavailableError):
+                main()
+
+        factory.assert_called_once_with()
+        create_server.assert_not_called()
+
+    def test_console_entrypoint_sanitizes_factory_initialization_failure(self) -> None:
+        factory = Mock(side_effect=RuntimeError("private token material"))
+        module = SimpleNamespace(create_prepared_runtime=factory)
+        loader = SimpleNamespace(import_module=Mock(return_value=module))
+        with (
+            patch.dict(
+                "os.environ",
+                {"GOAL_MEMORY_RUNTIME_FACTORY": "deployment_host.runtime:create_prepared_runtime"},
+            ),
+            patch("goal_memory_mcp.server.importlib", loader),
+        ):
+            with self.assertRaises(RuntimeAdaptersUnavailableError) as raised:
+                main()
+
+        self.assertNotIn("private token material", str(raised.exception))
+        factory.assert_called_once_with()
+
+    def test_console_entrypoint_refuses_to_start_without_trusted_factory(self) -> None:
+        with (
+            patch.dict("os.environ", {"GOAL_MEMORY_RUNTIME_FACTORY": ""}),
             patch(
                 "goal_memory_mcp.server.Settings.from_env",
                 return_value=self.settings,
