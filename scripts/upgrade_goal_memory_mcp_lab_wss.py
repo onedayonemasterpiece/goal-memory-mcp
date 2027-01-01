@@ -2,6 +2,7 @@
 """Safely add the isolated Kaggle WSS worker route to an existing Lab install."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -9,23 +10,26 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import socket
+import ssl
 import stat
 import sys
 
 try:
     from scripts.install_goal_memory_mcp_lab import (
         APP, EDGE, EDGE_CONTAINER, HEALTH_URL, HOME, LOCAL_HEALTH_URL,
-        PORT, PREFIX, RELEASES, STATE, UNIT, digest, health, run, service_unit,
+        PORT, PREFIX, RELEASES, STATE, UNIT, VENV, digest, health, run, service_unit,
         user_bus_environment, write_same_inode,
     )
 except ModuleNotFoundError:
     from install_goal_memory_mcp_lab import (
         APP, EDGE, EDGE_CONTAINER, HEALTH_URL, HOME, LOCAL_HEALTH_URL,
-        PORT, PREFIX, RELEASES, STATE, UNIT, digest, health, run, service_unit,
+        PORT, PREFIX, RELEASES, STATE, UNIT, VENV, digest, health, run, service_unit,
         user_bus_environment, write_same_inode,
     )
 
 HOST = "identity.kenigevents.ru"
+WS_PROTO_REQUIREMENT = "wsproto>=1.2,<2"
 WORKER_ENV = STATE / "worker.env"
 RECEIPT = STATE / "deployment.json"
 WSS_MARKER = "# Goal Memory MCP Lab: authenticated Kaggle WSS worker."
@@ -78,6 +82,78 @@ def write_unit(text: str) -> None:
     os.chmod(UNIT, 0o600)
 
 
+def ensure_websocket_backend() -> str:
+    python = VENV / "bin/python"
+    if VENV.is_symlink() or not VENV.is_dir() or python.is_symlink() or not python.is_file():
+        raise RuntimeError("Existing Lab virtualenv is unavailable")
+    run([
+        str(python), "-m", "pip", "install", "--disable-pip-version-check",
+        "--no-cache-dir", WS_PROTO_REQUIREMENT,
+    ], timeout=180)
+    version = run([
+        str(python), "-c",
+        "import importlib.metadata as m, wsproto, uvicorn.protocols.websockets.wsproto; "
+        "print(m.version('wsproto'))",
+    ], timeout=30).strip()
+    if not re.fullmatch(r"1\.\d+(?:\.\d+)?", version):
+        raise RuntimeError(f"Unsupported wsproto version after install: {version!r}")
+    return version
+
+
+def verify_websocket_upgrade(host: str, port: int, path: str, token: str, *, tls: bool) -> dict:
+    raw = socket.create_connection((host, port), timeout=10)
+    connection = raw
+    try:
+        if tls:
+            connection = ssl.create_default_context().wrap_socket(raw, server_hostname=host)
+        key = base64.b64encode(os.urandom(16)).decode("ascii")
+        host_header = host if port in (80, 443) else f"{host}:{port}"
+        request = (
+            f"GET {path} HTTP/1.1\r\n"
+            f"Host: {host_header}\r\n"
+            "Upgrade: websocket\r\n"
+            "Connection: Upgrade\r\n"
+            f"Sec-WebSocket-Key: {key}\r\n"
+            "Sec-WebSocket-Version: 13\r\n"
+            f"Authorization: Bearer {token}\r\n"
+            "\r\n"
+        ).encode("ascii")
+        connection.settimeout(10)
+        connection.sendall(request)
+        response = bytearray()
+        while b"\r\n\r\n" not in response:
+            chunk = connection.recv(4096)
+            if not chunk:
+                break
+            response.extend(chunk)
+            if len(response) > 16384:
+                raise RuntimeError("WebSocket upgrade response headers exceeded 16 KiB")
+        header_bytes = bytes(response).split(b"\r\n\r\n", 1)[0]
+        lines = header_bytes.decode("latin-1", errors="replace").split("\r\n")
+        status_line = lines[0] if lines else "empty response"
+        parts = status_line.split(" ", 2)
+        status = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
+        headers = {}
+        for line in lines[1:]:
+            name, separator, value = line.partition(":")
+            if separator:
+                headers[name.strip().lower()] = value.strip()
+        expected_accept = base64.b64encode(
+            hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")).digest()
+        ).decode("ascii")
+        if status != 101:
+            raise RuntimeError(f"WebSocket upgrade failed for {host}{path}: {status_line}")
+        if headers.get("sec-websocket-accept") != expected_accept:
+            raise RuntimeError(f"WebSocket upgrade accept digest mismatch for {host}{path}")
+        return {"status": 101, "accept_verified": True, "host": host, "path": path}
+    finally:
+        try:
+            connection.close()
+        finally:
+            if connection is not raw:
+                raw.close()
+
+
 def upgrade(repo: Path, expected_sha: str) -> dict:
     if os.getuid() != __import__("pwd").getpwnam("dev").pw_uid:
         raise RuntimeError("Run as the dev user")
@@ -119,7 +195,6 @@ def upgrade(repo: Path, expected_sha: str) -> dict:
         raise RuntimeError("Existing unit is not the expected Goal Memory MCP Lab unit")
 
     token, token_created = read_or_create_worker_token()
-    del token  # Never place the secret in a receipt, log line, or command output.
 
     release = RELEASES / source_sha
     target = release / "src/goal_memory_mcp"
@@ -162,11 +237,15 @@ def upgrade(repo: Path, expected_sha: str) -> dict:
     unit_changed = False
     edge_changed = False
     try:
+        wsproto_version = ensure_websocket_backend()
         write_unit(new_unit)
         unit_changed = True
         run(["systemctl", "--user", "daemon-reload"])
         run(["systemctl", "--user", "restart", UNIT.name], timeout=60)
         local = health(LOCAL_HEALTH_URL)
+        local_wss = verify_websocket_upgrade(
+            "127.0.0.1", PORT, "/kaggle/ws", token, tls=False
+        )
         if EDGE.read_text(encoding="utf-8") != before_edge:
             raise RuntimeError("Nginx config changed concurrently; refusing overwrite")
         write_same_inode(EDGE, after_edge)
@@ -174,6 +253,9 @@ def upgrade(repo: Path, expected_sha: str) -> dict:
         run(["docker", "exec", EDGE_CONTAINER, "nginx", "-t"])
         run(["docker", "exec", EDGE_CONTAINER, "nginx", "-s", "reload"])
         public = health(HEALTH_URL)
+        public_wss = verify_websocket_upgrade(
+            HOST, 443, f"{PREFIX}kaggle/ws", token, tls=True
+        )
 
         updated = dict(before_receipt)
         updated.update({
@@ -187,6 +269,9 @@ def upgrade(repo: Path, expected_sha: str) -> dict:
             "worker_env_file": str(WORKER_ENV),
             "worker_env_sha256": digest(WORKER_ENV.read_text(encoding="utf-8")),
             "worker_token_created_by_this_upgrade": token_created,
+            "wsproto_version": wsproto_version,
+            "local_wss_handshake": local_wss,
+            "public_wss_handshake": public_wss,
             "kaggle_or_worker_channel": True,
             "tools": ["lab_info", "ping", "echo", "send_payload"],
             "local_health": local,
@@ -213,6 +298,9 @@ def upgrade(repo: Path, expected_sha: str) -> dict:
             "nginx_before_wss_sha256": updated["nginx_before_wss_sha256"],
             "nginx_after_wss_sha256": updated["nginx_after_wss_sha256"],
             "service_unit_sha256": updated["service_unit_sha256"],
+            "wsproto_version": wsproto_version,
+            "local_wss_handshake": local_wss,
+            "public_wss_handshake": public_wss,
             "tools": updated["tools"],
             "kaggle_or_worker_channel": True,
             "token_value_disclosed": False,
