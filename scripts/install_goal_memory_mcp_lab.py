@@ -141,8 +141,12 @@ def install(repo: Path, expected_sha: str) -> dict:
         raise RuntimeError(f"Source SHA mismatch: expected {expected_sha}, got {source_sha}")
     if run(["git", "-C", str(repo), "status", "--porcelain"]).strip():
         raise RuntimeError("Install only from a clean, committed source tree")
-    if run(["git", "-C", str(repo), "branch", "--show-current"]).strip() != "main":
-        raise RuntimeError("Install only from the canonical main checkout")
+    branch = run(["git", "-C", str(repo), "branch", "--show-current"]).strip()
+    tracking_main = run(["git", "-C", str(repo), "rev-parse", "refs/remotes/origin/main"]).strip()
+    if tracking_main != expected_sha:
+        raise RuntimeError("Install only when the exact source SHA equals the fetched origin/main")
+    if branch not in {"main", ""} and not branch.startswith("chatgpt/gm0584-deploy-"):
+        raise RuntimeError("Install only from canonical main or its clean, exact-SHA deploy worktree")
 
     package = repo / "src/goal_memory_mcp"
     if not (package / "lab_server.py").is_file() or not (package / "__init__.py").is_file():
