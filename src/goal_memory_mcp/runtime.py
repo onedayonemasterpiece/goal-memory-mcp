@@ -48,8 +48,6 @@ from .postgres import (
 _REGISTERED_TOOL_NAMES = ("goal.bootstrap", "memory.append", "membership.list")
 
 
-
-
 async def _reject_undeclared_tool_arguments(
     ctx: Any, call_next: Any
 ) -> Any:
