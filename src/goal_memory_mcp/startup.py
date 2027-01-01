@@ -17,6 +17,7 @@ from .migrations import MigrationResult, apply_migrations
 from .postgres import (
     PostgreSQLRuntimeDatabases,
     RuntimeIdentity,
+    grant_runtime_data_directory_access,
     initialize_or_verify_runtime_identity,
     open_postgres_migration_database,
     open_postgres_runtime_databases,
@@ -90,6 +91,7 @@ def provision_postgres_runtime(settings: Settings) -> PostgreSQLProvisioningResu
             migration_database, settings.migrations_dir
         )
         with migration_database.transaction() as tx:
+            grant_runtime_data_directory_access(tx, settings)
             identity = initialize_or_verify_runtime_identity(tx, settings)
         return PostgreSQLProvisioningResult(
             migrations=migration_result,

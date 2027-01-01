@@ -126,6 +126,9 @@ class PostgreSQLProvisioningTests(unittest.TestCase):
                 return_value=self.migration_result,
             ) as apply,
             patch(
+                "goal_memory_mcp.startup.grant_runtime_data_directory_access"
+            ) as grant_access,
+            patch(
                 "goal_memory_mcp.startup.initialize_or_verify_runtime_identity",
                 side_effect=seed,
             ) as seed_identity,
@@ -136,6 +139,7 @@ class PostgreSQLProvisioningTests(unittest.TestCase):
         apply.assert_called_once_with(
             self.database, self.settings.migrations_dir
         )
+        grant_access.assert_called_once_with(self.database, self.settings)
         seed_identity.assert_called_once()
         self.assertEqual(self.database.transactions, 1)
         self.assertEqual(self.database.commits, 1)
@@ -165,6 +169,35 @@ class PostgreSQLProvisioningTests(unittest.TestCase):
         self.assertEqual(self.database.transactions, 0)
         self.assertEqual(self.database.close_calls, 1)
 
+    def test_grant_failure_rolls_back_before_runtime_identity_seed(self) -> None:
+        failure = RuntimeError("synthetic target-role grant failure")
+        with (
+            patch(
+                "goal_memory_mcp.startup.open_postgres_migration_database",
+                return_value=self.database,
+            ),
+            patch(
+                "goal_memory_mcp.startup.apply_migrations",
+                return_value=self.migration_result,
+            ),
+            patch(
+                "goal_memory_mcp.startup.grant_runtime_data_directory_access",
+                side_effect=failure,
+            ),
+            patch(
+                "goal_memory_mcp.startup.initialize_or_verify_runtime_identity"
+            ) as seed_identity,
+        ):
+            with self.assertRaises(RuntimeError) as caught:
+                provision_postgres_runtime(self.settings)
+
+        self.assertIs(caught.exception, failure)
+        seed_identity.assert_not_called()
+        self.assertEqual(self.database.transactions, 1)
+        self.assertEqual(self.database.commits, 0)
+        self.assertEqual(self.database.rollbacks, 1)
+        self.assertEqual(self.database.close_calls, 1)
+
     def test_identity_conflict_rolls_back_seed_transaction_and_closes_migrator(self) -> None:
         with (
             patch(
@@ -174,6 +207,9 @@ class PostgreSQLProvisioningTests(unittest.TestCase):
             patch(
                 "goal_memory_mcp.startup.apply_migrations",
                 return_value=self.migration_result,
+            ),
+            patch(
+                "goal_memory_mcp.startup.grant_runtime_data_directory_access"
             ),
             patch(
                 "goal_memory_mcp.startup.initialize_or_verify_runtime_identity",
