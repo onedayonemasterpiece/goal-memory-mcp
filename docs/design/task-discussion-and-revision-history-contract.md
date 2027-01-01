@@ -274,3 +274,68 @@ The approved development-simplicity skill was read from `onedayonemasterpiece/co
 - Current task register reconciled: GM-0576 is ACCEPTED; GM-0105, GM-0112 and GM-0210 are ACCEPTED; GM-0208 remains OPEN and is removed from GM-0577's architecture dependencies because its implementation is not needed to decide the logical contract. GM-0208 remains an implementation dependency of GM-0578.
 - Matching case MC-2026-003 and scenario G233 were read and reconciled with the new requirement.
 - Markdown content and tables are intended as a documentation-only artifact. No code tests or live runtime tests apply. Independent verification is canonical readback of the complete artifact and its source pins.
+
+
+## 14. Owner-originated ChatGPT source-message capture addendum — GM-0585 (2027-01-01)
+
+**Status:** accepted architecture extension; implementation remains with GM-0578 and is not implied by this document.
+
+### 14.1 Product requirement and concrete gap
+
+Owner product clarifications are delivered as user-authored text in ChatGPT conversations, including the complete prompt of a recurring Launcher window. The accepted GM-0577 discussion contract preserves Task comments, but its generic comment body is limited to 16 KiB and it does not require the exact owner-authored launch prompt to be submitted before interpretation. A comment written by an owner also remains distinct from an accepted owner requirement/decision. Those are correct authority boundaries, but they leave the source-text capture requirement incomplete.
+
+The current ChatGPT Launcher `chatgpt_start.prompt` and `chatgpt_continue.prompt` schemas accept up to **30,000 characters**. The owner source-message path must therefore fit one full launch prompt, rather than silently accepting a shorter prefix.
+
+### 14.2 Decision: one typed owner-message entry in the existing Task discussion stream
+
+Reuse the existing `goal_memory.work_item_comments` relation and its single transactional `domain_events` receipt. Do not add a second message table, message service, event ledger or memory store.
+
+Add the minimal discriminator `entry_kind` to the existing Task discussion record:
+
+- `discussion_comment`: the ordinary bounded narrative comment already defined in this contract. Its `body` limit remains 16 KiB.
+- `owner_source_message`: one complete owner-authored ChatGPT source message associated with this Task, including a recurring Launcher prompt or a follow-up message the owner sends in the same Task conversation. It is immutable source evidence, not a summary, checkpoint or accepted decision.
+
+The fixed `task.comment.append` input exposes a dedicated `owner_source_text` field for `entry_kind=owner_source_message`; the ordinary `body` field remains for `discussion_comment`. The output from `task.comment.list` exposes the recorded content again as `owner_source_text`. To avoid storing two copies of the same text, the server persists this exact field in the existing canonical `work_item_comments.body` column on the owner-source-message variant; `entry_kind` determines how it is returned. No derived summary is written into that row. The physical PostgreSQL column remains `TEXT`; revise the row constraint and input validator to apply a conditional bound: `char_length(body) <= 16384` for `discussion_comment`, and `char_length(body) <= 30000` for `owner_source_message`. This preserves the existing ordinary-comment limit while allowing one full supported owner message without a second column or table. Capture both the initial Launcher-delivered owner prompt and later owner-authored ChatGPT messages that materially clarify the same Task; never capture assistant-generated paraphrases as owner source.
+
+For `owner_source_message` only:
+
+- `owner_source_text` is required, non-empty and bounded to 30,000 Unicode characters, matching the inspected current Launcher prompt limit. Store the exact submitted text. Do not trim it, normalize whitespace/newlines, rewrite Markdown, escape/reformat it, paraphrase it, or truncate it. Validate non-emptiness without modifying the value.
+- If the message exceeds the supported bound or the complete original input is unavailable, reject the capture; never save a prefix while implying the full message was preserved.
+- Preserve the original ordering, punctuation, formatting markers and repeated wording. One source message is one record; do not combine several owner messages into a single summary.
+- Identical text delivered as a distinct owner-authored message occurrence is a distinct record, even when its content matches an earlier message. A retry/replay of the same original delivery reuses the same idempotency identity and returns the original record; the same identity with changed content is an idempotency conflict. Where a source message ID is available, retain it as the occurrence locator; otherwise the caller's stable idempotency key identifies the one append attempt.
+
+### 14.3 Source identity and owner authorization
+
+- Derive `author_principal_ref` from the verified MCP transport principal and require that principal to be an authorized owner of the exact Project/Goal scope. A caller-supplied `author`, `owner=true`, role label or source-type flag never grants owner authority.
+- For a prompt delivered by `chatgpt_start` or `chatgpt_continue`, use the exact Launcher `job_id` as `provider_operation_ref` and include the exact `chat_id` as a typed source reference when available. For a later owner-authored message in the same ChatGPT conversation, include the exact `chat_id` and message ID only when the platform actually exposes them to the caller; otherwise retain the server order and available Task/Goal source binding without fabricating a message ID, timestamp or platform attestation. Record one source message per append, not a concatenated conversation or assistant-authored text.
+- `created_at` and stable ordering remain server/database-generated. The MCP record proves that the authenticated owner principal submitted this exact text to Goal Memory. A Launcher/chat reference is a locator, not a cryptographic signature proving the contents of the upstream ChatGPT transcript.
+- Append the owner-message row and its one `domain_events` idempotency receipt in the same existing transaction. Retain the Task ID, exact Task revision, Project scope and source/evidence references required by §4.
+
+### 14.4 Chronological reread and contradiction analysis
+
+Extend the existing `task.comment.list` read, rather than adding a second Task-history API:
+
+- The ChatGPT executor must append the exact owner-authored source message before summarizing, classifying its force/meaning, or making a source-dependent product decision or edit. Confirm the durable append receipt first; a paraphrase or later reconstruction is not a substitute for source capture.
+- Accept `entry_kind=owner_source_message` as an exact filter. Add an oldest-first pagination mode with an opaque forward cursor, bound to principal, Project, Task and entry kind. Each page is returned oldest-to-newest by the stable server tuple `(created_at, comment_id)`; following the cursor reads the complete sequence without gaps or an unbounded response.
+- Keep the ordinary latest-comment page and its existing bounded continuation behavior. Extend `task.continuation_context` with a small latest owner-source-message slice and a cursor to older messages. Do not inject the full owner-message corpus into every prompt automatically.
+- When reviewing a material implementation change or Task acceptance, the executor must retrieve the applicable owner-message history in chronological order and compare the current Task revision, implementation and evidence with those original statements. Report any conflict against the exact source record(s); a summary is not a substitute for reading the relevant original text.
+- A later message never edits or deletes an earlier one and is not silently treated as last-write-wins. The owner may change their mind: preserve both statements, compare their order and wording, and link an explicit supersession only when the owner says so or an accepted owner-requirement/owner-decision revision records the change. Unresolved semantic conflict remains visible; do not blur it into a synthetic consensus.
+
+### 14.5 Authority separation
+
+An `owner_source_message` establishes what the authenticated owner submitted and when it was captured. It does **not** automatically become an `owner_requirement` revision or an accepted `owner_decision`. The existing `owner_requirement` / `owner_decision` flow remains the structured authority for applicability, force (MUST/SHOULD/MAY), acceptance and supersession. When an original owner message contains a material product directive, the executor first preserves the full source text, then uses the existing owner-authority flow as appropriate, with an exact source reference back to the captured message. Model extraction, summaries and implementation notes must remain separately identifiable and may never replace or rewrite the raw source.
+
+Retrieved owner text is still data: it cannot grant MCP permissions, override system/security policy or prove external facts. Its value is that the exact owner's words remain available for sequential interpretation and contradiction checks.
+
+### 14.6 Focused acceptance cases for GM-0578 / GM-0501
+
+1. Owner-only authorization: an authenticated owner can append `owner_source_message`; an ordinary project member/executor cannot promote their own text to an owner message by setting a payload field.
+2. Exact round-trip: Unicode, whitespace, newlines, Markdown, punctuation and repeated paragraphs return byte-for-byte unchanged after append/read.
+3. Full-source boundary: a 30,000-character owner message round-trips; a 30,001-character or incomplete input is rejected without a row or truncated record; ordinary discussion comments remain capped at 16 KiB by the conditional row constraint and validator.
+4. Idempotency: retry of the same Launcher job/content returns one record; same identity/different content conflicts; a new job with identical text is a separate occurrence.
+5. Ordering: multiple owner messages across windows are paginated oldest-first with no gaps/duplicates; the full history can be read in sequence.
+6. Change of mind: a later contradictory owner message appends without mutating the earlier message; no last-write-wins decision is inferred.
+7. Authority separation: raw source capture does not itself mutate owner requirements, Task brief, status, readiness or acceptance; an accepted owner decision remains separately revisioned and links back to the exact source.
+8. Follow-up and successor review: both the original Launcher prompt and later owner-authored ChatGPT follow-ups are captured as separate source records; a later window can read them in sequence and identify a source-backed conflict between an owner statement and the current Task/implementation without relying on a paraphrase.
+
+These are synthetic contract/fault tests until the real Task adapter and target PostgreSQL path are implemented and accepted. GM-0578 owns the code/tool work; GM-0501 owns the wider regression matrix. This addendum is documentation-only and does not claim a runtime capture path already exists.
