@@ -187,6 +187,8 @@ def install(repo: Path, expected_sha: str) -> dict:
              "import importlib.metadata as m; "
              "assert m.version('mcp') == '2.4.1'; "
              "assert m.version('uvicorn') == '0.35.0'"])
+        run([python, "-m", "pip", "install", "--disable-pip-version-check",
+             "--no-cache-dir", "wsproto>=1.2,<2"], timeout=180)
     else:
         APP.mkdir(mode=0o700)
         RELEASES.mkdir(mode=0o700)
@@ -194,7 +196,7 @@ def install(repo: Path, expected_sha: str) -> dict:
         run([sys.executable, "-m", "venv", str(VENV)], timeout=120)
         python = str(VENV / "bin/python")
         run([python, "-m", "pip", "install", "--disable-pip-version-check",
-             "--no-cache-dir", "mcp==2.4.1", "uvicorn==0.35.0"], timeout=600)
+             "--no-cache-dir", "mcp==2.4.1", "uvicorn==0.35.0", "wsproto>=1.2,<2"], timeout=600)
         (STATE / "nginx-before.conf").write_text(before, encoding="utf-8")
         (STATE / "nginx-candidate.conf").write_text(after, encoding="utf-8")
 
