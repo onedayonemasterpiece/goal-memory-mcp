@@ -40,8 +40,21 @@ ROUTE = f"""        {MARKER}
 """
 
 
+def user_bus_environment() -> dict[str, str]:
+    env = os.environ.copy()
+    runtime = Path(f"/run/user/{os.getuid()}")
+    bus = runtime / "bus"
+    if runtime.is_dir() and bus.is_socket():
+        env.setdefault("XDG_RUNTIME_DIR", str(runtime))
+        env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={bus}")
+    return env
+
+
 def run(args: list[str], timeout: int = 60) -> str:
-    result = subprocess.run(args, text=True, capture_output=True, timeout=timeout)
+    result = subprocess.run(
+        args, text=True, capture_output=True, timeout=timeout,
+        env=user_bus_environment(),
+    )
     if result.returncode:
         raise RuntimeError(
             f"{Path(args[0]).name} failed ({result.returncode}): "
@@ -130,8 +143,8 @@ def install(repo: Path, expected_sha: str) -> dict:
         raise RuntimeError("Run as the dev user")
     if not EDGE.is_file() or EDGE.is_symlink() or not UNIT.parent.is_dir():
         raise RuntimeError("Expected owner edge config or user unit directory is unavailable")
-    if UNIT.exists() or UNIT.is_symlink() or APP.exists() or APP.is_symlink():
-        raise RuntimeError("Lab service/app path already exists; refusing overwrite")
+    if UNIT.exists() or UNIT.is_symlink():
+        raise RuntimeError("Lab service unit already exists; refusing overwrite")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", PORT))
 
@@ -149,23 +162,70 @@ def install(repo: Path, expected_sha: str) -> dict:
         raise RuntimeError("Install only from canonical main or its clean, exact-SHA deploy worktree")
 
     package = repo / "src/goal_memory_mcp"
-    if not (package / "lab_server.py").is_file() or not (package / "__init__.py").is_file():
+    init_source = package / "__init__.py"
+    server_source = package / "lab_server.py"
+    if not init_source.is_file() or not server_source.is_file():
         raise RuntimeError("Isolated lab package is incomplete")
 
-    APP.mkdir(mode=0o700)
-    RELEASES.mkdir(mode=0o700)
-    STATE.mkdir(mode=0o700)
-    release = RELEASES / source_sha
-    release.mkdir(mode=0o700)
-    target = release / "src/goal_memory_mcp"
-    target.mkdir(parents=True, mode=0o700)
-    shutil.copy2(package / "__init__.py", target / "__init__.py")
-    shutil.copy2(package / "lab_server.py", target / "lab_server.py")
+    before = EDGE.read_text(encoding="utf-8")
+    after = render_edge(before)
+    resuming = APP.exists()
+    if resuming:
+        if APP.is_symlink() or not APP.is_dir():
+            raise RuntimeError("Existing lab path is not a regular directory; refusing resume")
+        if {p.name for p in APP.iterdir()} != {"releases", "state", "venv"}:
+            raise RuntimeError("Partial lab directory contains unexpected entries; refusing resume")
+        for directory in (RELEASES, STATE, VENV):
+            if directory.is_symlink() or not directory.is_dir():
+                raise RuntimeError(f"Partial lab directory is incomplete: {directory}")
+        state_entries = {p.name for p in STATE.iterdir()}
+        if state_entries != {"nginx-before.conf", "nginx-candidate.conf"}:
+            raise RuntimeError("Partial lab state is not the expected pre-deploy state")
+        saved_before = (STATE / "nginx-before.conf").read_text(encoding="utf-8")
+        saved_after = (STATE / "nginx-candidate.conf").read_text(encoding="utf-8")
+        if saved_before != before or saved_after != after:
+            raise RuntimeError("Edge or saved Nginx candidate changed; refusing partial resume")
+        if not (VENV / "bin/python").is_file():
+            raise RuntimeError("Partial lab venv is incomplete")
+        for item in RELEASES.iterdir():
+            if item.is_symlink() or not item.is_dir() or len(item.name) != 40 or any(
+                c not in "0123456789abcdef" for c in item.name
+            ):
+                raise RuntimeError("Partial release directory contains an unexpected entry")
+        python = str(VENV / "bin/python")
+        run([python, "-c",
+             "import importlib.metadata as m; "
+             "assert m.version('mcp') == '2.4.1'; "
+             "assert m.version('uvicorn') == '0.35.0'"])
+    else:
+        APP.mkdir(mode=0o700)
+        RELEASES.mkdir(mode=0o700)
+        STATE.mkdir(mode=0o700)
+        run([sys.executable, "-m", "venv", str(VENV)], timeout=120)
+        python = str(VENV / "bin/python")
+        run([python, "-m", "pip", "install", "--disable-pip-version-check",
+             "--no-cache-dir", "mcp==2.4.1", "uvicorn==0.35.0"], timeout=600)
+        (STATE / "nginx-before.conf").write_text(before, encoding="utf-8")
+        (STATE / "nginx-candidate.conf").write_text(after, encoding="utf-8")
 
-    run([sys.executable, "-m", "venv", str(VENV)], timeout=120)
-    python = str(VENV / "bin/python")
-    run([python, "-m", "pip", "install", "--disable-pip-version-check",
-         "--no-cache-dir", "mcp==2.4.1", "uvicorn==0.35.0"], timeout=600)
+    release = RELEASES / source_sha
+    target = release / "src/goal_memory_mcp"
+    if release.exists():
+        if release.is_symlink() or not release.is_dir():
+            raise RuntimeError("Release path is not a regular directory")
+        for source, copied in (
+            (init_source, target / "__init__.py"),
+            (server_source, target / "lab_server.py"),
+        ):
+            if not copied.is_file() or digest(copied.read_text(encoding="utf-8")) != digest(
+                source.read_text(encoding="utf-8")
+            ):
+                raise RuntimeError(f"Existing release source mismatch: {copied}")
+    else:
+        release.mkdir(mode=0o700)
+        target.mkdir(parents=True, mode=0o700)
+        shutil.copy2(init_source, target / "__init__.py")
+        shutil.copy2(server_source, target / "lab_server.py")
 
     fd = os.open(UNIT, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
@@ -173,10 +233,6 @@ def install(repo: Path, expected_sha: str) -> dict:
         handle.flush()
         os.fsync(handle.fileno())
 
-    before = EDGE.read_text(encoding="utf-8")
-    after = render_edge(before)
-    (STATE / "nginx-before.conf").write_text(before, encoding="utf-8")
-    (STATE / "nginx-candidate.conf").write_text(after, encoding="utf-8")
     service_started = False
     edge_changed = False
     try:
@@ -206,6 +262,7 @@ def install(repo: Path, expected_sha: str) -> dict:
             "authentication": "none; diagnostics-only public tool surface",
             "tools": ["lab_info", "ping", "echo"],
             "kaggle_or_worker_channel": False,
+            "resumed_partial_install": resuming,
         }
         receipt_file = STATE / "deployment.json"
         receipt_file.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
@@ -222,7 +279,6 @@ def install(repo: Path, expected_sha: str) -> dict:
         UNIT.unlink(missing_ok=True)
         run(["systemctl", "--user", "daemon-reload"])
         raise
-
 
 def rollback() -> dict:
     if os.getuid() != pwd.getpwnam("dev").pw_uid:
