@@ -16,7 +16,7 @@ class LabMCPProtocolTests(unittest.IsolatedAsyncioTestCase):
         async with Client(mcp, mode="legacy", raise_exceptions=False) as client:
             result = await client.list_tools()
         self.assertEqual(
-            [tool.name for tool in result.tools], ["lab_info", "ping", "echo"]
+            [tool.name for tool in result.tools], ["lab_info", "ping", "echo", "send_payload"]
         )
 
     async def test_lab_info_discloses_no_production_connections(self) -> None:
