@@ -48,13 +48,9 @@ from .postgres import (
 _REGISTERED_TOOL_NAMES = ("goal.bootstrap", "memory.append", "membership.list")
 
 
-_STRICT_TOOL_MODELS = {
-    "memory.append": MemoryAppendCommand,
-    "membership.list": MembershipListCommand,
-}
 
 
-async def _reject_undeclared_memory_append_arguments(
+async def _reject_undeclared_tool_arguments(
     ctx: Any, call_next: Any
 ) -> Any:
     """Reject raw fields the pinned MCP SDK would otherwise silently ignore."""
@@ -143,6 +139,21 @@ class KnownRequirementRevision(BaseModel):
 
     requirement_id: str = Field(min_length=1, max_length=128)
     revision: int = Field(ge=1)
+
+
+class GoalBootstrapArguments(BaseModel):
+    """Exact top-level input shape for the fixed goal.bootstrap tool."""
+
+    goal_id: str = Field(min_length=1, max_length=128)
+    known_requirement_revisions: list[KnownRequirementRevision] | None = None
+    task_limit: int = Field(default=12, ge=1, le=20)
+
+
+_STRICT_TOOL_MODELS = {
+    "goal.bootstrap": GoalBootstrapArguments,
+    "memory.append": MemoryAppendCommand,
+    "membership.list": MembershipListCommand,
+}
 
 
 class PrincipalResolver(Protocol):
@@ -685,7 +696,7 @@ def create_server(
     )
     # MCP SDK 2.4.1's generated ArgModelBase ignores unknown keys; middleware
     # sees the original tools/call params before that model is applied.
-    server.middleware.append(_reject_undeclared_memory_append_arguments)
+    server.middleware.append(_reject_undeclared_tool_arguments)
 
     @server.tool(
         name=_REGISTERED_TOOL_NAMES[0],

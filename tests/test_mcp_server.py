@@ -243,6 +243,46 @@ class MCPServerSmokeTest(unittest.IsolatedAsyncioTestCase):
             "req-1",
         )
 
+    async def test_goal_bootstrap_rejects_undeclared_authority_before_identity_resolution(self) -> None:
+        adapters, database = synthetic_adapters()
+        server = create_server(
+            adapters, auth_settings=synthetic_auth_settings(), settings=synthetic_settings()
+        )
+
+        with self.assertRaises(ExceptionGroup) as raised:
+            with patch(
+                "goal_memory_mcp.runtime.get_access_token",
+                return_value=synthetic_access_token(),
+            ):
+                async with Client(
+                    server, mode="legacy", raise_exceptions=False
+                ) as client:
+                    await client.call_tool(
+                        "goal.bootstrap",
+                        {
+                            "goal_id": "synthetic-goal-1",
+                            "principal_ref": "attacker-selected-principal",
+                        },
+                    )
+
+        nested = [raised.exception]
+        protocol_errors = []
+        while nested:
+            error = nested.pop()
+            if isinstance(error, BaseExceptionGroup):
+                nested.extend(error.exceptions)
+            else:
+                protocol_errors.append(error)
+        self.assertTrue(
+            any(
+                isinstance(error, MCPError) and error.code == -32602
+                for error in protocol_errors
+            )
+        )
+        self.assertEqual(database.readiness_calls, 0)
+        self.assertEqual(database.calls, [])
+        self.assertEqual(adapters.principal_resolver.access_tokens, [])
+
     async def test_membership_list_is_authenticated_bounded_and_exposes_only_fixed_fields(self) -> None:
         adapters, database = synthetic_adapters()
         server = create_server(
