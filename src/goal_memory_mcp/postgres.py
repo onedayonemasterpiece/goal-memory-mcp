@@ -493,6 +493,72 @@ def _assert_postgres_login_role(
         raise PostgreSQLLoginRoleMismatchError()
 
 
+_REQUIRED_SCHEMA_INDEX_NAMES = (
+    "memory_source_refs_identity_uidx",
+    "memory_entries_principal_scope_created_idx",
+    "memory_entries_project_goal_created_idx",
+    "memory_entries_role_keys_gin_idx",
+    "memory_entries_content_fts_gin_idx",
+    "memory_source_refs_lookup_idx",
+    "projects_tenant_idx",
+    "tenant_memberships_tenant_state_idx",
+    "project_memberships_project_state_idx",
+    "domain_events_entity_revision_idx",
+)
+
+_REQUIRED_SCHEMA_INDEX_STATE_SQL = """
+SELECT index_class.relname AS index_name,
+       index_state.indisvalid,
+       index_state.indisready,
+       index_state.indislive
+FROM pg_catalog.pg_index AS index_state
+JOIN pg_catalog.pg_class AS index_class
+  ON index_class.oid = index_state.indexrelid
+JOIN pg_catalog.pg_namespace AS index_namespace
+  ON index_namespace.oid = index_class.relnamespace
+WHERE index_namespace.nspname = %s
+  AND index_class.relname = ANY(%s)
+"""
+
+
+class PostgreSQLIndexCatalogInvalidError(GoalMemoryError):
+    """The PostgreSQL index catalog did not return the required typed rows."""
+
+    code = "postgres_index_catalog_invalid"
+
+    def __init__(self) -> None:
+        super().__init__("The Goal Memory PostgreSQL index catalog is unavailable.")
+
+
+def read_required_schema_indexes(tx: MigrationTransaction) -> bool:
+    """Require every migration-owned secondary index to be valid and live."""
+    rows = tx.fetch_all(
+        _REQUIRED_SCHEMA_INDEX_STATE_SQL,
+        ("goal_memory", list(_REQUIRED_SCHEMA_INDEX_NAMES)),
+    )
+    if len(rows) != len(_REQUIRED_SCHEMA_INDEX_NAMES):
+        return False
+
+    states: dict[str, bool] = {}
+    expected = set(_REQUIRED_SCHEMA_INDEX_NAMES)
+    for row in rows:
+        name = row.get("index_name")
+        valid = row.get("indisvalid")
+        ready = row.get("indisready")
+        live = row.get("indislive")
+        if (
+            not isinstance(name, str)
+            or name not in expected
+            or name in states
+            or type(valid) is not bool
+            or type(ready) is not bool
+            or type(live) is not bool
+        ):
+            raise PostgreSQLIndexCatalogInvalidError()
+        states[name] = valid and ready and live
+    return set(states) == expected and all(states.values())
+
+
 @dataclass(frozen=True)
 class PostgreSQLRuntimeAttestation:
     """Server and Goal Memory schema facts observed from one transaction snapshot."""
@@ -502,6 +568,7 @@ class PostgreSQLRuntimeAttestation:
     postgres_major_version: int
     runtime_identity: RuntimeIdentity
     migration_frontier: MigrationFrontier
+    required_indexes_ready: bool | None = None
 
     @property
     def schema_ready(self) -> bool:
@@ -908,11 +975,24 @@ class PsycopgGenerationBoundDatabase:
             with connection.transaction():
                 with connection.cursor() as cursor:
                     tx = PsycopgMigrationTransaction(cursor)
-                    return attest_postgres_runtime(
+                    attestation = attest_postgres_runtime(
                         tx,
                         self._settings,
                         expected_login_role=self._expected_login_role,
                         read_only=True,
+                    )
+                    indexes_ready = (
+                        read_required_schema_indexes(tx)
+                        if attestation.migration_frontier.complete
+                        else None
+                    )
+                    return PostgreSQLRuntimeAttestation(
+                        database_name=attestation.database_name,
+                        data_directory=attestation.data_directory,
+                        postgres_major_version=attestation.postgres_major_version,
+                        runtime_identity=attestation.runtime_identity,
+                        migration_frontier=attestation.migration_frontier,
+                        required_indexes_ready=indexes_ready,
                     )
 
     def close(self) -> None:
