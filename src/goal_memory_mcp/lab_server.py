@@ -77,6 +77,7 @@ class WorkerChannel:
         self.generation = 0
         self.pending: dict[str, dict[str, Any]] = {}
         self.last_sequence = 0
+        self.runtime_incarnation: str | None = None
         self.uncertain: dict[str, Any] | None = None
         self.recent: OrderedDict[str, dict[str, Any]] = OrderedDict()
         self.assembly: dict[str, Any] | None = None
@@ -91,6 +92,7 @@ class WorkerChannel:
             "connected": connected,
             "connection_generation": session.generation if connected and session else None,
             "pending_acknowledgements": len(self.pending),
+            "last_sequence": self.last_sequence,
             "max_pending_acknowledgements": _MAX_PENDING,
             "max_payload_bytes": _MAX_PAYLOAD_BYTES,
             "delivery_unknown": self.uncertain is not None,
@@ -137,6 +139,13 @@ class WorkerChannel:
                     await existing.websocket.close(code=4408)
                 except Exception:
                     pass
+
+            # A fresh Kaggle runtime starts its own message sequence at one.
+            # Keep recent-ID dedupe and ambiguous-delivery state across incarnations.
+            if hello["runtime_incarnation"] != self.runtime_incarnation:
+                self.runtime_incarnation = hello["runtime_incarnation"]
+                self.last_sequence = 0
+                self.assembly = None
 
             self.generation += 1
             session = WorkerSession(
@@ -468,6 +477,8 @@ def lab_info() -> dict[str, Any]:
         "rkb_connected": False,
         "kaggle_worker_connected": state["connected"],
         "worker_connection_generation": state["connection_generation"],
+        "pending_acknowledgements": state["pending_acknowledgements"],
+        "last_sequence": state["last_sequence"],
         "tools": ["lab_info", "ping", "echo", "send_payload"],
         "max_payload_bytes": _MAX_PAYLOAD_BYTES,
         "payload_storage": "memory_only",

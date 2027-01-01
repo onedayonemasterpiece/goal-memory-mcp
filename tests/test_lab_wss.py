@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from starlette.testclient import TestClient
 
-from goal_memory_mcp.lab_server import AckMismatch, create_app, worker
+from goal_memory_mcp.lab_server import AckMismatch, WorkerDisconnected, create_app, lab_info, worker
 
 
 TOKEN = "a" * 64
@@ -150,6 +150,66 @@ class KaggleWssChannelTests(unittest.TestCase):
                         worker.echo_control,
                         f"G1|D|{message_id}|1|{base64.b64encode(payload).decode()}",
                     )
+
+
+    def test_new_runtime_incarnation_resets_sequence_but_preserves_guards(self) -> None:
+        previous_payload = b"previous-runtime-message"
+        previous_digest = hashlib.sha256(previous_payload).hexdigest()
+        worker.runtime_incarnation = RUN["runtime_incarnation"]
+        worker.last_sequence = 3
+        worker.recent["gmlabprior01"] = {
+            "message_id": "gmlabprior01",
+            "sequence": 3,
+            "byte_count": len(previous_payload),
+            "sha256": previous_digest,
+            "status": "delivered",
+            "ack": {"status": "received"},
+        }
+        worker.uncertain = {
+            "message_id": "gmlabuncert1",
+            "sequence": 4,
+            "byte_count": 1,
+            "sha256": hashlib.sha256(b"?").hexdigest(),
+        }
+        worker.assembly = {"message_id": "old-fragments", "expires_at": float("inf")}
+        fresh_run = {**RUN, "runtime_incarnation": "runtime-incarnation-02"}
+
+        with patch.dict("os.environ", {"GOAL_MEMORY_LAB_WORKER_TOKEN": TOKEN}):
+            with TestClient(create_app()) as client:
+                with self.connect(client) as websocket:
+                    websocket.send_json(fresh_run)
+                    welcome = websocket.receive_json()
+                    self.assertEqual(welcome["type"], "WELCOME")
+                    self.assertEqual(worker.last_sequence, 0)
+                    self.assertIsNone(worker.assembly)
+                    self.assertIn("gmlabprior01", worker.recent)
+                    self.assertIsNotNone(worker.uncertain)
+                    self.assertEqual(lab_info()["last_sequence"], 0)
+                    self.assertEqual(lab_info()["pending_acknowledgements"], 0)
+
+                    duplicate = client.portal.call(
+                        worker.echo_control,
+                        f"G1|O|gmlabprior01|3|{len(previous_payload)}|{previous_digest}",
+                    )
+                    self.assertEqual(duplicate["status"], "already_delivered")
+                    self.assertTrue(duplicate["duplicate"])
+                    with self.assertRaisesRegex(
+                        WorkerDisconnected, "prior_delivery_outcome_unknown"
+                    ):
+                        client.portal.call(worker.send_payload, "gmlabnew001", 1, b"new")
+
+    def test_same_runtime_reconnect_preserves_sequence(self) -> None:
+        worker.runtime_incarnation = RUN["runtime_incarnation"]
+        worker.last_sequence = 3
+
+        with patch.dict("os.environ", {"GOAL_MEMORY_LAB_WORKER_TOKEN": TOKEN}):
+            with TestClient(create_app()) as client:
+                with self.connect(client) as websocket:
+                    websocket.send_json(RUN)
+                    welcome = websocket.receive_json()
+                    self.assertEqual(welcome["type"], "WELCOME")
+                    self.assertEqual(worker.last_sequence, 3)
+                    self.assertEqual(lab_info()["last_sequence"], 3)
 
 
 if __name__ == "__main__":
