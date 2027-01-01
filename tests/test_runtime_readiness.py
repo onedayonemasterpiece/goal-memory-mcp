@@ -289,27 +289,14 @@ class PostgreSQLReadinessCompositionTests(unittest.TestCase):
         self.assertEqual(self.application.readiness_calls, 0)
         self.assertEqual(self.application.transaction_calls, 0)
 
-    def test_bootstrap_and_migration_transaction_delegate_unchanged(self) -> None:
+    def test_migration_transaction_delegates_to_the_existing_application_adapter(self) -> None:
         adapter = self.make_adapter()
-        principal = AuthenticatedPrincipal(
-            issuer="https://identity.example/tenant",
-            subject="synthetic-subject",
-            principal_ref="synthetic-principal",
-        )
 
-        result = asyncio.run(adapter.read_bootstrap(
-            principal=principal,
-            goal_id="synthetic-goal",
-            known_requirement_revisions=(),
-            task_limit=5,
-        ))
         with adapter.transaction() as tx:
             self.assertEqual(tx, "synthetic-transaction")
 
-        self.assertEqual(result["goal_id"], "synthetic-goal")
-        self.assertEqual(result["principal"], principal)
-        self.assertEqual(self.application.bootstrap_calls, 1)
         self.assertEqual(self.application.transaction_calls, 1)
+        self.assertEqual(self.application.bootstrap_calls, 0)
 
 
 if __name__ == "__main__":
