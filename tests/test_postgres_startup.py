@@ -20,7 +20,10 @@ from goal_memory_mcp.postgres import (
     RuntimeIdentity,
     RuntimeIdentityMismatchError,
 )
-from goal_memory_mcp.runtime import RuntimeAdapters
+from goal_memory_mcp.runtime import (
+    RuntimeAdapters,
+    RuntimeAdaptersUnavailableError,
+)
 from goal_memory_mcp.startup import (
     PreparedPostgreSQLRuntime,
     open_postgres_runtime,
@@ -348,6 +351,25 @@ class PostgreSQLServingRuntimeTests(unittest.TestCase):
         load_settings.assert_not_called()
         self.assertEqual(self.writer_pool.close_calls, 1)
         self.assertEqual(self.reader_pool.close_calls, 1)
+
+
+    def test_console_entrypoint_refuses_to_start_without_trusted_adapters(self) -> None:
+        with (
+            patch(
+                "goal_memory_mcp.server.Settings.from_env",
+                return_value=self.settings,
+            ) as load_settings,
+            patch("goal_memory_mcp.server.create_server") as create_server,
+            patch("goal_memory_mcp.startup.provision_postgres_runtime") as provision,
+            patch("goal_memory_mcp.startup.open_postgres_runtime") as open_runtime,
+        ):
+            with self.assertRaises(RuntimeAdaptersUnavailableError):
+                main()
+
+        load_settings.assert_called_once_with()
+        create_server.assert_not_called()
+        provision.assert_not_called()
+        open_runtime.assert_not_called()
 
 
 if __name__ == "__main__":
