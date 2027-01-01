@@ -176,6 +176,99 @@ ORDER BY criterion.criterion_kind, criterion.criterion_id,
          criterion.criterion_revision
 """
 
+ 
+_GOAL_BOOTSTRAP_METRICS_READ_SQL = """
+SELECT DISTINCT ON (metric.metric_id)
+    metric.goal_id,
+    metric.metric_id,
+    metric.metric_revision,
+    metric.defined_in_goal_revision,
+    metric.name,
+    metric.definition,
+    metric.target_spec,
+    metric.unit,
+    metric.window_spec,
+    metric.source_ref_type,
+    metric.source_ref_id,
+    metric.source_ref_revision,
+    metric.created_at
+FROM goal_memory.goal_metrics AS metric
+JOIN goal_memory.goals AS goal
+  ON goal.goal_id = metric.goal_id
+WHERE goal.project_id = %s
+  AND metric.goal_id = %s
+ORDER BY metric.metric_id, metric.metric_revision DESC
+LIMIT %s
+"""
+
+_GOAL_BOOTSTRAP_OBSERVATIONS_READ_SQL = """
+WITH latest_metric AS (
+    SELECT DISTINCT ON (metric.metric_id)
+        metric.goal_id,
+        metric.metric_id,
+        metric.metric_revision
+    FROM goal_memory.goal_metrics AS metric
+    JOIN goal_memory.goals AS goal
+      ON goal.goal_id = metric.goal_id
+    WHERE goal.project_id = %s
+      AND metric.goal_id = %s
+    ORDER BY metric.metric_id, metric.metric_revision DESC
+),
+latest_observation AS (
+    SELECT DISTINCT ON (observation.metric_id)
+        observation.observation_id,
+        observation.goal_id,
+        observation.metric_id,
+        observation.metric_revision,
+        observation.value,
+        observation.unit,
+        observation.measured_at,
+        observation.period_start,
+        observation.period_end,
+        observation.source_ref_type,
+        observation.source_ref_id,
+        observation.source_ref_revision,
+        observation.recorded_at
+    FROM goal_memory.goal_metric_observations AS observation
+    JOIN latest_metric
+      ON latest_metric.goal_id = observation.goal_id
+     AND latest_metric.metric_id = observation.metric_id
+     AND latest_metric.metric_revision = observation.metric_revision
+    WHERE observation.goal_id = %s
+    ORDER BY observation.metric_id, observation.measured_at DESC,
+             observation.recorded_at DESC, observation.observation_id DESC
+)
+SELECT *
+FROM latest_observation
+ORDER BY measured_at DESC, recorded_at DESC, observation_id DESC
+LIMIT %s
+"""
+
+_GOAL_BOOTSTRAP_CRITERIA_READ_SQL = """
+SELECT *
+FROM (
+    SELECT DISTINCT ON (criterion.criterion_id)
+        criterion.goal_id,
+        criterion.criterion_id,
+        criterion.criterion_revision,
+        criterion.defined_in_goal_revision,
+        criterion.criterion_kind,
+        criterion.statement,
+        criterion.source_ref_type,
+        criterion.source_ref_id,
+        criterion.source_ref_revision,
+        criterion.created_at
+    FROM goal_memory.goal_acceptance_criteria AS criterion
+    JOIN goal_memory.goals AS goal
+      ON goal.goal_id = criterion.goal_id
+    WHERE goal.project_id = %s
+      AND criterion.goal_id = %s
+    ORDER BY criterion.criterion_id, criterion.criterion_revision DESC
+) AS latest_criterion
+ORDER BY criterion_kind, criterion_id
+LIMIT %s
+"""
+
 
 class RuntimeIdentityMismatchError(GoalMemoryError):
     """The Goal Memory database identity is missing, malformed or conflicting."""
@@ -549,6 +642,47 @@ class PsycopgMigrationTransaction(MigrationTransaction):
         return tuple(dict(row) for row in rows)
 
 
+_GOAL_PROJECT_ID_READ_SQL = """
+SELECT project_id
+FROM goal_memory.goals
+WHERE goal_id = %s
+LIMIT 2
+"""
+
+
+class GoalProjectLookupInvalidError(GoalMemoryError):
+    """The selected Goal does not have one valid canonical project anchor."""
+
+    code = "goal_project_lookup_invalid"
+
+    def __init__(self) -> None:
+        super().__init__("The Goal Memory Goal/project record is invalid.")
+
+
+def read_goal_project_id(
+    tx: MigrationTransaction, *, goal_id: str
+) -> str | None:
+    """Resolve a Goal's project anchor without exposing the Goal to the caller.
+
+    This selector is only a routing step: callers must authorize the returned
+    project against the authenticated principal before reading Goal details.
+    The query uses the caller's existing generation-bound transaction.
+    """
+    if not isinstance(goal_id, str) or not goal_id.strip():
+        raise ValueError("goal_id must be non-empty")
+
+    rows = tx.fetch_all(_GOAL_PROJECT_ID_READ_SQL, (goal_id,))
+    if not rows:
+        return None
+    if len(rows) != 1:
+        raise GoalProjectLookupInvalidError()
+
+    project_id = rows[0].get("project_id")
+    if not isinstance(project_id, str) or not project_id.strip():
+        raise GoalProjectLookupInvalidError()
+    return project_id
+
+
 def read_goal_record_head(
     tx: MigrationTransaction, *, project_id: str, goal_id: str
 ) -> Mapping[str, object] | None:
@@ -565,30 +699,67 @@ def read_goal_record_head(
 
 
 def read_goal_record_details(
-    tx: MigrationTransaction, *, project_id: str, goal_id: str
+    tx: MigrationTransaction,
+    *,
+    project_id: str,
+    goal_id: str,
+    max_collection_items: int | None = None,
 ) -> Mapping[str, object] | None:
-    """Read Goal head and versioned metrics, observations and criteria.
+    """Read Goal history, or a bounded current-state projection for bootstrap.
 
-    All projections use the same caller-supplied generation-fenced transaction.
-    The caller must authorize the principal for project_id before exposing any
-    result; these predicates scope row selection but do not grant membership.
-    Historical metric and criterion revisions and every observation are retained.
+    Without a cap, this preserves the complete versioned metric, observation and
+    criterion history for detailed consumers. With a cap, it selects the latest
+    metric definition and criterion revision per identity plus the latest
+    observation for each current metric definition, then bounds each collection.
+    All reads use the caller's single generation-fenced transaction.
     """
+    if max_collection_items is not None and (
+        isinstance(max_collection_items, bool)
+        or not isinstance(max_collection_items, int)
+        or not 1 <= max_collection_items <= 100
+    ):
+        raise ValueError("max_collection_items must be between 1 and 100")
+
     head = read_goal_record_head(tx, project_id=project_id, goal_id=goal_id)
     if head is None:
         return None
 
     parameters = (project_id, goal_id)
-    metrics = tx.fetch_all(_GOAL_METRICS_READ_SQL, parameters)
-    observations = tx.fetch_all(_GOAL_METRIC_OBSERVATIONS_READ_SQL, parameters)
-    criteria = tx.fetch_all(_GOAL_ACCEPTANCE_CRITERIA_READ_SQL, parameters)
+    if max_collection_items is None:
+        metrics = tx.fetch_all(_GOAL_METRICS_READ_SQL, parameters)
+        observations = tx.fetch_all(_GOAL_METRIC_OBSERVATIONS_READ_SQL, parameters)
+        criteria = tx.fetch_all(_GOAL_ACCEPTANCE_CRITERIA_READ_SQL, parameters)
+        truncation = None
+    else:
+        query_limit = max_collection_items + 1
+        metrics = tx.fetch_all(
+            _GOAL_BOOTSTRAP_METRICS_READ_SQL, (*parameters, query_limit)
+        )
+        observations = tx.fetch_all(
+            _GOAL_BOOTSTRAP_OBSERVATIONS_READ_SQL,
+            (*parameters, goal_id, query_limit),
+        )
+        criteria = tx.fetch_all(
+            _GOAL_BOOTSTRAP_CRITERIA_READ_SQL, (*parameters, query_limit)
+        )
+        truncation = {
+            "metrics": len(metrics) > max_collection_items,
+            "observations": len(observations) > max_collection_items,
+            "acceptance_criteria": len(criteria) > max_collection_items,
+        }
+        metrics = metrics[:max_collection_items]
+        observations = observations[:max_collection_items]
+        criteria = criteria[:max_collection_items]
 
-    return {
+    result: dict[str, object] = {
         **head,
         "metrics": [dict(row) for row in metrics],
         "observations": [dict(row) for row in observations],
         "acceptance_criteria": [dict(row) for row in criteria],
     }
+    if truncation is not None:
+        result["truncation"] = truncation
+    return result
 
 
 
@@ -726,7 +897,6 @@ class PsycopgGenerationBoundDatabase:
                     if not attestation.schema_ready:
                         raise PostgreSQLSchemaNotReadyError()
                     yield tx
-
     def read_runtime_attestation(self) -> PostgreSQLRuntimeAttestation:
         """Read target/schema diagnostics from this role-specific pool.
 

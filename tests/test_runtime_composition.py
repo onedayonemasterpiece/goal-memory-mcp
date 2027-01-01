@@ -5,6 +5,7 @@ import asyncio
 import sys
 import unittest
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -12,14 +13,16 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from goal_memory_mcp.config import Settings
-from goal_memory_mcp.membership import MembershipListCommand
+from goal_memory_mcp.membership import MembershipListCommand, ProjectAccessContext
 from goal_memory_mcp.memory_append import MemoryAppendCommand
 from goal_memory_mcp.postgres import PostgreSQLRuntimeDatabases
 from goal_memory_mcp.runtime import (
     AuthenticatedPrincipal,
+    GoalBootstrapNotFoundError,
     KnownRequirementRevision,
     PostgreSQLPrincipalResolver,
     PostgreSQLReadinessDatabase,
+    SourceUnavailableError,
     compose_postgres_runtime_adapters,
 )
 
@@ -212,22 +215,39 @@ class PostgreSQLRuntimeCompositionTests(unittest.TestCase):
         self.assertIs(application.received[0], principal)
         self.assertIs(application.received[1], command)
 
-    def test_read_bootstrap_delegates_scope_revision_and_limit_unchanged(self) -> None:
-        class ApplicationDatabase:
+    def test_read_bootstrap_projects_authorized_goal_and_explicit_unknowns(self) -> None:
+        class Transaction:
             def __init__(self) -> None:
-                self.received = None
+                self.fetches = []
 
-            async def read_bootstrap(
-                self, *, principal, goal_id, known_requirement_revisions, task_limit
-            ):
-                self.received = (
-                    principal, goal_id, known_requirement_revisions, task_limit
-                )
-                return {"goal": {"goal_id": goal_id}, "facts": []}
+            def fetch_all(self, statement, parameters=()):
+                self.fetches.append((statement, parameters))
+                if "txid_current_snapshot()" in statement:
+                    return [{
+                        "observed_at": datetime(2027, 1, 1, 10, 0, tzinfo=timezone.utc),
+                        "snapshot_ref": "123:123:123",
+                    }]
+                raise AssertionError(f"unexpected SQL in projection test: {statement}")
 
-        application = ApplicationDatabase()
+            def execute(self, statement, parameters=()):
+                raise AssertionError("bootstrap projection must remain read-only")
+
+        class Reader:
+            read_only = True
+
+            def __init__(self) -> None:
+                self.tx = Transaction()
+                self.transaction_calls = 0
+
+            @contextmanager
+            def transaction(self):
+                self.transaction_calls += 1
+                yield self.tx
+
+        reader = Reader()
+        databases = SimpleNamespace(reader=reader, writer=self.writer)
         runtime = PostgreSQLReadinessDatabase(
-            application, self.postgres_databases, settings=settings()
+            object(), databases, settings=settings()
         )
         principal = AuthenticatedPrincipal(
             issuer="https://identity.example/tenant",
@@ -235,21 +255,214 @@ class PostgreSQLRuntimeCompositionTests(unittest.TestCase):
             principal_ref="principal-ref",
         )
         revisions = (KnownRequirementRevision(requirement_id="REQ-1", revision=3),)
+        goal = {
+            "goal_id": "goal-1",
+            "project_id": "project-a",
+            "current_revision": 4,
+            "lifecycle_state": "active",
+            "owner_principal_ref": "principal-owner",
+            "title": "Authorized Goal",
+            "outcome": "A consumer can read its current Goal.",
+            "source_ref_type": "repo_file",
+            "source_ref_id": "docs/goal.md",
+            "source_ref_revision": "source-revision-4",
+            "metrics": [],
+            "observations": [],
+            "acceptance_criteria": [],
+            "truncation": {
+                "metrics": False,
+                "observations": False,
+                "acceptance_criteria": False,
+            },
+        }
+        seen = {}
 
-        actual = asyncio.run(
-            runtime.read_bootstrap(
-                principal=principal,
-                goal_id="goal-1",
-                known_requirement_revisions=revisions,
-                task_limit=9,
+        def project_lookup(tx, *, goal_id):
+            seen["project_tx"] = tx
+            seen["goal_id"] = goal_id
+            return "project-a"
+
+        def project_access(tx, *, project_id, actor_principal_ref):
+            seen["access_tx"] = tx
+            seen["project_id"] = project_id
+            seen["actor"] = actor_principal_ref
+            return ProjectAccessContext("project-a", "tenant-a", "reader")
+
+        def goal_details(tx, *, project_id, goal_id, max_collection_items):
+            seen["goal_tx"] = tx
+            seen["max_collection_items"] = max_collection_items
+            return dict(goal)
+
+        with (
+            patch("goal_memory_mcp.runtime.read_goal_project_id", side_effect=project_lookup),
+            patch("goal_memory_mcp.runtime.read_project_access", side_effect=project_access),
+            patch("goal_memory_mcp.runtime.read_goal_record_details", side_effect=goal_details),
+            patch(
+                "goal_memory_mcp.runtime.read_migration_frontier",
+                return_value=SimpleNamespace(current_version=5, complete=True),
+            ) as frontier,
+        ):
+            actual = asyncio.run(
+                runtime.read_bootstrap(
+                    principal=principal,
+                    goal_id="goal-1",
+                    known_requirement_revisions=revisions,
+                    task_limit=9,
+                )
             )
-        )
 
-        self.assertEqual(actual, {"goal": {"goal_id": "goal-1"}, "facts": []})
-        self.assertIs(application.received[0], principal)
-        self.assertEqual(application.received[1], "goal-1")
-        self.assertIs(application.received[2], revisions)
-        self.assertEqual(application.received[3], 9)
+        self.assertEqual(reader.transaction_calls, 1)
+        self.assertIs(seen["project_tx"], reader.tx)
+        self.assertIs(seen["access_tx"], reader.tx)
+        self.assertIs(seen["goal_tx"], reader.tx)
+        self.assertEqual(seen["goal_id"], "goal-1")
+        self.assertEqual(seen["project_id"], "project-a")
+        self.assertEqual(seen["actor"], "principal-ref")
+        self.assertEqual(seen["max_collection_items"], 20)
+        frontier.assert_called_once_with(reader.tx, settings().migrations_dir)
+        self.assertEqual(actual["goal"]["goal_id"], "goal-1")
+        self.assertEqual(actual["goal"]["revision"], 4)
+        self.assertEqual(actual["goal"]["evidence_class"], "VERIFIED")
+        self.assertEqual(actual["goal"]["source_ref"]["source_revision"], "source-revision-4")
+        self.assertEqual(actual["goal"]["metrics"], [])
+        self.assertEqual(
+            actual["goal"]["truncation"],
+            {"metrics": False, "observations": False, "acceptance_criteria": False},
+        )
+        self.assertIsNone(actual["requirements"]["active"])
+        self.assertEqual(actual["requirements"]["state"], "UNKNOWN")
+        self.assertEqual(actual["requirements"]["revision_delta"]["known_hint_count"], 1)
+        self.assertIsNone(actual["task_board"]["tasks"])
+        self.assertEqual(actual["task_board"]["requested_limit"], 9)
+        self.assertEqual(actual["execution"]["state"], "UNKNOWN")
+        self.assertIsNone(actual["blockers"]["open_decisions"])
+        self.assertEqual(len(actual["unknowns"]), 4)
+        observation = actual["observation"]
+        self.assertEqual(observation["observed_at"], "2027-01-01T10:00:00Z")
+        self.assertEqual(observation["source"], "goal_memory_pg")
+        self.assertEqual(observation["database_generation"], "synthetic-db-generation")
+        self.assertEqual(observation["writer_generation"], "synthetic-writer-generation")
+        self.assertEqual(observation["schema_revision"], 5)
+        self.assertEqual(observation["freshness"], "CURRENT")
+        self.assertTrue(observation["snapshot_ref"].startswith("pgsnap_"))
+        self.assertNotEqual(observation["snapshot_ref"], "123:123:123")
+        self.assertEqual(len(reader.tx.fetches), 1)
+
+    def test_read_bootstrap_does_not_read_goal_details_before_project_authorization(self) -> None:
+        class Reader:
+            @contextmanager
+            def transaction(self):
+                yield object()
+
+        runtime = PostgreSQLReadinessDatabase(
+            object(), SimpleNamespace(reader=Reader(), writer=self.writer), settings=settings()
+        )
+        principal = AuthenticatedPrincipal(
+            issuer="https://identity.example/tenant",
+            subject="verified-subject",
+            principal_ref="foreign-principal",
+        )
+        with (
+            patch("goal_memory_mcp.runtime.read_goal_project_id", return_value="project-a"),
+            patch("goal_memory_mcp.runtime.read_project_access", return_value=None),
+            patch("goal_memory_mcp.runtime.read_goal_record_details") as details,
+        ):
+            with self.assertRaises(GoalBootstrapNotFoundError):
+                asyncio.run(
+                    runtime.read_bootstrap(
+                        principal=principal,
+                        goal_id="secret-goal",
+                        known_requirement_revisions=(),
+                        task_limit=12,
+                    )
+                )
+        details.assert_not_called()
+
+    def test_read_bootstrap_reports_missing_goal_without_project_disclosure(self) -> None:
+        class Reader:
+            @contextmanager
+            def transaction(self):
+                yield object()
+
+        runtime = PostgreSQLReadinessDatabase(
+            object(), SimpleNamespace(reader=Reader(), writer=self.writer), settings=settings()
+        )
+        principal = AuthenticatedPrincipal(
+            issuer="https://identity.example/tenant",
+            subject="verified-subject",
+            principal_ref="principal-ref",
+        )
+        with (
+            patch("goal_memory_mcp.runtime.read_goal_project_id", return_value=None),
+            patch("goal_memory_mcp.runtime.read_project_access") as access,
+            patch("goal_memory_mcp.runtime.read_goal_record_details") as details,
+        ):
+            with self.assertRaises(GoalBootstrapNotFoundError):
+                asyncio.run(
+                    runtime.read_bootstrap(
+                        principal=principal,
+                        goal_id="missing-goal",
+                        known_requirement_revisions=(),
+                        task_limit=12,
+                    )
+                )
+        access.assert_not_called()
+        details.assert_not_called()
+
+    def test_read_bootstrap_fails_closed_when_snapshot_metadata_is_unavailable(self) -> None:
+        class Transaction:
+            def fetch_all(self, statement, parameters=()):
+                return []
+
+        class Reader:
+            @contextmanager
+            def transaction(self):
+                yield Transaction()
+
+        runtime = PostgreSQLReadinessDatabase(
+            object(), SimpleNamespace(reader=Reader(), writer=self.writer), settings=settings()
+        )
+        principal = AuthenticatedPrincipal(
+            issuer="https://identity.example/tenant",
+            subject="verified-subject",
+            principal_ref="principal-ref",
+        )
+        goal = {
+            "goal_id": "goal-1",
+            "project_id": "project-a",
+            "current_revision": 1,
+            "lifecycle_state": "active",
+            "owner_principal_ref": "owner",
+            "title": "Goal",
+            "outcome": "Outcome",
+            "source_ref_type": "repo_file",
+            "source_ref_id": "docs/goal.md",
+            "source_ref_revision": "r1",
+            "metrics": [],
+            "observations": [],
+            "acceptance_criteria": [],
+        }
+        with (
+            patch("goal_memory_mcp.runtime.read_goal_project_id", return_value="project-a"),
+            patch(
+                "goal_memory_mcp.runtime.read_project_access",
+                return_value=ProjectAccessContext("project-a", "tenant-a", "reader"),
+            ),
+            patch("goal_memory_mcp.runtime.read_goal_record_details", return_value=goal),
+            patch(
+                "goal_memory_mcp.runtime.read_migration_frontier",
+                return_value=SimpleNamespace(current_version=5, complete=True),
+            ),
+        ):
+            with self.assertRaises(SourceUnavailableError):
+                asyncio.run(
+                    runtime.read_bootstrap(
+                        principal=principal,
+                        goal_id="goal-1",
+                        known_requirement_revisions=(),
+                        task_limit=12,
+                    )
+                )
 
 
 if __name__ == "__main__":

@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from contextlib import AbstractContextManager
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Annotated, Any, Literal, Protocol
 
 from mcp.server import MCPServer
@@ -20,14 +22,25 @@ from starlette.responses import JSONResponse
 from . import __version__
 from .config import Settings
 from .errors import GoalMemoryError
-from .migrations import MigrationDatabase, MigrationTransaction
+from .migrations import (
+    MigrationDatabase,
+    MigrationTransaction,
+    read_migration_frontier,
+)
 from .memory_append import MemoryAppendCommand, MemorySourceReference
-from .membership import MembershipListCommand, read_membership_page
+from .membership import (
+    MembershipListCommand,
+    project_permission_satisfies,
+    read_membership_page,
+    read_project_access,
+)
 from .postgres import (
     PostgreSQLLoginRoleMismatchError,
     PostgreSQLRuntimeDatabases,
     PostgreSQLTargetMismatchError,
     PsycopgGenerationBoundDatabase,
+    read_goal_project_id,
+    read_goal_record_details,
     read_principal_ref,
 )
 
@@ -136,7 +149,7 @@ class PrincipalResolver(Protocol):
     """Trusted adapter that resolves the authenticated MCP request principal."""
 
     async def resolve_principal(
-        self, access_token: AccessToken
+        self, access_token: <redacted>
     ) -> AuthenticatedPrincipal | None:
         """Map an SDK-verified access token to a provisioned Goal Memory principal."""
 
@@ -158,7 +171,7 @@ class PostgreSQLPrincipalResolver:
         self._expected_issuer = expected_issuer
 
     async def resolve_principal(
-        self, access_token: AccessToken
+        self, access_token: <redacted>
     ) -> AuthenticatedPrincipal | None:
         """Resolve only a verified exact issuer/subject pair; never provision it."""
         if not isinstance(access_token, AccessToken):
@@ -208,6 +221,21 @@ class GoalMemoryBootstrapDatabase(MigrationDatabase, Protocol):
         """Read one authorized, bounded, coherent bootstrap projection."""
 
 
+class GoalMemoryApplicationDatabase(MigrationDatabase, Protocol):
+    """Host-owned ports consumed by the PostgreSQL runtime composition."""
+
+    async def read_readiness(self) -> RuntimeReadinessSnapshot:
+        """Read source-owned extension, recovery and indexing readiness."""
+
+    async def append_memory(
+        self,
+        *,
+        principal: AuthenticatedPrincipal,
+        command: MemoryAppendCommand,
+    ) -> Mapping[str, Any]:
+        """Apply the typed memory command through the canonical writer adapter."""
+
+
 class GoalMemoryDatabase(GoalMemoryBootstrapDatabase, Protocol):
     """Complete runtime-facing Goal Memory database composition."""
 
@@ -231,6 +259,17 @@ class GoalMemoryDatabase(GoalMemoryBootstrapDatabase, Protocol):
         """Authorize and apply one command in a writer-generation-fenced transaction."""
 
 
+class GoalBootstrapNotFoundError(GoalMemoryError):
+    """The Goal is absent or not visible in the authenticated project scope."""
+
+    code = "goal_not_found"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The requested Goal is not available in the authenticated project scope."
+        )
+
+
 class ReadinessUnavailableError(GoalMemoryError):
     """The configured Goal Memory reader/writer pools could not be attested."""
 
@@ -240,19 +279,30 @@ class ReadinessUnavailableError(GoalMemoryError):
         super().__init__("Goal Memory runtime readiness could not be verified.")
 
 
+GOAL_BOOTSTRAP_COLLECTION_LIMIT = 20
+
+
+_BOOTSTRAP_SNAPSHOT_SQL = """
+SELECT
+    transaction_timestamp() AS observed_at,
+    txid_current_snapshot()::text AS snapshot_ref
+"""
+
+
 class PostgreSQLReadinessDatabase:
     """Compose app-owned capability checks with live, role-specific PG attestation.
 
     This wrapper opens no pools or stores. It reuses the already-created reader and
-    writer pools, delegates bootstrap and migration transactions unchanged, and
-    accepts extension, recovery and indexing readiness only from the existing
+    writer pools, projects the authorized Goal from one reader snapshot, and delegates
+    migration transactions unchanged. Extension, recovery and indexing readiness
+    remain owned by the existing
     application readiness port when its target and generations match the PG facts.
     A successful database connection never implies those conditions are ready.
     """
 
     def __init__(
         self,
-        application_database: GoalMemoryDatabase,
+        application_database: GoalMemoryApplicationDatabase,
         postgres_databases: PostgreSQLRuntimeDatabases,
         *,
         settings: Settings,
@@ -273,13 +323,163 @@ class PostgreSQLReadinessDatabase:
         known_requirement_revisions: tuple[KnownRequirementRevision, ...],
         task_limit: int,
     ) -> Mapping[str, Any]:
-        """Delegate the existing authorized application read unchanged."""
-        return await self._application_database.read_bootstrap(
+        """Read an authorized Goal and truthfully mark unimplemented sources UNKNOWN."""
+        return await asyncio.to_thread(
+            self._read_bootstrap,
             principal=principal,
             goal_id=goal_id,
             known_requirement_revisions=known_requirement_revisions,
             task_limit=task_limit,
         )
+
+    def _read_bootstrap(
+        self,
+        *,
+        principal: AuthenticatedPrincipal,
+        goal_id: str,
+        known_requirement_revisions: tuple[KnownRequirementRevision, ...],
+        task_limit: int,
+    ) -> Mapping[str, Any]:
+        """Compose project authorization and Goal details in one PG snapshot."""
+        with self._postgres_databases.reader.transaction() as tx:
+            project_id = read_goal_project_id(tx, goal_id=goal_id)
+            if project_id is None:
+                raise GoalBootstrapNotFoundError()
+
+            access = read_project_access(
+                tx,
+                project_id=project_id,
+                actor_principal_ref=principal.principal_ref,
+            )
+            if access is None or not project_permission_satisfies(access, "reader"):
+                raise GoalBootstrapNotFoundError()
+
+            goal = read_goal_record_details(
+                tx,
+                project_id=project_id,
+                goal_id=goal_id,
+                max_collection_items=GOAL_BOOTSTRAP_COLLECTION_LIMIT,
+            )
+            if goal is None:
+                raise GoalBootstrapNotFoundError()
+
+            frontier = read_migration_frontier(tx, self._settings.migrations_dir)
+            if not frontier.complete:
+                raise SourceUnavailableError()
+
+            snapshot_rows = tx.fetch_all(_BOOTSTRAP_SNAPSHOT_SQL)
+            if len(snapshot_rows) != 1:
+                raise SourceUnavailableError()
+            observed_at = snapshot_rows[0].get("observed_at")
+            snapshot_source = snapshot_rows[0].get("snapshot_ref")
+            if (
+                not isinstance(observed_at, datetime)
+                or observed_at.tzinfo is None
+                or not isinstance(snapshot_source, str)
+                or not snapshot_source.strip()
+            ):
+                raise SourceUnavailableError()
+
+            observed_at_utc = observed_at.astimezone(timezone.utc)
+            observed_at_text = observed_at_utc.isoformat().replace("+00:00", "Z")
+            snapshot_material = "\x1f".join(
+                (
+                    snapshot_source,
+                    observed_at_utc.isoformat(),
+                    self._settings.database_generation,
+                    self._settings.writer_generation,
+                )
+            )
+            snapshot_ref = "pgsnap_" + hashlib.sha256(
+                snapshot_material.encode("utf-8")
+            ).hexdigest()[:32]
+
+            return {
+                "goal": {
+                    "goal_id": goal["goal_id"],
+                    "project_id": goal["project_id"],
+                    "revision": goal["current_revision"],
+                    "lifecycle_state": goal["lifecycle_state"],
+                    "owner_principal_ref": goal["owner_principal_ref"],
+                    "title": goal["title"],
+                    "outcome": goal["outcome"],
+                    "source_ref": {
+                        "reference_type": goal["source_ref_type"],
+                        "reference_id": goal["source_ref_id"],
+                        "source_revision": goal["source_ref_revision"],
+                    },
+                    "metrics": goal["metrics"],
+                    "observations": goal["observations"],
+                    "acceptance_criteria": goal["acceptance_criteria"],
+                    "truncation": goal["truncation"],
+                    "evidence_class": "VERIFIED",
+                },
+                "requirements": {
+                    "state": "UNKNOWN",
+                    "active": None,
+                    "revision_delta": {
+                        "state": "UNKNOWN",
+                        "known_hint_count": len(known_requirement_revisions),
+                    },
+                    "pending_proposals": None,
+                    "conflicts": None,
+                },
+                "task_board": {
+                    "state": "UNKNOWN",
+                    "tasks": None,
+                    "requested_limit": task_limit,
+                    "computed_eligibility": "UNKNOWN",
+                },
+                "execution": {
+                    "state": "UNKNOWN",
+                    "latest_verified_product_contribution": None,
+                    "task_attempt_checkpoint_provider_receipts": None,
+                },
+                "blockers": {
+                    "state": "UNKNOWN",
+                    "linked_problems_hypotheses": None,
+                    "open_decisions": None,
+                },
+                "unknowns": [
+                    {
+                        "area": "requirements",
+                        "fact": "Current project/Goal requirements and pending proposals were not read.",
+                        "authoritative_source": "Goal Memory requirement register and proposal records",
+                        "last_observation": None,
+                        "next_safe_probe": "Implement the authorized requirement/proposal reader before reporting an empty set.",
+                    },
+                    {
+                        "area": "task_board",
+                        "fact": "Canonical runtime Task/work_item records and computed dependency eligibility were not read.",
+                        "authoritative_source": "Goal Memory runtime Task Register and dependency-DAG reader",
+                        "last_observation": None,
+                        "next_safe_probe": "Use the canonical Task/work_item persistence adapter and accepted DAG eligibility algorithm.",
+                    },
+                    {
+                        "area": "execution",
+                        "fact": "Task attempts, checkpoints and provider receipts were not read.",
+                        "authoritative_source": "Goal Memory attempt/checkpoint records and exact provider receipts",
+                        "last_observation": None,
+                        "next_safe_probe": "Read only source-pinned execution records after their canonical readers are available.",
+                    },
+                    {
+                        "area": "blockers",
+                        "fact": "Linked Problem/Hypothesis records and open owner decisions were not read.",
+                        "authoritative_source": "Goal Memory Problem/Hypothesis and owner-decision records",
+                        "last_observation": None,
+                        "next_safe_probe": "Use their canonical typed persistence readers; do not infer blockers from memory text.",
+                    },
+                ],
+                "observation": {
+                    "observed_at": observed_at_text,
+                    "source": "goal_memory_pg",
+                    "database_generation": self._settings.database_generation,
+                    "writer_generation": self._settings.writer_generation,
+                    "schema_revision": frontier.current_version,
+                    "snapshot_ref": snapshot_ref,
+                    "freshness": "CURRENT",
+                },
+            }
 
     async def append_memory(
         self,
@@ -402,7 +602,7 @@ class RuntimeAdapters:
 
 
 def compose_postgres_runtime_adapters(
-    database: GoalMemoryDatabase,
+    database: GoalMemoryApplicationDatabase,
     postgres_databases: PostgreSQLRuntimeDatabases,
     token_verifier: TokenVerifier,
     *,
@@ -506,7 +706,7 @@ def create_server(
                 "known_requirement_revisions must have unique requirement_id values."
             ) from None
 
-        access_token = get_access_token()
+        access_token = <redacted>
         if not isinstance(access_token, AccessToken):
             raise ToolError(AuthenticationRequiredError().message) from None
 
@@ -577,7 +777,7 @@ def create_server(
                 "INVALID_ARGUMENT: The memory.append request is invalid."
             ) from None
 
-        access_token = get_access_token()
+        access_token = <redacted>
         if not isinstance(access_token, AccessToken):
             raise ToolError(AuthenticationRequiredError().message) from None
 
@@ -637,7 +837,7 @@ def create_server(
                 "INVALID_ARGUMENT: The membership.list request is invalid."
             ) from None
 
-        access_token = get_access_token()
+        access_token = <redacted>
         if not isinstance(access_token, AccessToken):
             raise ToolError(AuthenticationRequiredError().message) from None
 

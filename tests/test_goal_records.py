@@ -8,6 +8,8 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from goal_memory_mcp.postgres import (
+    GoalProjectLookupInvalidError,
+    read_goal_project_id,
     read_goal_record_details,
     read_goal_record_head,
 )
@@ -37,14 +39,14 @@ class SyntheticGoalTransaction:
         self, statement: str, parameters: tuple[object, ...] = ()
     ) -> list[dict[str, object]]:
         self.queries.append((statement, parameters))
-        if parameters != ("project-a", "goal-a"):
+        if parameters[:2] != ("project-a", "goal-a"):
             return []
         if "JOIN goal_memory.goal_revisions AS revision" in statement:
             return [dict(self.row)]
-        if "FROM goal_memory.goal_metrics AS metric" in statement:
-            return [dict(item) for item in self.metrics]
         if "FROM goal_memory.goal_metric_observations AS observation" in statement:
             return [dict(item) for item in self.observations]
+        if "FROM goal_memory.goal_metrics AS metric" in statement:
+            return [dict(item) for item in self.metrics]
         if "FROM goal_memory.goal_acceptance_criteria AS criterion" in statement:
             return [dict(item) for item in self.criteria]
         raise AssertionError(f"unexpected Goal projection SQL: {statement}")
@@ -232,6 +234,110 @@ class GoalRecordReadTests(unittest.TestCase):
         self.assertIn(
             "JOIN goal_memory.goal_revisions AS revision", self.tx.queries[1][0]
         )
+
+    def test_bounded_bootstrap_details_use_current_definitions_and_report_truncation(self) -> None:
+        metrics = tuple(
+            {"metric_id": f"metric-{index}", "metric_revision": 2}
+            for index in range(3)
+        )
+        observations = tuple(
+            {
+                "observation_id": f"observation-{index}",
+                "metric_id": f"metric-{index}",
+                "metric_revision": 2,
+                "measured_at": f"2027-01-01T10:0{index}:00Z",
+            }
+            for index in range(3)
+        )
+        criteria = tuple(
+            {
+                "criterion_id": f"criterion-{index}",
+                "criterion_revision": 2,
+                "criterion_kind": "success",
+            }
+            for index in range(3)
+        )
+        tx = SyntheticGoalTransaction(
+            self.row, metrics=metrics, observations=observations, criteria=criteria
+        )
+
+        result = read_goal_record_details(
+            tx, project_id="project-a", goal_id="goal-a", max_collection_items=2
+        )
+
+        self.assertIsNotNone(result)
+        assert result is not None
+        self.assertEqual(result["metrics"], list(metrics[:2]))
+        self.assertEqual(result["observations"], list(observations[:2]))
+        self.assertEqual(result["acceptance_criteria"], list(criteria[:2]))
+        self.assertEqual(
+            result["truncation"],
+            {"metrics": True, "observations": True, "acceptance_criteria": True},
+        )
+        self.assertEqual(len(tx.queries), 4)
+        metrics_query = tx.queries[1]
+        observations_query = tx.queries[2]
+        criteria_query = tx.queries[3]
+        self.assertEqual(metrics_query[1], ("project-a", "goal-a", 3))
+        self.assertIn("DISTINCT ON (metric.metric_id)", metrics_query[0])
+        self.assertIn("metric.metric_revision DESC", metrics_query[0])
+        self.assertEqual(observations_query[1], ("project-a", "goal-a", "goal-a", 3))
+        self.assertIn("DISTINCT ON (observation.metric_id)", observations_query[0])
+        self.assertIn("latest_metric.metric_revision = observation.metric_revision", observations_query[0])
+        self.assertIn("observation.measured_at DESC", observations_query[0])
+        self.assertEqual(criteria_query[1], ("project-a", "goal-a", 3))
+        self.assertIn("DISTINCT ON (criterion.criterion_id)", criteria_query[0])
+        self.assertIn("criterion.criterion_revision DESC", criteria_query[0])
+
+
+class GoalProjectLookupTests(unittest.TestCase):
+    class Transaction:
+        def __init__(self, rows):
+            self.rows = rows
+            self.queries = []
+
+        def fetch_all(self, statement, parameters=()):
+            self.queries.append((statement, parameters))
+            return self.rows
+
+        def execute(self, statement, parameters=()):
+            raise AssertionError("the Goal project lookup must remain read-only")
+
+    def test_resolves_project_anchor_without_returning_goal_content(self):
+        tx = self.Transaction([{"project_id": "project-a"}])
+
+        result = read_goal_project_id(tx, goal_id="goal-a")
+
+        self.assertEqual(result, "project-a")
+        self.assertEqual(len(tx.queries), 1)
+        statement, parameters = tx.queries[0]
+        self.assertEqual(parameters, ("goal-a",))
+        self.assertIn("SELECT project_id", statement)
+        self.assertIn("WHERE goal_id = %s", statement)
+        self.assertIn("LIMIT 2", statement)
+
+    def test_missing_goal_is_non_disclosing(self):
+        tx = self.Transaction([])
+
+        self.assertIsNone(read_goal_project_id(tx, goal_id="missing"))
+        self.assertEqual(tx.queries[0][1], ("missing",))
+
+    def test_duplicate_or_malformed_project_anchor_fails_closed(self):
+        for rows in (
+            [{"project_id": "project-a"}, {"project_id": "project-a"}],
+            [{"project_id": ""}],
+            [{"project_id": None}],
+        ):
+            with self.subTest(rows=rows):
+                with self.assertRaises(GoalProjectLookupInvalidError):
+                    read_goal_project_id(self.Transaction(rows), goal_id="goal-a")
+
+    def test_rejects_empty_goal_id_before_query(self):
+        tx = self.Transaction([])
+
+        with self.assertRaises(ValueError):
+            read_goal_project_id(tx, goal_id=" ")
+        self.assertEqual(tx.queries, [])
 
 
 if __name__ == "__main__":
