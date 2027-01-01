@@ -197,7 +197,8 @@ class PostgreSQLProvisioningTests(unittest.TestCase):
             patch(
                 "goal_memory_mcp.startup.initialize_or_verify_runtime_identity"
             ) as seed_identity,
-        ):            with self.assertRaises(RuntimeError) as caught:
+        ):
+            with self.assertRaises(RuntimeError) as caught:
                 provision_postgres_runtime(self.settings)
 
         self.assertIs(caught.exception, failure)
@@ -396,7 +397,8 @@ class PostgreSQLServingRuntimeTests(unittest.TestCase):
         )
         server.run.assert_called_once_with(
             transport="streamable-http", host="127.0.0.1", port=8000
-        )        self.assertEqual(self.writer_pool.close_calls, 1)
+        )
+        self.assertEqual(self.writer_pool.close_calls, 1)
         self.assertEqual(self.reader_pool.close_calls, 1)
 
     def test_entrypoint_closes_prepared_pools_when_server_start_raises(self) -> None:
@@ -434,7 +436,7 @@ class PostgreSQLServingRuntimeTests(unittest.TestCase):
             with self.assertRaises(RuntimeAdaptersUnavailableError):
                 main()
 
-        load_settings.assert_called_once_with()
+        load_settings.assert_not_called()
         create_server.assert_not_called()
         provision.assert_not_called()
         open_runtime.assert_not_called()

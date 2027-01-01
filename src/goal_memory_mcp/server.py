@@ -21,9 +21,9 @@ def main(
     prepared = (
         adapters if isinstance(adapters, PreparedPostgreSQLRuntime) else None
     )
-    settings = prepared.settings if prepared is not None else Settings.from_env()
     if adapters is None:
         raise RuntimeAdaptersUnavailableError()
+    settings = prepared.settings if prepared is not None else Settings.from_env()
 
     runtime_adapters = prepared.adapters if prepared is not None else adapters
     try:
