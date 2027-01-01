@@ -82,6 +82,68 @@ def write_unit(text: str) -> None:
     os.chmod(UNIT, 0o600)
 
 
+def ensure_upgrade_backups(
+    edge_backup: Path,
+    unit_backup: Path,
+    before_edge: str,
+    before_unit: str,
+    *,
+    expected_edge_sha: str | None = None,
+    expected_unit_sha: str | None = None,
+) -> dict[str, Any]:
+    """Create the original rollback pair once, then preserve it across upgrades.
+
+    The backups represent the configuration before the first WSS upgrade. They
+    intentionally do not equal the live configuration on a later repeat upgrade.
+    Current live files are guarded independently by the deployment receipt.
+    """
+    edge_present = edge_backup.exists() or edge_backup.is_symlink()
+    unit_present = unit_backup.exists() or unit_backup.is_symlink()
+
+    if edge_present or unit_present:
+        if not edge_present or not unit_present:
+            raise RuntimeError("Existing WSS upgrade backup pair is incomplete")
+        for path in (edge_backup, unit_backup):
+            if path.is_symlink() or not path.is_file():
+                raise RuntimeError(f"Existing WSS upgrade backup is not a regular file: {path.name}")
+            if stat.S_IMODE(path.stat().st_mode) & 0o077:
+                raise RuntimeError(f"Existing WSS upgrade backup permissions are not private: {path.name}")
+
+        edge_sha = hashlib.sha256(edge_backup.read_bytes()).hexdigest()
+        unit_sha = hashlib.sha256(unit_backup.read_bytes()).hexdigest()
+        if expected_edge_sha and edge_sha != expected_edge_sha:
+            raise RuntimeError("Original Nginx backup differs from its deployment receipt")
+        if expected_unit_sha and unit_sha != expected_unit_sha:
+            raise RuntimeError("Original service-unit backup differs from its deployment receipt")
+        return {
+            "created": False,
+            "edge_sha256": edge_sha,
+            "unit_sha256": unit_sha,
+        }
+
+    created: list[Path] = []
+    try:
+        for path, content in (
+            (edge_backup, before_edge),
+            (unit_backup, before_unit),
+        ):
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
+            created.append(path)
+        return {
+            "created": True,
+            "edge_sha256": hashlib.sha256(edge_backup.read_bytes()).hexdigest(),
+            "unit_sha256": hashlib.sha256(unit_backup.read_bytes()).hexdigest(),
+        }
+    except BaseException:
+        for path in reversed(created):
+            path.unlink(missing_ok=True)
+        raise
+
+
 def ensure_websocket_backend() -> str:
     python = VENV / "bin/python"
     if VENV.is_symlink() or not VENV.is_dir() or python.is_symlink() or not python.is_file():
@@ -193,8 +255,8 @@ def upgrade(repo: Path, expected_sha: str) -> dict:
     before_unit = UNIT.read_text(encoding="utf-8")
     if "goal_memory_mcp.lab_server" not in before_unit or f"GOAL_MEMORY_LAB_PORT={PORT}" not in before_unit:
         raise RuntimeError("Existing unit is not the expected Goal Memory MCP Lab unit")
-
-    token, token_created = read_or_create_worker_token()
+    if before_receipt.get("service_unit_sha256") and digest(before_unit) != before_receipt["service_unit_sha256"]:
+        raise RuntimeError("Live Lab service unit drifted since the last deployment")
 
     release = RELEASES / source_sha
     target = release / "src/goal_memory_mcp"
@@ -223,16 +285,15 @@ def upgrade(repo: Path, expected_sha: str) -> dict:
 
     edge_backup = STATE / "nginx-before-wss.conf"
     unit_backup = STATE / "service-before-wss.unit"
-    if edge_backup.exists() or unit_backup.exists():
-        if not edge_backup.is_file() or edge_backup.is_symlink() or not unit_backup.is_file() or unit_backup.is_symlink():
-            raise RuntimeError("Existing WSS upgrade backup paths are invalid")
-        if edge_backup.read_text(encoding="utf-8") != before_edge or unit_backup.read_text(encoding="utf-8") != before_unit:
-            raise RuntimeError("Existing WSS upgrade backups differ; refusing to overwrite")
-    else:
-        edge_backup.write_text(before_edge, encoding="utf-8")
-        unit_backup.write_text(before_unit, encoding="utf-8")
-        os.chmod(edge_backup, 0o600)
-        os.chmod(unit_backup, 0o600)
+    backup_info = ensure_upgrade_backups(
+        edge_backup,
+        unit_backup,
+        before_edge,
+        before_unit,
+        expected_edge_sha=before_receipt.get("nginx_before_wss_sha256"),
+        expected_unit_sha=before_receipt.get("service_unit_before_wss_sha256"),
+    )
+    token, token_created = read_or_create_worker_token()
 
     unit_changed = False
     edge_changed = False
@@ -269,6 +330,10 @@ def upgrade(repo: Path, expected_sha: str) -> dict:
             "worker_env_file": str(WORKER_ENV),
             "worker_env_sha256": digest(WORKER_ENV.read_text(encoding="utf-8")),
             "worker_token_created_by_this_upgrade": token_created,
+            "nginx_before_wss_sha256": before_receipt.get("nginx_before_wss_sha256") or backup_info["edge_sha256"],
+            "nginx_last_upgrade_before_sha256": digest(before_edge),
+            "service_unit_before_wss_sha256": before_receipt.get("service_unit_before_wss_sha256") or backup_info["unit_sha256"],
+            "service_unit_last_upgrade_before_sha256": digest(before_unit),
             "wsproto_version": wsproto_version,
             "local_wss_handshake": local_wss,
             "public_wss_handshake": public_wss,
@@ -280,6 +345,9 @@ def upgrade(repo: Path, expected_sha: str) -> dict:
             "nginx_after_wss_sha256": digest(after_edge),
             "nginx_after_sha256": digest(after_edge),
             "service_unit_sha256": digest(new_unit),
+            "original_backup_pair_created": backup_info["created"],
+            "original_edge_backup_sha256": backup_info["edge_sha256"],
+            "original_unit_backup_sha256": backup_info["unit_sha256"],
             "wss_route": f"{PREFIX}kaggle/ws",
             "payload_storage": "memory_only",
         })
@@ -298,6 +366,9 @@ def upgrade(repo: Path, expected_sha: str) -> dict:
             "nginx_before_wss_sha256": updated["nginx_before_wss_sha256"],
             "nginx_after_wss_sha256": updated["nginx_after_wss_sha256"],
             "service_unit_sha256": updated["service_unit_sha256"],
+            "original_backup_pair_created": backup_info["created"],
+            "original_edge_backup_sha256": backup_info["edge_sha256"],
+            "original_unit_backup_sha256": backup_info["unit_sha256"],
             "wsproto_version": wsproto_version,
             "local_wss_handshake": local_wss,
             "public_wss_handshake": public_wss,

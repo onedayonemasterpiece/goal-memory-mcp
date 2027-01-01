@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import os
 from pathlib import Path
 import socketserver
+import tempfile
 import threading
 import unittest
 
@@ -13,6 +15,7 @@ from scripts.upgrade_goal_memory_mcp_lab_wss import (
     WS_PROTO_REQUIREMENT,
     WSS_MARKER,
     WSS_ROUTE,
+    ensure_upgrade_backups,
     render_wss_edge,
     verify_websocket_upgrade,
 )
@@ -62,6 +65,67 @@ class _HandshakeHandler(socketserver.BaseRequestHandler):
             "\r\n"
         ).encode("ascii")
         self.request.sendall(response)
+
+
+class UpgradeBackupTests(unittest.TestCase):
+    def test_repeat_upgrade_preserves_original_backup_pair(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            edge_backup = root / "nginx-before-wss.conf"
+            unit_backup = root / "service-before-wss.unit"
+            original_edge = "original nginx before first WSS upgrade\\n"
+            original_unit = "original service unit before first WSS upgrade\\n"
+            current_edge = "live nginx after first WSS upgrade\\n"
+            current_unit = "live service unit after first WSS upgrade\\n"
+            edge_backup.write_text(original_edge, encoding="utf-8")
+            unit_backup.write_text(original_unit, encoding="utf-8")
+            os.chmod(edge_backup, 0o600)
+            os.chmod(unit_backup, 0o600)
+            expected_edge_sha = hashlib.sha256(original_edge.encode()).hexdigest()
+            expected_unit_sha = hashlib.sha256(original_unit.encode()).hexdigest()
+
+            result = ensure_upgrade_backups(
+                edge_backup,
+                unit_backup,
+                current_edge,
+                current_unit,
+                expected_edge_sha=expected_edge_sha,
+                expected_unit_sha=expected_unit_sha,
+            )
+
+            self.assertFalse(result["created"])
+            self.assertEqual(result["edge_sha256"], expected_edge_sha)
+            self.assertEqual(result["unit_sha256"], expected_unit_sha)
+            self.assertEqual(edge_backup.read_text(encoding="utf-8"), original_edge)
+            self.assertEqual(unit_backup.read_text(encoding="utf-8"), original_unit)
+
+    def test_first_upgrade_creates_private_original_backup_pair(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            edge_backup = root / "nginx-before-wss.conf"
+            unit_backup = root / "service-before-wss.unit"
+            edge = "baseline edge\\n"
+            unit = "baseline unit\\n"
+
+            result = ensure_upgrade_backups(edge_backup, unit_backup, edge, unit)
+
+            self.assertTrue(result["created"])
+            self.assertEqual(edge_backup.read_text(encoding="utf-8"), edge)
+            self.assertEqual(unit_backup.read_text(encoding="utf-8"), unit)
+            self.assertEqual(os.stat(edge_backup).st_mode & 0o777, 0o600)
+            self.assertEqual(os.stat(unit_backup).st_mode & 0o777, 0o600)
+
+    def test_refuses_incomplete_original_backup_pair(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            edge_backup = root / "nginx-before-wss.conf"
+            unit_backup = root / "service-before-wss.unit"
+            edge_backup.write_text("existing edge\\n", encoding="utf-8")
+            os.chmod(edge_backup, 0o600)
+
+            with self.assertRaisesRegex(RuntimeError, "backup pair is incomplete"):
+                ensure_upgrade_backups(edge_backup, unit_backup, "new edge", "new unit")
+            self.assertFalse(unit_backup.exists())
 
 
 class RenderWssEdgeTests(unittest.TestCase):
