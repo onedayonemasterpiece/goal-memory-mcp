@@ -5110,3 +5110,37 @@ Overall Goal remains active/incomplete (`goal_done=false`).
 - The accepted test-input closure is unchanged between the passing Handoff candidate and the published blob: raw file SHA-256 `b952926889033bc397ce56d32f5ea9eca9440f751f6705ee7f4b47ae4127e0d2`; no production source or dependencies changed. Re-running after publication was unnecessary under the unchanged-input merge verification rule; the exact candidate had 26/26 focused synthetic tests and compileall exit 0 (receipts in Entry 0222).
 - The resulting source/test slice is now in canonical `main`; Entry 0222 and the canonical Task register carry its evidence. GM-0015 remains **CHECKPOINTED / NOT ACCEPTED**: live Goal Memory PostgreSQL role/login/access grants, persistent principal/application DB binding, real append transaction and same-run readback, recovery/restore, Kaggle target and deployment remain separate unproven gates. Existing owners remain GM-0206, GM-0524, GM-0303 and GM-0503; no duplicate follow-up Task was required.
 - The local canonical checkout remains untouched and dirty on `chatgpt/gm0204-health-readiness-20261229@946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`. GM-0206 and GM-0308 checkpointed Handoffs were not modified. The temporary source Handoff `src_aefb5c4e50832e6e458ee74a` is retained as a publication/test receipt; no unrelated Handoff or branch was cleaned.
+
+## Worklog Entry 0224 — 2027-01-01 — GM-0308 chunk planning and projection boundary merged
+
+**Task and baseline**
+- Canonical Task: **GM-0308 P1 / CHECKPOINTED / NOT ACCEPTED**. Canonical repository: `onedayonemasterpiece/goal-memory-mcp`; fresh `origin/main` before publication was `be81aaa85255a1fb29943fdc8dc669dfa5add7f9`.
+- Continued the existing writer Work `work_ee6411b10cf87d97d287e2c7`, Handoff `src_e5692ea5d5e53070e08ab2b5`. The two previously uncertain capture attempts were reconciled by exact operation reads: `op_361d816f7f3536fb0ffb9346` and `op_1d15bf9d218cfda7f0406370`; both are `handoff_denied` because capture requires a canonical project. Neither created a Handoff nor changed files.
+- Root checkout remained untouched and dirty at `chatgpt/gm0204-health-readiness-20261229@946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`; all modified and untracked migration/PostgreSQL files were preserved.
+
+**Implemented and merged slice**
+- Added `src/goal_memory_mcp/chunking.py`: deterministic character-offset chunk planning, bounded token/character policy, parent revision and model-space-scoped stable chunk identity, paragraph/sentence preference, strict offset/input validation.
+- Added `src/goal_memory_mcp/memory_projection.py`: injected async embedding and idempotent vector-upsert ports, exact source-revision verification, model-space/dimension validation, finite-vector checks, stable projection keys, explicit ambiguous-write error, timeout handling, and reuse of accepted GM-0307 `IndexingAdmission` across embedding plus upsert. No new queue, worker, store, local inference fallback, or RKB dependency.
+- Added `tests/test_chunking.py` and `tests/test_memory_projection.py` with synthetic tokenizer/provider/store contracts, invalid-input checks, admission rejection, provider timeout/failure, idempotent replay, and commit-before-lost-ACK reconciliation.
+
+**Exact commit verification (post-commit)**
+- Candidate source commit: `dcf947057e70bef7668f9e3be76febefbbf9d0af`, parent `ca48742cb2148fef2054585546e2ec5857b8a367`; DevCoveer operation `op_c6c3d146aacbc06ca7925bcc` pushed exactly four paths.
+- Guarded exact-head test runs used workspace digest `80158e687d71eb91ec89d76e1ae43c0356cbaf5ea92b9f85bab35fb99ee8da7f` and `PYTHONPATH=src`:
+  - `test_chunking.py`: **13/13 PASS**, operation `op_990993e83ddbfa6b8d7ca88d`.
+  - `test_memory_projection.py`: **10/10 PASS**, operation `op_0c34b880cf60594b943b00c0`.
+  - `test_indexing_admission.py`: **7/7 PASS**, operation `op_cd8d1870ef0e7a99998d8d4e`.
+  - `compileall`: exit 0, operation `op_42f56303fff2a706c39abe55`.
+- An initial exact-head test command selected system Python without `PYTHONPATH=src` and failed only at package import (`ModuleNotFoundError`, op `op_69b3f1e9ee62d2b7d19eb010`); corrected invocations above passed. No source changes were made to address this environment selection.
+- These tests use synthetic fakes. They establish local algorithm/adapter-boundary behavior only, not PostgreSQL, pgvector, BGE, Kaggle, persistence, target permissions, performance, or deployment.
+
+**Canonical publication and independent readback**
+- PR [#189](https://github.com/onedayonemasterpiece/goal-memory-mcp/pull/189) merged normally at `2027-01-01T01:15:28Z`; merge commit `dc56f95621d0aa8fed0e55d7dd1ab2effae08594`. GitHub readback confirms `main` equals that SHA; merge commit parents are the previous main `be81aaa85255a1fb29943fdc8dc669dfa5add7f9` and exact tested candidate `dcf947057e70bef7668f9e3be76febefbbf9d0af`. Compare is ahead 2 / behind 0, changed paths exactly the four implementation/test files.
+- PR review list and review threads were empty; `mergeable=true`. Current branch metadata explicitly reported `protected=false`, status checks enforcement `off` with empty required contexts/checks; repository rulesets were `[]`. Commit combined statuses and workflow runs were empty. The standalone branch-protection detail endpoint returned 403 (`Resource not accessible by integration`), but branch metadata and rulesets independently exposed no protection/required-check policy; merge was performed only through the normal PR merge action, with expected head SHA and base `main`, without bypassing a configured requirement.
+- Canonical source/test paths are now present on `main` through the verified two-parent merge commit.
+
+**Finding disposition and remaining boundary**
+- The implemented local deterministic chunking/projection boundary is covered by GM-0308 itself. No separate child Task is required for this slice.
+- The same-Goal-Memory-PostgreSQL projection-state table and generation-bound idempotent pgvector upsert adapter, durable append-time PENDING state, runtime integration, and proof that lexical retrieval remains immediately available while projection is pending/error are still absent. Owner-approved pgvector extension/model revision/dimension pins and real PG/BGE/Kaggle/deployment acceptance remain UNKNOWN. These are existing GM-0308 scope, with append transaction dependency in GM-0303 and shared identity/receipt schema dependencies in GM-0524; no duplicate queue/store/worker or speculative child task was added.
+- GM-0015 readiness-route review found existing `/health/live` and `/health/ready` tests for success, stable typed failure reasons and sanitized adapter errors; no additional test/task was warranted.
+- Next implementation slice: add the durable projection-state/upsert adapter inside the existing Goal Memory PostgreSQL writer transaction, connect PENDING to canonical append commit, and test rollback/replay/lost-ACK plus lexical independence. Confirm trusted extension/model pins before any target DDL or live BGE operation.
+- Overall Goal remains active/incomplete (`goal_done=false`).
