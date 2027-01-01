@@ -879,7 +879,7 @@ Accepted artifact: docs/design/skill-discovery-and-routing-contract.md; 279 line
 
 ### GM-0583 — [TEST] Run a bounded direct Kaggle-IP → ChatGPT execution CLI/WSS feasibility lab
 
-- **Priority / status / estimate:** P0 / READY / 16–20 minutes for the first bounded execution window.
+- **Priority / status / estimate:** P0 / WAITING_EVIDENCE / first bounded window stopped at the mandatory policy gate.
 - **Parent / discovery:** direct owner request 2027-01-01; GM-0579 (Kaggle host-policy/ingress compatibility), GM-0012 (ChatGPT connection prerequisites), GM-0109 (deployment/recovery boundary), and accepted laboratory methods GM-0564/GM-0565.
 - **Responsible role/capability:** live integration testing; Kaggle session lifecycle, direct network transport and ChatGPT execution-environment verification.
 - **Dependencies:** accepted GM-0579, GM-0012, GM-0109, GM-0564 and GM-0565. GM-0566's product-wide laboratory architecture remains separate and is not a prerequisite for this disposable test.
@@ -908,7 +908,13 @@ Accepted artifact: docs/design/skill-discovery-and-routing-contract.md; 279 line
   - `BLOCKED_POLICY`: the current Kaggle policy evidence does not authorize even this one-off public listener. Do not start the listener or claim ingress was tested.
   - `PARTIAL`: notebook/session/IP discovery succeeded but another named step could not be attempted. Do not report the complete hypothesis as passed.
   The report must separate **policy permission**, **notebook execution**, **public egress IP discovery**, **inbound reachability**, **CLI download/execution**, **TLS/WSS**, and **application exchange**. A notebook being RUNNING or an IP being discovered is not a direct-transport PASS.
-- **Next-step routing:** a successful or failed lab changes only the transport evidence. Persistent Kaggle hosting remains subject to GM-0579 and the owner decision in GM-0514. Use the evidence to decide whether to investigate a supported direct-IP path further or abandon this route; do not pre-authorize implementation.
+- **Execution checkpoint (2027-01-01; Launcher job `fb3527b0-6216-4f0a-a8d9-6666484d5e3b`) — terminal classification: `BLOCKED_POLICY`.** Evidence report: `docs/research/kaggle-direct-ip-chatgpt-cli-wss-lab-20270101.md`. Canonical pre-closeout baseline: `main` @ `cc34f469a1519d35e7c42e02b3898478544514b3`; register blob before closeout: `7b1b168792eccc8f08818e75b7ecffde9fbfbb59`. Required source blobs read: GM-0579 `486dbd1e0713aa5bccabba03ffa7eeb25a1c0fd2`; GM-0012 `8e6d8a51fc08b91f08a1d19f51b78df151b0b070`; GM-0109 `a722caebf2521305174e61a1d6d407e47172336f`; GM-0564 `2b3e8e6fc2d9da995a1a2702ba6bc7358f185fb8`; GM-0565 `6fb5b65ea548df942417d024009ec346e4e2c26f`.
+  - Official Kaggle AUP (active version 2025-06-22) identifies server farming and activity unrelated to ML data science as prohibited resource-abuse uses. It contains no explicit exception or ruling for this one-off public TCP/TLS/WSS test; written Kaggle permission is absent. No public bind, notebook, listener, external ingress probe or workaround was attempted.
+  - Kaggle notebook/run/session/provider operation IDs: **none** (no notebook created or run); notebook slug `goal-memory-direct-ip-wss-lab-20270101` remains uncreated. No IP, port, interface/default-route observation, certificate, capability, CLI download, TLS/WSS handshake, nonce, ping/pong or second session exists. No teardown was needed.
+  - ChatGPT Python 3.13.5 offline preflight: temporary 96-byte file write/read verified; SHA-256 `8e3932cbf4f3ff98a6971a210481b9587b2b53ba716fe9d41a48af27c0c12103`. Separate `subprocess.run` CLI invocation timed out after 5 seconds (`TimeoutExpired`), so process execution is unverified. Tool environment explicitly has Internet access disabled; no outbound TCP/TLS/WSS test was attempted. Overall classification remains `BLOCKED_POLICY`, not `FAIL_CHATGPT_RUNTIME` or `FAIL_INGRESS`.
+  - **Exact next action:** owner to obtain written Kaggle Support confirmation that this precise one-off owner-only test is policy-permitted **and** that unsolicited inbound TCP to a live notebook session's current public IP:port is supported. The exact support question and boundaries are recorded in the report. No favorable authority means no listener. This inquiry does not cover persistent MCP/API or PostgreSQL hosting.
+  - **Persistent host boundary:** GM-0514 remains `BLOCKED_OWNER` under GM-0579; no product or persistent hosting acceptance is claimed.
+
 
 ### GM-0580 — [OPERATIONS] Reconcile accumulated Task branches, integrate verified work and safely prune obsolete workspaces
 
