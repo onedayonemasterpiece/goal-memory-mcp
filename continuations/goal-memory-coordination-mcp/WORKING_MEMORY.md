@@ -5008,3 +5008,33 @@ Continue from the fetched canonical main baseline `9be4c868113a7cc272c763910f510
 - No new Task was required: this increment and its publication/reconciliation receipts remain within GM-0015. GM-0015 remains **P0 / CHECKPOINTED / NOT ACCEPTED**. GM-0206 (target grants/roles), GM-0524 (membership/principal persistence), GM-0303 (memory append/idempotent receipt) and GM-0503 (independent restore proof) retain their existing ownership.
 - The six-path candidate was tested before publication: 7/7 new startup tests and 31/31 combined focused regressions passed, and compileall exited 0 (exact receipts in Entry 0218). The source/test closure is unchanged in commit `182c1eb`; no post-merge rerun was needed. No live PG/Kaggle/target-runtime or hosted CI proof is inferred.
 - Next: continue GM-0015 on the production GoalMemoryDatabase/bootstrap/readiness path once its existing membership/write contracts and target-side GM-0206 permissions are evidenced. Overall Goal remains active/incomplete (`goal_done=false`).
+
+## Worklog Entry 0220 — 2027-01-01 — GM-0308 chunking and async vector projection checkpoint
+
+**Canonical baseline and workspace**
+- Fresh canonical baseline at window start: `main=ca48742cb214f8ef2054585546e2ec5857b8a367`.
+- Candidate is isolated in existing Source Handoff `src_e5692ea5d5e53070e08ab2b5`, detached at that exact SHA. Final tracked workspace digest: `7e2dd24ffbf811b832b41f4f65bd1d06d67d1a1b4410251e06beffa81c4ae0cb`; exactly four staged paths, no unstaged/untracked files or conflicts.
+- The Handoff already contained staged `chunking.py` and `test_chunking.py` when discovered; their earlier provenance is UNKNOWN. This window reviewed and hardened them, added the async projection use case/tests, then staged all four paths. Dedicated Handoff Work: `work_ee6411b10cf87d97d287e2c7`, revision 2, waiting. Root coordination Work: `work_e1b1b8048e90402869122611`, revision 3, waiting.
+- The separate canonical checkout remains untouched: branch `chatgpt/gm0204-health-readiness-20261229`, HEAD `946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`, six tracked modifications and four untracked files. No reset, stash, clean, checkout, or replacement was performed.
+- Matching `devserver-simplicity` skill was read from `onedayonemasterpiece/codex-devcoveer-mcp`, path `skills/devserver-simplicity/SKILL.md`, blob `dbc6271eecf2ba12a261bdcf6f009424cc432412` (source commit `7300851ec458a4d0f6172d456b8630724dda0cb1)); applied rule: reuse existing Goal Memory admission/store/runtime contracts and add no new queue, service, worker, daemon or persistence system.
+
+**Candidate source artifacts**
+- `src/goal_memory_mcp/chunking.py`: 7,272 bytes; SHA-256 `5350b856a53050254ca4d937a50ed2a9d0d12d75dc25681d37cd65efb7016960`. Deterministic bounded chunk planning over an injected offset tokenizer; short entries remain one chunk; long entries prefer paragraph/sentence boundaries; exact character partition and model/source identity in stable chunk keys; positive integer limits and malformed offsets are rejected.
+- `src/goal_memory_mcp/memory_projection.py`: 6,670 bytes; SHA-256 `3127e6aa74c681a3af5c98f49a7be272d0e88040f6c5c943061be8301f8350d5`. Injected async embedding and vector-store ports; verifies the canonical UTF-8 content digest; carries parent/source revision and explicit model-space/revision/dimension metadata; validates vector count/dimensions/finite components; computes deterministic upsert keys; provider failure/timeout is distinct from ambiguous store outcome. The store port contract requires idempotent upsert and return after durable commit.
+- `tests/test_chunking.py`: 5,835 bytes; SHA-256 `7bca0a9299fc24e37a9a4f452a9183f5d8f24cd00576229c43dc25e9e4c5bdb0`.
+- `tests/test_memory_projection.py`: 7,513 bytes; SHA-256 `49b9c913f3aea72651f201c5eec57fbaf2e3c45b22cf7c728c8fca6a90c348ec`. Fakes are explicitly synthetic.
+
+**Exact local verification**
+- `python -m unittest discover -s tests -p test_chunking.py -v`: 13/13 PASS, exit 0; DevCoveer operation `op_2489c550018bc5193dcc61dc`.
+- `python -m unittest discover -s tests -p test_memory_projection.py -v`: 9/9 PASS, exit 0; operation `op_2234f4c5857dd6d5b2a424b3`. Includes commit-before-lost-ack timeout followed by replay with identical projection keys and no duplicate rows in the fake upsert store.
+- Existing GM-0307 regression `python -m unittest discover -s tests -p test_indexing_admission.py -v`: 7/7 PASS, exit 0; operation `op_07651762ae9e3f9e73b17a8d`.
+- `python -m compileall -q src/goal_memory_mcp/chunking.py src/goal_memory_mcp/memory_projection.py tests/test_chunking.py tests/test_memory_projection.py`: exit 0; operation `op_9b5abbd3ffbf403acb5cb10e`.
+- Total focused synthetic tests: 29/29 PASS. These prove only the local logic and injected ports; they are not PostgreSQL, BGE, Kaggle or production evidence.
+
+**Acceptance boundary and next step**
+- GM-0308 remains **P1 / CHECKPOINTED / NOT ACCEPTED**. No commit, branch, PR, merge, deployed artifact or live target run was produced in this window.
+- The concrete same-database PostgreSQL projection table/state and idempotent upsert adapter are still absent; runtime composition through the existing GM-0307 admission boundary is not wired. No production embedding model pin/dimension, real PG transaction/readback, reconnect recovery, actual memory.append-to-projection flow, memory.search lexical non-blocking proof, BGE worker/runtime, Kaggle target or deployment was exercised. These remain UNKNOWN and stay within GM-0308's existing scope; no duplicate follow-up Task is created.
+- Next: implement the durable projection-state schema/upsert adapter in the existing Goal Memory PostgreSQL database and compose projection scheduling only after canonical append commit, reusing GM-0307 admission. Prove that append remains Saved and lexical retrieval remains immediately available while projection is pending/error; then add adapter transaction/replay/fault tests and use the exact authorized target boundary for real PG/BGE acceptance. Do not invent vector dimensions or add a second store, daemon, broker, scheduler, queue, worker service or local inference fallback.
+- DevCoveer write-side checkout mismatch was observed while attempting a new Handoff from the root project: staging rejected the fetched `main` object as unavailable, branch creation returned `local commit object is absent`, and worktree capture reported `bad object`. Those exact operations were reconciled and not replayed. Existing Handoff selector plus its bound Work ID provided a safe, path-scoped continuation route. No new Handoff was created as a result of the failed attempts.
+
+Overall Goal remains active/incomplete (`goal_done=false`).
