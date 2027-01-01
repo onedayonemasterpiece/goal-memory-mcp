@@ -31,6 +31,7 @@ class PrivateKernelBuilderTests(unittest.TestCase):
             self.assertEqual(metadata["kernel_type"], "notebook")
             self.assertEqual(notebook["cells"][0]["id"], "gmlab-wss-worker")
             self.assertIn("await run_worker()", source)
+            self.assertIn("MAX_RUNTIME_SECONDS = 3600", source)
             self.assertNotIn("asyncio.run(run_worker())", source)
             self.assertIn("wss://identity.kenigevents.ru/goal-memory-lab/kaggle/ws", source)
             self.assertIn(token, source)
