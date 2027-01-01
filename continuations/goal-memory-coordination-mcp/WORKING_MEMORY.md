@@ -5038,3 +5038,29 @@ Continue from the fetched canonical main baseline `9be4c868113a7cc272c763910f510
 - DevCoveer write-side checkout mismatch was observed while attempting a new Handoff from the root project: staging rejected the fetched `main` object as unavailable, branch creation returned `local commit object is absent`, and worktree capture reported `bad object`. Those exact operations were reconciled and not replayed. Existing Handoff selector plus its bound Work ID provided a safe, path-scoped continuation route. No new Handoff was created as a result of the failed attempts.
 
 Overall Goal remains active/incomplete (`goal_done=false`).
+
+
+## Worklog Entry 0221 — 2027-01-01 — GM-0308 existing admission integration checkpoint
+
+**Canonical baseline and physical workspace**
+- Canonical GitHub `main` is `d6f5a3678fbfe1f45c777bcfd93b69dd4fb75713`. The two commits after the Handoff base `ca48742cb2148fef2054585546e2ec5857b8a367` are documentation-only: `WORKING_MEMORY.md` and `docs/IMPLEMENTATION_TASK_REGISTER.md`; `compare_commits` reports ahead_by=2, behind_by=0. No source, test, or dependency file changed across that range.
+- Root checkout remains untouched at `/home/dev/projects/goal-memory-mcp`, branch `chatgpt/gm0204-health-readiness-20261229`, HEAD `946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`, with the same six modified tracked files and four untracked files. No reset, stash, clean, checkout, or replacement.
+- GM-0308 source Work remains `work_ee6411b10cf87d97d287e2c7` revision 4 in Handoff `src_e5692ea5d5e53070e08ab2b5`. Handoff is detached at the original base `ca48742...`; four paths are staged, no unstaged/untracked/conflicts, tracked workspace digest `1809e70c0c67367d575b2a9c2ec94849fe536dba7c099c07634490d511b41d5d`. The current main docs commits are reconciled as source/test/dependency-disjoint, but this Handoff has not been rebased or merged.
+- Mandatory `devserver-simplicity` skill was read from `onedayonemasterpiece/codex-devcoveer-mcp/skills/devserver-simplicity/SKILL.md`, blob `dbc6271eecf2ba12a261bdcf6f009424cc432412` (source commit `7300851ec458a4d0f6172d456b8630724dda0cb1`). Applied rule: extend the existing Goal Memory admission and transaction boundaries; do not introduce a queue, worker, daemon, separate store, or RKB dependency.
+
+**Implementation delta**
+- `src/goal_memory_mcp/memory_projection.py` now requires the accepted GM-0307 `IndexingAdmission` controller and wraps embedding plus vector upsert in its existing `acquire()` permit. It uses no second queue or worker; it is still an injected projection boundary, not a production PG adapter.
+- `tests/test_memory_projection.py` adds `test_existing_indexing_admission_rejects_before_inference`: a saturated zero-waiter admission rejects before either embedding provider or vector store is called. Lost-ACK/timeout replay also asserts permits are released on both attempts.
+- Exact candidate SHA-256: `chunking.py` `5350b856a53050254ca4d937a50ed2a9d0d12d75dc25681d37cd65efb7016960`; `memory_projection.py` `db4a349ffbdff8bc923dd558986769e373a21fed65e0e0e94bf2601aac62342d`; `test_chunking.py` `7bca0a9299fc24e37a9a4f452a9183f5d8f24cd00576229c43dc25e9e4c5bdb0`; `test_memory_projection.py` `afe289ae1d866857e1af69618e8da62548bcc8f1b18a52ff7f7eec83cb110340`.
+
+**Exact local verification on the Handoff**
+- `python -m unittest discover -s tests -p test_chunking.py -v`: **13/13 PASS**, exit 0; DevCoveer op `op_61234855c74fd1f8568b9aad`.
+- `python -m unittest discover -s tests -p test_memory_projection.py -v`: **10/10 PASS**, exit 0; op `op_1eb25141832e7ad26a482aed`.
+- `python -m unittest discover -s tests -p test_indexing_admission.py -v`: **7/7 PASS**, exit 0; op `op_48dc9dd8b82cbfbe0c343ada`.
+- Total focused synthetic tests: **30/30 PASS**. `python -m compileall -q src/goal_memory_mcp`: exit 0; op `op_452d11c71b329ecda54f0518`. The test closure is local synthetic fakes/tokenizer/provider/store; no PostgreSQL, BGE, Kaggle, persistence, target permission, or deployment behavior is proven.
+
+**Acceptance boundary / next action**
+- GM-0308 remains **P1 / CHECKPOINTED / NOT ACCEPTED**. The candidate is staged only in its Handoff; no code commit, branch push, PR, merge, deployed artifact, or live target run was produced in this window.
+- Still absent: a same-Goal-Memory-PostgreSQL projection state and idempotent pgvector upsert adapter through the existing generation-bound writer transaction; durable projection-pending state in the canonical append transaction; runtime wiring and proof that lexical retrieval remains immediately available while BGE projection is pending/error; accepted model/pgvector owner/version/dimension pins; real PG/BGE/Kaggle target acceptance. These are UNKNOWN and remain within existing GM-0308; no child Task is required.
+- Next: implement the same-database PG projection state/upsert adapter using the existing writer transaction boundary, and coordinate its pending-state hook with the canonical append transaction (GM-0303) without introducing another store/queue/worker. Confirm the trusted pgvector extension/model-space pins from the accepted owner path before any target DDL or live BGE operation. Preserve all existing Handoffs and the dirty root checkout.
+- DevCoveer capture attempts against a Handoff selector were denied by its canonical-project boundary (`op_361d816f7f3536fb0ffb9346`, `op_1d15bf9d218cfda7f0406370`); operation readback plus Handoff inventory showed no new Handoff was created. Candidate remains safely staged in its original workspace. A duplicate Work `work_5440647799362ce075b712c5` was closed without file changes after the existing writer was found. All actionable findings are covered by GM-0308; no duplicate task was opened.
