@@ -5228,3 +5228,28 @@ All implementation/test/live gaps map to existing tasks; no child or duplicate T
 
 After this Worklog/register update is committed, fetch the exact new main and read back the artifact, GM-0582 register row and this entry. Verify branch ancestry/hash equality and byte identity. Next execution should resume dependency-satisfied P0 implementation/live gates only where target authority and inputs are available; otherwise advance independent local tasks. Overall Goal remains active/incomplete; window completion does not mean goal completion (goal_done=false).
 
+## Worklog Entry 0227 — 2027-01-01 — GM-0580 exact merged-ref and Handoff reconciliation
+
+**Window and canonical base**
+- Launcher job: `693434d7-d734-4e2b-bf90-ee05a1aa3956`; lane: Goal Memory main.
+- Canonical repository: `onedayonemasterpiece/goal-memory-mcp`; fetched `origin/main` without checkout. Base main: `c55970ed299a57cdec9490d90fc7a654414ba223`; tree: `f49731bf769cef6f7fefcd230de4cb0f5ac97832`.
+- Mandatory skill read before planning: `onedayonemasterpiece/codex-devcoveer-mcp/main/skills/devserver-simplicity/SKILL.md`, blob `dbc6271eecf2ba12a261bdcf6f009424cc432412`. Applied: preserve the existing one-store/one-queue architecture; do not add services, registries, cleanup automation or fallback layers for this operational task.
+- The canonical physical checkout was not used for writes. It remains at `chatgpt/gm0204-health-readiness-20261229@946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`, with six tracked modifications, four untracked files and tracked-workspace digest `3a61ab97f4286ffc31dfc808ad5e2abd12647df445884c8fd500d076e1f49e9f`. No reset, stash, clean, switch or overwrite occurred.
+
+**Remote-ref and PR dispositions**
+- Initial branch listing in this window: 106 remote branches including main. Final paginated listing: 104 including main. Open PR search: 0 before and after the deletions.
+- PR #190, `GM-0206: Provision least-privilege runtime attestation grants`, is closed/merged at `856b0715c4c5ef9b89eab02c011fe9a49fd8a0b2`. Source branch `chatgpt/gm0206-serving-role-grants-20270101` at `b6653a5d90bd15c06f58af407d52a10a5b0614ea` had exact Git tree `2f1b62b9168ddc3e3c06e10969aa93052a3e505a`, identical to the squash-merge commit tree. The merge commit is an ancestor of current main `c55970ed299a57cdec9490d90fc7a654414ba223` (compare: ahead 3, behind 0). Deleted only this remote ref with the expected SHA guard; receipt `op_fe922411f1a1c1b147cf3f15`. Exact ref readback returned HTTP 404.
+- PR #189, `GM-0308: add deterministic chunking and projection boundary`, is closed/merged at `dc56f95621d0aa8fed0e55d7dd1ab2effae08594`. Its source `dcf947057e70bef7668f9e3be76febefbbf9d0af` is an exact parent of the merge commit and an ancestor of current main (compare: ahead 12, behind 0). Deleted only remote ref `chatgpt/gm0308-projection-boundary-20270101` with expected SHA; receipt `op_e44a8d8c23e0065484fbc7b0`. Exact ref readback returned HTTP 404.
+- No source commit was cherry-picked, rewritten, merged or force-pushed in this window. These were ref-only deletions after independent proof that the content was already present on main.
+
+**Handoff and worktree dispositions**
+- Fresh inventory before cleanup: 19 managed Handoffs; 19 physical worktrees including the canonical root. Removed only inactive, clean, process-scan-complete, main-referenced Handoff `src_ee042aec52384eddaf590c47`, which had no current Work owner or unique delta. Exact cleanup receipt `op_c0d078a59b8c8eb9a95b1ce7`; immediate readback confirmed absence.
+- Attempted cleanup of `src_d1af5438f567fd044ba710d2` was refused in preflight: its clean detached HEAD was no longer Git-ref-referenced after the corresponding merged source branch was deleted. Exact operation `op_8cb2759cbd6acd7cb0aeb348` reports `side_effects_started=false`, `rollback_verified=true`, and no files changed. The Handoff remains physically present and is now `cleanupSafe=false` / `clean_but_unreferenced`; preserve it rather than invent a replacement ref or bypass cleanup.
+- Final readback: 18 managed Handoffs, 19 physical worktrees, and one runtime-`cleanupSafe` row (`src_e5692ea5d5e53070e08ab2b5`). Preserve that Handoff because current GM-0308 Work `work_e1b1b8048e90402869122611` references it; cleanup status alone does not override task ownership. All other unique, dirty, unreferenced or unresolved workspaces remain preserved.
+
+**Recovery, acceptance and next action**
+- Prior stage operation `op_b1de57a92efec0ff246d8ab3` remains in the recovery snapshot as `outcome_unknown` with validation error `task and workspace_key must match when both supplied`. Exact `operation_get` confirms invalid input; fresh inventory showed no new Handoff. Do not replay the key or disguise it as a new stage operation.
+- GM-0580 Work `work_2de73b68423299cac7f9a2c8` checkpoint advanced to revision 28. Every finding in this window is covered by existing GM-0580; no new Task or duplicate queue was warranted.
+- No application source or tests changed; no unit tests were run. No PostgreSQL, pgvector, BGE, Kaggle, deployment, restore or production-readiness proof is claimed.
+- Next: reconcile the remaining historical `src_428...` / `src_92ac...` receipts and classify still-live refs/workspaces using exact owner, HEAD, unique-content, PR and process evidence. Keep GM-0580 P0 CHECKPOINTED until the complete inventory has a safe, evidence-backed disposition. Overall Goal remains active/incomplete (`goal_done=false`).
+
