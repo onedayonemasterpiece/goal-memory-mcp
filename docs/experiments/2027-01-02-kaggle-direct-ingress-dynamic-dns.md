@@ -1,0 +1,166 @@
+# Kaggle direct ingress, runtime registration and dynamic DNS — experiment log
+
+**Date opened:** 2027-01-02  
+**Status:** IN PROGRESS — direct ingress is NOT verified; permanent MCP URL is NOT operational.  
+**Canonical repository:** `onedayonemasterpiece/goal-memory-mcp`, branch `main`  
+**Stable hostname under test:** `mcp-goal-memory.kenigevents.ru`  
+**Separation from prior experiment:** this is a different network architecture from [2027-01-01-chatgpt-kaggle-wss-direct-transport-e2e.md](./2027-01-01-chatgpt-kaggle-wss-direct-transport-e2e.md). The earlier report remains the WSS/MCP bridge result; it is not evidence for this experiment.
+
+## 1. Owner outcome
+
+Establish whether a currently running Kaggle notebook can expose a genuinely inbound-reachable endpoint, and, only if it can, publish that exact runtime's endpoint metadata to the DevCoveer control plane, validate ingress, update the stable DNS record and verify a permanent HTTPS MCP URL from ChatGPT.
+
+Intended data path:
+
+```
+Kaggle runtime discovers its own current network identity
+        |
+        | authenticated control-plane registration + lease
+        v
+DevCoveer control plane validates the current runtime registration
+        |
+        | external ingress probe; only a verified endpoint may pass
+        v
+Yandex Cloud DNS: mcp-goal-memory.kenigevents.ru -> verified public IP
+        |
+        | direct connection; no DevCoveer proxy/relay
+        v
+ChatGPT -> https://mcp-goal-memory.kenigevents.ru/mcp -> Kaggle runtime
+```
+
+DevCoveer is a control plane only: accept/validate registration metadata, probe reachability, and update the DNS record. It must not proxy, buffer, relay or carry ChatGPT application traffic. The Kaggle notebook itself must discover the address for its own current runtime. Never reuse an address from a previous Kaggle execution.
+
+## 2. Critical distinctions
+
+- A public **egress** IP reported by `api.ipify.org` or `ifconfig.me` is an outbound NAT observation. It is not proof that unsolicited inbound TCP connections reach the container.
+- A container-private address such as `172.19.2.2` is not a public DNS target.
+- A successful TCP probe to a listening test port proves only that a TCP connection reached that listener. It does not prove TLS, HTTPS, the `/mcp` path, MCP protocol compatibility or ChatGPT client acceptance.
+- DNS only maps a hostname to an address. It does not open a port, bypass NAT/firewalls, terminate TLS or implement an HTTP/MCP endpoint.
+- Therefore, do not point the stable hostname at an egress-only address, a stale run's address, or a test-only listener and call the connection installed.
+- A direct `https://…/mcp` endpoint must actually accept TLS/HTTPS on the URL's port (normally 443) and serve the MCP endpoint at `/mcp`. The current probe's plain TCP listener on port 8765 does not do that.
+
+## 3. Current system and DNS state
+
+| Item | Observed state |
+|---|---|
+| Kaggle kernel | `zigomaro/gmlab-kaggle-ingress-20270102` |
+| Probe notebook source | `ingress-probe-init/kaggle-ingress-probe-20270102.ipynb` |
+| Source SHA-256 | `4675b2d1dd61240b1c9ef42381019a91b96e883f292f2ae48998b1bed259464b` |
+| Probe listener | `0.0.0.0:8765`, 240-second window |
+| DevCoveer project | `goal-memory-mcp` |
+| DNS zone | `kenigevents.ru.`, zone ID `dnsbhbtvj0l1lf8jpefb` |
+| DNS record | `mcp-goal-memory.kenigevents.ru. A 60 192.0.2.1` |
+| DNS record meaning | TEST-NET placeholder only; not a live endpoint |
+| Intended URL (not yet verified) | `https://mcp-goal-memory.kenigevents.ru/mcp` |
+
+The placeholder A record is deliberately non-routable documentation/test data. Replace only this A record, and only after the actual HTTPS/MCP endpoint is verified. Preserve all unrelated DNS records.
+
+### Latest notebook observation
+
+At **2027-01-01T23:32:14.838617Z** (2027-01-02 01:32:14 Europe/Tallinn), `kaggle kernels status zigomaro/gmlab-kaggle-ingress-20270102` returned:
+
+```
+zigomaro/gmlab-kaggle-ingress-20270102 has status "KernelWorkerStatus.RUNNING"
+```
+
+A contemporaneous `kaggle kernels logs` call returned no saved log and explicitly reported that queued/running sessions have no saved logs yet. This is not a reason to stop or republish the notebook. The last status observation is RUNNING; later status is UNKNOWN until checked again.
+
+The existing `ingress-probe-init/devcoveer-current-kaggle-runtime.json` is explicitly a **kernel version 4** registration record. It records `35.231.223.67` as `public_egress_ip_only`, with ingress `UNKNOWN` and no external probe. It is historical evidence for v4 only. Do not use that IP for v5 or any later run.
+
+## 4. Run history and evidence classification
+
+| Kernel version | Runtime observation | External probe | Valid conclusion |
+|---:|---|---|---|
+| v1 | Local container `172.19.2.2`; egress `35.227.2.71`; 150-second listener | No valid external probe | Ingress UNKNOWN |
+| v2 | Local container `172.19.2.2`; egress `35.230.4.245`; 240-second listener | No probe during the listener window | Ingress UNKNOWN |
+| v3 | Actual egress `34.26.116.80`; listener ran 2027-01-01 23:03:24.346167Z–23:07:24.621948Z | Attempts mistakenly targeted stale v2 IP `35.230.4.245` | Invalid probe for v3; ingress UNKNOWN |
+| v4 | Actual egress `35.231.223.67`; listener ran 2027-01-01 23:17:39.417596Z–23:21:39.689728Z; zero accepted connections | No TCP probe against the v4 address during its active window | Ingress UNKNOWN |
+| v5 | Published successfully; status observed RUNNING at 2027-01-01T23:32:14.838617Z | No v5 IP was obtained from live logs; no external probe result | Current runtime IP and ingress UNKNOWN |
+
+The repeated source hash means v1–v5 used the same basic probe logic. v1–v4 did not establish direct ingress. The v3 stale-IP attempts are explicitly invalid evidence; v4's `hits=[]` only says no connection was accepted, not that ingress is impossible, because the external probe was not performed against the v4 IP during its live window.
+
+## 5. Observed process defect to fix
+
+The current notebook discovers its addresses and writes `/kaggle/working/ingress_probe_initial.json` before binding the listener, then serves a plain TCP listener for 240 seconds and writes a final receipt. However, the current DevCoveer/Kaggle CLI workflow does not expose the startup receipt or saved logs while the kernel is RUNNING. The final output artifact is available only after completion. This means the operator learns the candidate egress IP too late to probe the same short listener window.
+
+Do not repeat this loop by publishing another version with the same 240-second-only local receipt design.
+
+A read-only schema inspection of the current DevCoveer Direct Ops gateway (2027-01-02) found host-probe operations including `network` and host-action operations including `write_registered_file`, but no advertised Kaggle-runtime registration/report operation. A DevCoveer-side local file write is not, by itself, a Kaggle-to-DevCoveer publication channel. The actual authenticated outbound registration mechanism must be identified and tested before claiming runtime registration works.
+
+## 6. Required implementation sequence
+
+### Gate A — preserve and reconcile the current run
+
+1. Recheck the existing v5 kernel status; do not cancel, restart or republish it merely to obtain a log.
+2. When that run completes naturally, retrieve its output and inspect the initial/final receipts. Record its own run ID, notebook version, hostname, container addresses, egress observations, listener timestamps, accepted peer list and artifact hashes.
+3. Classify any data from v5 as belonging only to v5. It cannot establish current ingress for a later runtime.
+
+### Gate B — live runtime registration before the probe window
+
+Change the notebook so that it obtains and publishes a signed/authenticated, short-lived registration record **from inside the running Kaggle runtime**, before starting the listener. Prefer an existing supported control-plane interface. Do not invent a second daemon, an unregistered endpoint or a proxy. If the existing control plane has no suitable interface, record that concrete gap and implement the smallest justified extension to an existing component before proceeding.
+
+Minimum registration fields:
+
+- schema/version and unique registration ID;
+- Kaggle kernel slug, kernel version, run ID and a fresh runtime-incarnation ID;
+- notebook execution start timestamp and registration timestamp in UTC;
+- private/container addresses and gateway (diagnostic fields only);
+- outbound public IP observations, explicitly typed as egress-only until ingress is proven;
+- listener bind address, port, protocol and expected live-until timestamp;
+- lease expiry / generation so stale registrations cannot overwrite a newer runtime;
+- source notebook SHA-256 and a report integrity/authentication mechanism;
+- explicit status: `ingress=UNVERIFIED` until an external probe succeeds.
+
+The notebook should publish the registration immediately, then keep the listener alive long enough for an operator-controlled external probe and publish a final receipt. Do not put credentials in notebook output, logs, receipts or Git.
+
+### Gate C — external ingress proof against the exact runtime
+
+1. DevCoveer reads the live registration and validates its kernel/run/incarnation and unexpired lease.
+2. While that exact listener is active, DevCoveer probes the exact candidate IP and port from an external network vantage. Record probe source, target, time, TCP result, timeout/error and a unique nonce received by the notebook.
+3. The notebook must record the external peer and nonce and return an exact response. Correlate both sides by registration ID/runtime incarnation; a probe against another IP or another run is not evidence.
+4. Only a successful correlated probe may change the state from `UNVERIFIED` to `TCP_INGRESS_VERIFIED`. Failed or missed probes remain UNKNOWN/FAILED for that run; never reinterpret missing logs as success.
+
+### Gate D — HTTPS and MCP endpoint proof
+
+TCP ingress on the test port is not enough. Establish whether the same runtime can serve the intended direct endpoint with valid TLS for `mcp-goal-memory.kenigevents.ru`, HTTPS on the URL port, correct `/mcp` routing and the expected MCP transport. Verify TLS certificate name/chain, HTTP status/headers and an actual MCP initialize/ping exchange from the ChatGPT-connected client. If the Kaggle platform cannot provide stable inbound HTTPS, record the architecture as infeasible under the no-proxy requirement rather than silently reverting to the WSS bridge.
+
+### Gate E — dynamic DNS update, only after Gate D
+
+1. Verify the newest unexpired runtime registration and the successful Gate C/D evidence.
+2. Update only `mcp-goal-memory.kenigevents.ru. A` in zone `kenigevents.ru.`, replacing the exact placeholder tuple `mcp-goal-memory.kenigevents.ru. 60 A 192.0.2.1`.
+3. Read back the authoritative Yandex Cloud DNS record and resolve the hostname externally. Record TTL, observed answers and UTC timestamps.
+4. Revalidate TLS and `/mcp` using the stable hostname after DNS propagation.
+5. Reject stale generations and expired leases. Never let a late report from an older Kaggle run overwrite a newer record. Define a safe behavior for runtime expiry; do not leave the DNS record pointing at a dead ephemeral address and call it healthy.
+
+DNS is the final publication step, not the mechanism that makes a private or egress-only IP reachable.
+
+## 7. Acceptance criteria
+
+This experiment is complete only when all of the following are independently evidenced:
+
+- [ ] The same exact Kaggle runtime discovers and publishes its own current registration while RUNNING.
+- [ ] DevCoveer reads and validates the registration before its lease expires.
+- [ ] An external probe reaches the listener at the exact registered IP/port and is correlated with the notebook's peer/nonce receipt.
+- [ ] The endpoint serves valid HTTPS for `mcp-goal-memory.kenigevents.ru` without DevCoveer proxying or relaying application traffic.
+- [ ] The `/mcp` route completes a real MCP initialize/ping exchange from ChatGPT.
+- [ ] The Yandex Cloud A record is changed from the TEST-NET placeholder only after the preceding gates pass, and DNS readback/resolve is recorded.
+- [ ] Expired/stale runtime registrations cannot overwrite a newer runtime's DNS target.
+- [ ] The final report distinguishes direct ingress, TLS, MCP, DNS and production Goal Memory/PostgreSQL readiness; none is inferred from another.
+
+A successful TCP probe alone is partial progress, not the final result. Even a successful direct MCP connection would not by itself prove production Goal Memory or PostgreSQL readiness.
+
+## 8. Operational constraints
+
+- Do not use the prior run's public IP for a new Kaggle session.
+- Do not stop or cancel unrelated RKB kernels to free capacity.
+- Do not route ChatGPT application traffic through DevCoveer, the WSS Lab, a tunnel, a reverse proxy or a relay; any control-plane registration channel must carry metadata only.
+- Keep the 2027-01-01 WSS bridge experiment and its evidence intact and separate.
+- Preserve the dirty Goal Memory worktree and all pre-existing changes. Do not stage, reset, clean or commit unrelated files.
+- Keep credentials and tokens redacted; record only secret names/identifiers when necessary.
+- Do not claim a live URL or DNS installation while the record still points at `192.0.2.1`.
+
+## 9. Next action / checkpoint
+
+**Next exact action:** check v5 again without restarting it; if it has naturally completed, retrieve and hash its outputs. Then identify the supported authenticated notebook-to-DevCoveer metadata publication path. The current Direct Ops operation inventory did not expose a dedicated runtime-registration operation, so that interface is an explicit UNKNOWN to resolve before another listener run.
+
+**Current conclusion:** the notebook was necessary, but the prior runs only established outbound egress observations. No run has yet demonstrated an inbound connection to its own current runtime. The permanent hostname exists only as a DNS placeholder and is not a working MCP endpoint.
