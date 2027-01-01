@@ -120,6 +120,113 @@ def read_tenant_owner_context(
     )
 
 
+@dataclass(frozen=True)
+class ProjectAccessContext:
+    """Current project permission resolved from the caller's existing PG snapshot."""
+
+    project_id: str
+    tenant_id: str
+    permission: Literal["reader", "contributor", "maintainer", "tenant_owner"]
+
+
+_PROJECT_ACCESS_SQL = """
+SELECT
+    project.project_id,
+    project.tenant_id,
+    CASE
+        WHEN tenant_revision.tenant_role = 'tenant_owner' THEN 'tenant_owner'
+        ELSE project_revision.project_permission
+    END AS permission
+FROM goal_memory.projects AS project
+LEFT JOIN goal_memory.tenant_memberships AS tenant_membership
+  ON tenant_membership.tenant_id = project.tenant_id
+ AND tenant_membership.principal_ref = %s
+ AND tenant_membership.state = 'active'
+LEFT JOIN goal_memory.tenant_membership_revisions AS tenant_revision
+  ON tenant_revision.membership_ref = tenant_membership.membership_ref
+ AND tenant_revision.revision = tenant_membership.current_revision
+ AND tenant_revision.state = 'active'
+LEFT JOIN goal_memory.project_memberships AS project_membership
+  ON project_membership.project_id = project.project_id
+ AND project_membership.principal_ref = %s
+ AND project_membership.state = 'active'
+LEFT JOIN goal_memory.project_membership_revisions AS project_revision
+  ON project_revision.membership_ref = project_membership.membership_ref
+ AND project_revision.revision = project_membership.current_revision
+ AND project_revision.state = 'active'
+WHERE project.project_id = %s
+  AND (
+      tenant_revision.tenant_role = 'tenant_owner'
+      OR project_revision.project_permission IS NOT NULL
+  )
+LIMIT 2
+"""
+
+
+def read_project_access(
+    tx: MigrationTransaction,
+    *,
+    project_id: str,
+    actor_principal_ref: str,
+) -> ProjectAccessContext | None:
+    """Resolve current project read/write permission without opening a connection.
+
+    Tenant ownership is derived through the selected project's tenant and grants
+    permission only inside that tenant. Otherwise the actor needs an active
+    project-membership head whose exact current revision is active. The caller
+    supplies the existing generation-fenced transaction so authorization and
+    subsequent domain reads can share one REPEATABLE READ snapshot.
+    """
+    if (
+        not isinstance(project_id, str)
+        or not project_id.strip()
+        or not isinstance(actor_principal_ref, str)
+        or not actor_principal_ref.strip()
+    ):
+        raise ValueError("project_id and actor_principal_ref must be non-empty")
+
+    rows = tx.fetch_all(
+        _PROJECT_ACCESS_SQL,
+        (actor_principal_ref, actor_principal_ref, project_id),
+    )
+    if not rows:
+        return None
+    if len(rows) != 1:
+        raise MembershipContextInvalidError()
+
+    row = rows[0]
+    row_project_id = row.get("project_id")
+    tenant_id = row.get("tenant_id")
+    permission = row.get("permission")
+    if (
+        not isinstance(row_project_id, str)
+        or row_project_id != project_id
+        or not isinstance(tenant_id, str)
+        or not tenant_id.strip()
+        or permission not in {"reader", "contributor", "maintainer", "tenant_owner"}
+    ):
+        raise MembershipContextInvalidError()
+
+    return ProjectAccessContext(
+        project_id=row_project_id,
+        tenant_id=tenant_id,
+        permission=permission,
+    )
+
+
+def project_permission_satisfies(
+    context: ProjectAccessContext,
+    minimum: Literal["reader", "contributor", "maintainer"],
+) -> bool:
+    """Apply the accepted reader < contributor < maintainer permission order."""
+    if minimum not in {"reader", "contributor", "maintainer"}:
+        raise ValueError("minimum must be a supported project permission")
+    if context.permission == "tenant_owner":
+        return True
+    rank = {"reader": 1, "contributor": 2, "maintainer": 3}
+    return rank[context.permission] >= rank[minimum]
+
+
 class MembershipListCommand(BaseModel):
     """Strict bounded request for the read-only membership.list MCP tool."""
 

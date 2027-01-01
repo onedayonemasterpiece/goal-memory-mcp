@@ -12,8 +12,11 @@ from goal_memory_mcp.membership import (
     MembershipCursorInvalidError,
     MembershipListCommand,
     MembershipListNotFoundError,
+    ProjectAccessContext,
     TenantOwnerContext,
+    project_permission_satisfies,
     read_membership_page,
+    read_project_access,
     read_tenant_owner_context,
 )
 
@@ -328,4 +331,75 @@ class MembershipListTests(unittest.TestCase):
                     project_id="project-b", scope_kind="tenant"
                 ),
             )
+        self.assertEqual(tx.fetches, [])
+
+
+class ProjectAccessTests(unittest.TestCase):
+    def test_reads_active_project_reader_from_current_membership_revision(self):
+        tx = FakeMembershipTransaction(
+            [{"project_id": "project-a", "tenant_id": "tenant-a", "permission": "reader"}]
+        )
+        access = read_project_access(
+            tx, project_id="project-a", actor_principal_ref="principal-a"
+        )
+        self.assertEqual(
+            access,
+            ProjectAccessContext("project-a", "tenant-a", "reader"),
+        )
+        self.assertEqual(tx.fetches[0][1], ("principal-a", "principal-a", "project-a"))
+        self.assertIn("project_revision.revision = project_membership.current_revision", tx.fetches[0][0])
+        self.assertIn("tenant_revision.revision = tenant_membership.current_revision", tx.fetches[0][0])
+        self.assertEqual(tx.executed, [])
+
+    def test_tenant_owner_inherits_access_only_through_selected_project_tenant(self):
+        tx = FakeMembershipTransaction(
+            [{"project_id": "project-a", "tenant_id": "tenant-a", "permission": "tenant_owner"}]
+        )
+        access = read_project_access(
+            tx, project_id="project-a", actor_principal_ref="owner-a"
+        )
+        self.assertEqual(access.permission, "tenant_owner")
+        self.assertEqual(access.tenant_id, "tenant-a")
+        self.assertTrue(project_permission_satisfies(access, "maintainer"))
+
+    def test_project_permission_hierarchy(self):
+        reader = ProjectAccessContext("project-a", "tenant-a", "reader")
+        contributor = ProjectAccessContext("project-a", "tenant-a", "contributor")
+        maintainer = ProjectAccessContext("project-a", "tenant-a", "maintainer")
+        self.assertTrue(project_permission_satisfies(reader, "reader"))
+        self.assertFalse(project_permission_satisfies(reader, "contributor"))
+        self.assertTrue(project_permission_satisfies(contributor, "contributor"))
+        self.assertFalse(project_permission_satisfies(contributor, "maintainer"))
+        self.assertTrue(project_permission_satisfies(maintainer, "maintainer"))
+
+    def test_missing_membership_is_non_disclosing(self):
+        tx = FakeMembershipTransaction()
+        self.assertIsNone(
+            read_project_access(
+                tx, project_id="project-a", actor_principal_ref="principal-a"
+            )
+        )
+        self.assertEqual(len(tx.fetches), 1)
+
+    def test_duplicate_or_invalid_rows_fail_closed(self):
+        row = {"project_id": "project-a", "tenant_id": "tenant-a", "permission": "reader"}
+        duplicate = FakeMembershipTransaction(responses=[[row, row]])
+        with self.assertRaises(MembershipContextInvalidError):
+            read_project_access(
+                duplicate, project_id="project-a", actor_principal_ref="principal-a"
+            )
+        invalid = FakeMembershipTransaction(
+            [{"project_id": "project-a", "tenant_id": "tenant-a", "permission": "owner"}]
+        )
+        with self.assertRaises(MembershipContextInvalidError):
+            read_project_access(
+                invalid, project_id="project-a", actor_principal_ref="principal-a"
+            )
+
+    def test_rejects_missing_identifiers_before_query(self):
+        tx = FakeMembershipTransaction()
+        with self.assertRaises(ValueError):
+            read_project_access(tx, project_id="", actor_principal_ref="principal-a")
+        with self.assertRaises(ValueError):
+            read_project_access(tx, project_id="project-a", actor_principal_ref=" ")
         self.assertEqual(tx.fetches, [])
