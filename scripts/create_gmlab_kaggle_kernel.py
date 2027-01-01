@@ -53,7 +53,7 @@ def notebook_source(token: str) -> str:
         WSS_URL = "__WSS_URL__"
         WORKER_TOKEN = __WORKER_TOKEN_LITERAL__
         EXPECTED_MESSAGES = 3
-        MAX_RUNTIME_SECONDS = 780
+        MAX_RUNTIME_SECONDS = 3600
         RECEIPT_PATH = Path("/kaggle/working/mcp_to_kaggle_receipt.json")
 
         def sha256(data):
