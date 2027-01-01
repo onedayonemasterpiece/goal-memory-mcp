@@ -24,6 +24,61 @@ The distributable wheel includes the ordered SQL bundle at `goal_memory_mcp/migr
 
 The PostgreSQL pool factories consume the explicit login roles from the same immutable `Settings` snapshot: `GOAL_MEMORY_PG_READER_USER`, `GOAL_MEMORY_PG_WRITER_USER` and `GOAL_MEMORY_PG_MIGRATOR_USER`. All three are required; the reader and writer roles must differ, and the migrator must differ from both serving roles. These values identify PostgreSQL login roles only: passwords are not accepted in application settings and authentication remains the target's configured libpq mechanism. Goal Memory does not create these roles or grant privileges; target provisioning and exact grants remain a separate owner-controlled step (GM-0206). Supplying role names is configuration, not proof that the roles exist or can connect.
 
+## Explicit provisioning and serving lifecycle
+
+The package now exposes two explicit orchestration boundaries in
+`goal_memory_mcp.startup`:
+
+- `provision_postgres_runtime(settings)` opens the configured migrator pool,
+  applies the ordered checksum-validated migrations, then seeds or verifies
+  the immutable Goal Memory runtime-identity row in a separate transaction.
+  It closes the migrator pool in `finally`. This is a trusted provisioning
+  operation, **not normal server startup**. Run it only after the actual
+  Goal Memory target, database/data-directory/major version, migrator login
+  and required target-side authority have been independently verified. It
+  does not create roles, grants, passwords or credentials; GM-0206 owns those
+  boundaries. Migration transactions already committed before a later error
+  remain in the migration ledger and are reconciled on the next authorized run.
+
+- `open_postgres_runtime(database, token_verifier, settings=settings)` opens
+  the existing distinct generation-fenced reader/writer pools and composes
+  them with the explicitly supplied Goal Memory application database and
+  trusted MCP SDK `TokenVerifier`. It performs no DDL or identity seeding.
+  The returned `PreparedPostgreSQLRuntime` owns only those two pools and is
+  a context manager with idempotent `close()`.
+
+A target-specific host can use the interfaces as follows; `database` and
+`token_verifier` below must be real, explicitly configured target-owned
+implementations, not placeholders or synthetic fixtures:
+
+```python
+from goal_memory_mcp.config import Settings
+from goal_memory_mcp.server import main
+from goal_memory_mcp.startup import (
+    open_postgres_runtime,
+    provision_postgres_runtime,
+)
+
+settings = Settings.from_env()
+
+# Explicit provisioning step only, after target/authority verification:
+provision_postgres_runtime(settings)
+
+# The host supplies its actual GoalMemoryDatabase and trusted TokenVerifier:
+prepared = open_postgres_runtime(
+    database, token_verifier, settings=settings
+)
+main(prepared)  # closes the owned serving pools when the server exits
+```
+
+The regular console entrypoint remains fail-closed until such target-owned
+application and token-verifier implementations are supplied; it does not
+invent either one, run migrations automatically, or offer a production mock
+mode. Readiness still requires the application adapter to prove recovery,
+extension and indexing-worker state. Local orchestration tests use labelled
+synthetic migration handles and pools; they do not prove PostgreSQL behavior,
+target privileges, Kaggle availability, deployment or data readback.
+
 ## Canonical project identity
 
 - Repository: https://github.com/onedayonemasterpiece/goal-memory-mcp
