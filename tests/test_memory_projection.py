@@ -193,5 +193,40 @@ class MemoryProjectionTests(unittest.IsolatedAsyncioTestCase):
             MemoryProjectionSource("memory-123", "a" * 64, "content")
 
 
+    async def test_external_task_cancellation_after_store_commit_is_replayable(self) -> None:
+        class CommitThenCancelStore(FakeVectorStore):
+            def __init__(self) -> None:
+                super().__init__()
+                self.committed = asyncio.Event()
+
+            async def upsert(self, records):
+                self.calls += 1
+                for record in records:
+                    self.rows[record.projection_key] = record
+                self.committed.set()
+                if self.calls == 1:
+                    await asyncio.sleep(60)
+
+        store = CommitThenCancelStore()
+        task = asyncio.create_task(self.project(store=store))
+        await store.committed.wait()
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+
+        first_keys = set(store.rows)
+        self.assertGreater(len(first_keys), 0)
+        after_cancel = await self.admission.snapshot()
+        self.assertEqual(after_cancel.active, 0)
+        self.assertEqual(after_cancel.released, 1)
+
+        result, _, _ = await self.project(store=store)
+        self.assertEqual(set(result.projection_keys), first_keys)
+        self.assertEqual(set(store.rows), first_keys)
+        self.assertEqual(store.calls, 2)
+        after_replay = await self.admission.snapshot()
+        self.assertEqual(after_replay.active, 0)
+        self.assertEqual(after_replay.released, 2)
+
 if __name__ == "__main__":
     unittest.main()
