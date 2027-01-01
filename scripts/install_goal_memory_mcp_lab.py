@@ -121,22 +121,12 @@ ExecStart={VENV}/bin/python -m goal_memory_mcp.lab_server
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=true
-PrivateTmp=true
-ProtectSystem=strict
-ProtectHome=read-only
-ProtectKernelTunables=true
-ProtectControlGroups=true
-ProtectKernelModules=true
-LockPersonality=true
-RestrictSUIDSGID=true
-RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 UMask=0077
 TimeoutStopSec=15
 
 [Install]
 WantedBy=default.target
 """
-
 
 def install(repo: Path, expected_sha: str) -> dict:
     if os.getuid() != pwd.getpwnam("dev").pw_uid:
