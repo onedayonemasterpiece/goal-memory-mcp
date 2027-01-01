@@ -16,6 +16,7 @@ from goal_memory_mcp.postgres import (
     PsycopgMigrationDatabase,
     PostgreSQLLoginRoleMismatchError,
     PostgreSQLSchemaNotReadyError,
+    PostgreSQLServingRolePolicyError,
     PostgreSQLUnavailableError,
 )
 from goal_memory_mcp.config import Settings
@@ -23,6 +24,7 @@ from goal_memory_mcp.postgres import (
     RuntimeIdentity,
     RuntimeIdentityMismatchError,
     PostgreSQLTargetMismatchError,
+    grant_runtime_data_directory_access,
     initialize_or_verify_runtime_identity,
 )
 from goal_memory_mcp.migrations import MigrationDriftError
@@ -211,6 +213,151 @@ def synthetic_settings() -> Settings:
         auth_issuer="https://issuer.example",
         auth_audience="https://goal-memory.example",
     )
+
+
+class FakeServingRoleGrantTransaction:
+    """Synthetic target-role catalog and privilege readback; never PostgreSQL."""
+
+    def __init__(
+        self,
+        roles,
+        *,
+        schema_create: bool = False,
+        function_execute: bool = True,
+    ) -> None:
+        self.roles = [dict(role) for role in roles]
+        self.schema_create = schema_create
+        self.function_execute = function_execute
+        self.executed: list[tuple[str, tuple[object, ...]]] = []
+        self.fetches: list[tuple[str, tuple[object, ...]]] = []
+
+    def execute(self, statement: str, parameters: tuple[object, ...] = ()) -> None:
+        self.executed.append((statement, parameters))
+
+    def fetch_all(self, statement: str, parameters: tuple[object, ...] = ()):
+        self.fetches.append((statement, parameters))
+        if "has_schema_usage" in statement:
+            return [
+                {
+                    "rolname": role["rolname"],
+                    "has_schema_usage": True,
+                    "has_schema_create": self.schema_create,
+                    "has_function_execute": self.function_execute,
+                }
+                for role in self.roles
+            ]
+        return [dict(role) for role in self.roles]
+
+
+def safe_serving_role(name: str) -> dict[str, object]:
+    """Return one synthetic least-privilege login-role catalog row."""
+    return {
+        "rolname": name,
+        "rolcanlogin": True,
+        "rolsuper": False,
+        "rolcreatedb": False,
+        "rolcreaterole": False,
+        "rolreplication": False,
+        "rolbypassrls": False,
+        "has_pg_read_all_settings": False,
+        "has_pg_monitor": False,
+        "has_attestation_owner": False,
+    }
+
+
+class RuntimeDataDirectoryAccessGrantTests(unittest.TestCase):
+    def test_grants_only_schema_usage_and_fixed_function_to_verified_roles(self):
+        settings = replace(
+            synthetic_settings(),
+            pg_reader_user='reader"role',
+            pg_writer_user="writer space",
+        )
+        tx = FakeServingRoleGrantTransaction(
+            [
+                safe_serving_role(settings.pg_reader_user),
+                safe_serving_role(settings.pg_writer_user),
+            ]
+        )
+
+        grant_runtime_data_directory_access(tx, settings)
+
+        identifiers = '"reader""role", "writer space"'
+        statements = [statement for statement, _ in tx.executed]
+        self.assertEqual(
+            statements,
+            [
+                f"GRANT USAGE ON SCHEMA goal_memory TO {identifiers}",
+                "GRANT goal_memory_attestation_owner TO CURRENT_USER "
+                "WITH INHERIT FALSE, SET TRUE",
+                "SET ROLE goal_memory_attestation_owner",
+                "GRANT EXECUTE ON FUNCTION goal_memory.runtime_data_directory() "
+                f"TO {identifiers}",
+                "RESET ROLE",
+                "REVOKE goal_memory_attestation_owner FROM CURRENT_USER",
+            ],
+        )
+        self.assertEqual(len(tx.fetches), 2)
+        self.assertEqual(
+            tx.fetches[0][1],
+            (["reader\"role", "writer space"],),
+        )
+        self.assertEqual(
+            tx.fetches[1][1],
+            (["reader\"role", "writer space"],),
+        )
+
+    def test_rejects_overprivileged_serving_role_before_any_grant(self):
+        reader = safe_serving_role("goal_memory_reader")
+        writer = safe_serving_role("goal_memory_writer")
+        writer["rolcreaterole"] = True
+        tx = FakeServingRoleGrantTransaction([reader, writer])
+
+        with self.assertRaises(PostgreSQLServingRolePolicyError):
+            grant_runtime_data_directory_access(tx, synthetic_settings())
+
+        self.assertEqual(tx.executed, [])
+        self.assertEqual(len(tx.fetches), 1)
+
+    def test_rejects_missing_serving_role_before_any_grant(self):
+        tx = FakeServingRoleGrantTransaction(
+            [safe_serving_role("goal_memory_reader")]
+        )
+
+        with self.assertRaises(PostgreSQLServingRolePolicyError):
+            grant_runtime_data_directory_access(tx, synthetic_settings())
+
+        self.assertEqual(tx.executed, [])
+        self.assertEqual(len(tx.fetches), 1)
+
+
+    def test_rejects_serving_role_with_schema_create_after_grant_readback(self):
+        tx = FakeServingRoleGrantTransaction(
+            [
+                safe_serving_role("goal_memory_reader"),
+                safe_serving_role("goal_memory_writer"),
+            ],
+            schema_create=True,
+        )
+
+        with self.assertRaises(PostgreSQLServingRolePolicyError):
+            grant_runtime_data_directory_access(tx, synthetic_settings())
+
+        self.assertEqual(len(tx.fetches), 2)
+        self.assertIn("GRANT EXECUTE ON FUNCTION", tx.executed[3][0])
+
+    def test_rejects_missing_function_execute_after_grant_readback(self):
+        tx = FakeServingRoleGrantTransaction(
+            [
+                safe_serving_role("goal_memory_reader"),
+                safe_serving_role("goal_memory_writer"),
+            ],
+            function_execute=False,
+        )
+
+        with self.assertRaises(PostgreSQLServingRolePolicyError):
+            grant_runtime_data_directory_access(tx, synthetic_settings())
+
+        self.assertEqual(len(tx.fetches), 2)
 
 
 class RuntimeIdentityProvisioningTests(unittest.TestCase):

@@ -31,6 +31,44 @@ _RUNTIME_LOGIN_ROLE_SQL = """
 SELECT session_user::text AS session_user,
        current_user::text AS current_user
 """
+_RUNTIME_SERVING_ROLE_POLICY_SQL = """
+SELECT role_row.rolname,
+       role_row.rolcanlogin,
+       role_row.rolsuper,
+       role_row.rolcreatedb,
+       role_row.rolcreaterole,
+       role_row.rolreplication,
+       role_row.rolbypassrls,
+       pg_catalog.pg_has_role(
+           role_row.oid, 'pg_read_all_settings'::regrole, 'MEMBER'
+       ) AS has_pg_read_all_settings,
+       pg_catalog.pg_has_role(
+           role_row.oid, 'pg_monitor'::regrole, 'MEMBER'
+       ) AS has_pg_monitor,
+       pg_catalog.pg_has_role(
+           role_row.oid, 'goal_memory_attestation_owner'::regrole, 'MEMBER'
+       ) AS has_attestation_owner
+FROM pg_catalog.pg_roles AS role_row
+WHERE role_row.rolname = ANY(%s)
+ORDER BY role_row.rolname
+"""
+_RUNTIME_SERVING_ROLE_GRANT_READBACK_SQL = """
+SELECT role_row.rolname,
+       pg_catalog.has_schema_privilege(
+           role_row.oid, 'goal_memory', 'USAGE'
+       ) AS has_schema_usage,
+       pg_catalog.has_schema_privilege(
+           role_row.oid, 'goal_memory', 'CREATE'
+       ) AS has_schema_create,
+       pg_catalog.has_function_privilege(
+           role_row.oid,
+           'goal_memory.runtime_data_directory()',
+           'EXECUTE'
+       ) AS has_function_execute
+FROM pg_catalog.pg_roles AS role_row
+WHERE role_row.rolname = ANY(%s)
+ORDER BY role_row.rolname
+"""
 _RUNTIME_SERVER_FACTS_SQL = """
 SELECT session_user::text AS session_user,
        current_user::text AS current_user,
@@ -239,6 +277,112 @@ class PostgreSQLLoginRoleMismatchError(GoalMemoryError):
         super().__init__(
             "The connected PostgreSQL login role does not match the configured Goal Memory role."
         )
+
+
+class PostgreSQLServingRolePolicyError(GoalMemoryError):
+    """A configured reader/writer role violates the narrow runtime-access policy."""
+
+    code = "postgres_serving_role_policy"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "A configured Goal Memory serving role violates the least-privilege policy."
+        )
+
+
+def _quote_postgres_identifier(value: str) -> str:
+    """Quote one exact, already-verified PostgreSQL identifier."""
+    return '"' + value.replace('"', '""') + '"'
+
+
+def grant_runtime_data_directory_access(
+    tx: MigrationTransaction, settings: Settings
+) -> None:
+    """Grant only the fixed attestation function to the configured serving roles.
+
+    The caller owns one trusted migrator transaction after migrations have run.
+    The migrator verifies the exact reader/writer roles, grants schema USAGE as
+    schema owner, temporarily assumes the function-owner role to grant EXECUTE,
+    then resets and revokes that temporary membership before commit. No serving
+    role receives membership in pg_read_all_settings, pg_monitor, or the
+    attestation-owner role.
+    """
+    reader_role = _runtime_database_user(
+        "GOAL_MEMORY_PG_READER_USER", settings.pg_reader_user
+    )
+    writer_role = _runtime_database_user(
+        "GOAL_MEMORY_PG_WRITER_USER", settings.pg_writer_user
+    )
+    migrator_role = _runtime_database_user(
+        "GOAL_MEMORY_PG_MIGRATOR_USER", settings.pg_migrator_user
+    )
+    if len({reader_role, writer_role, migrator_role}) != 3:
+        raise PostgreSQLServingRolePolicyError()
+
+    expected_roles = {reader_role, writer_role}
+    ordered_roles = sorted(expected_roles)
+    rows = tx.fetch_all(
+        _RUNTIME_SERVING_ROLE_POLICY_SQL,
+        (ordered_roles,),
+    )
+    by_name = {
+        row.get("rolname"): row
+        for row in rows
+        if isinstance(row.get("rolname"), str)
+    }
+    if set(by_name) != expected_roles:
+        raise PostgreSQLServingRolePolicyError()
+
+    forbidden_properties = (
+        "rolsuper",
+        "rolcreatedb",
+        "rolcreaterole",
+        "rolreplication",
+        "rolbypassrls",
+        "has_pg_read_all_settings",
+        "has_pg_monitor",
+        "has_attestation_owner",
+    )
+    for role in expected_roles:
+        row = by_name[role]
+        if row.get("rolcanlogin") is not True or any(
+            row.get(property_name) is not False
+            for property_name in forbidden_properties
+        ):
+            raise PostgreSQLServingRolePolicyError()
+
+    identifiers = ", ".join(
+        _quote_postgres_identifier(role) for role in ordered_roles
+    )
+    tx.execute(f"GRANT USAGE ON SCHEMA goal_memory TO {identifiers}")
+    tx.execute(
+        "GRANT goal_memory_attestation_owner TO CURRENT_USER "
+        "WITH INHERIT FALSE, SET TRUE"
+    )
+    tx.execute("SET ROLE goal_memory_attestation_owner")
+    tx.execute(
+        "GRANT EXECUTE ON FUNCTION goal_memory.runtime_data_directory() "
+        f"TO {identifiers}"
+    )
+    tx.execute("RESET ROLE")
+    tx.execute("REVOKE goal_memory_attestation_owner FROM CURRENT_USER")
+
+    granted_rows = tx.fetch_all(
+        _RUNTIME_SERVING_ROLE_GRANT_READBACK_SQL,
+        (ordered_roles,),
+    )
+    granted_by_name = {
+        row.get("rolname"): row
+        for row in granted_rows
+        if isinstance(row.get("rolname"), str)
+    }
+    if set(granted_by_name) != expected_roles or any(
+        granted_by_name[role].get("has_schema_usage") is not True
+        or granted_by_name[role].get("has_schema_create") is not False
+        or granted_by_name[role].get("has_function_execute") is not True
+        for role in expected_roles
+    ):
+        raise PostgreSQLServingRolePolicyError()
 
 
 def _assert_postgres_login_role(
