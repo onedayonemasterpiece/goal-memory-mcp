@@ -1050,6 +1050,14 @@ Skill provenance: `codex-devcoveer-mcp/main` `7300851ec458a4d0f6172d456b8630724d
 - **Tests and live gates:** no code/test changed or ran; no PG/Kaggle/deployment/restore/live acceptance is claimed. GM-0580 remains P0 / CHECKPOINTED; overall Goal remains incomplete.
 - **Next:** obtain a supported clean exact-current-main workspace/Work binding without Handoff auto-GC; reconcile stale local tracking and complete remaining branch/worktree ownership mapping; then resume the P0 GM-0015 source/test slice.
 
+
+### GM-0580 execution-window continuation — 2027-01-02 (Launcher job `b15b5880-c564-4a3d-b240-fac340b539db`)
+
+- **Fresh exact baseline:** GitHub and fetched DevCoveer `origin/main` are at `c15aa8be672e36bf6530a95ac17344e97968e256`; fetch did not update or switch the dirty canonical checkout.
+- **Clean-Handoff candidate test:** compared all 14 cataloged clean/cleanupSafe Handoffs without direct current Work-summary references to `origin/main`; every comparison was complete (142 paths, not truncated), and all 14 had nonzero differences. All differ in Worklog and task register; many also contain stale Lab/WSS source/test changes or deleted target paths. No candidate is an exact-current-main physical workspace.
+- **Disposition:** preserve all 14; their clean/catalog flags do not make them current-main bases or owner-free workspaces. This is covered by GM-0580; no new task is needed. The canonical dirty checkout and every untracked probe artifact remain untouched. No source/test run or PG/Kaggle/deployment action occurred.
+- **Next:** continue branch/ref/Work/Handoff and complete physical-worktree mapping. Resolve a supported exact-main workspace/Work binding without Handoff auto-GC, then resume P0 GM-0015 runtime source/tests. GM-0580 remains CHECKPOINTED; Goal remains incomplete.
+
 ### GM-0584 — [IMPLEMENTATION] Isolated ChatGPT MCP connector lab
 
 - **Priority / status / estimate:** P0 / WAITING_EVIDENCE / 15 minutes.
