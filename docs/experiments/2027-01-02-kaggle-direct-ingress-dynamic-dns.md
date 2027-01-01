@@ -97,15 +97,29 @@ The repeated source hash means v1–v5 used the same basic probe logic. v1–v4 
 
 ## 5. Observed process defect to fix
 
-The current notebook discovers its addresses and writes `/kaggle/working/ingress_probe_initial.json` before binding the listener, then serves a plain TCP listener for 240 seconds and writes a final receipt. However, the current DevCoveer/Kaggle CLI workflow does not expose the startup receipt or saved logs while the kernel is RUNNING. The final output artifact is available only after completion. This means the operator learns the candidate egress IP too late to probe the same short listener window.
+### A simpler laboratory metadata path was found — 2027-01-02
 
-Do not repeat this loop by publishing another version with the same 240-second-only local receipt design.
+No new endpoint, MCP tool, service account or service is required for the initial network proof.
 
-A read-only schema inspection of the current DevCoveer Direct Ops gateway (2027-01-02) found host-probe operations including `network` and host-action operations including `write_registered_file`, but no advertised Kaggle-runtime registration/report operation. A DevCoveer-side local file write is not, by itself, a Kaggle-to-DevCoveer publication channel.
+The existing public, unauthenticated lab MCP endpoint is already reachable at `https://identity.kenigevents.ru/goal-memory-lab/mcp`; its `ping` tool returns the exact nonce and a deterministic SHA-256 digest. The same edge also exposes `/goal-memory-lab/healthz`.
 
-The available special edge-route publisher tools are hard-coded for only `street-story.kenigevents.ru` → loopback port 8188 and `projects-hub.kenigevents.ru` → loopback port 8196, using the existing DevCoveer VPN/DNS/TLS renderer. They are not a generic Kaggle runtime registration API and would route traffic through DevCoveer, so they do not satisfy this experiment's no-proxy data-plane constraint. Do not reuse or broaden them for this direct-ingress attempt.
+Most importantly, the existing Nginx access journal on `record-idea-hub-edge.service` records the request's source IP alongside the request path and result. This creates a minimal, read-only observation channel:
 
-The actual authenticated outbound registration mechanism must therefore be identified and tested before claiming runtime registration works. No notebook-to-DevCoveer publish callback has been demonstrated yet.
+1. The Kaggle notebook makes a real Streamable HTTP MCP `initialize` and `tools/call ping` request to the existing public lab MCP.
+2. The edge access log records the source IP of that actual Kaggle HTTPS request.
+3. DevCoveer reads `record-idea-hub-edge.service` journal and obtains the source IP for that request.
+4. While the same Kaggle runtime is listening on port 8765, DevCoveer probes that exact logged source IP. The notebook records the probe peer and returns a challenge response.
+
+Control-plane metadata here is just one ordinary outbound MCP call; DevCoveer carries no Kaggle application traffic and no MCP data-plane proxy is introduced. This is intentionally a disposable lab technique, not an approved production registration or identity design. The edge log's client address is the source address seen by the edge; it is a candidate for the runtime's public egress IP and is **not** classified as inbound-reachable until the correlated listener probe succeeds.
+
+#### Channel discovery evidence
+
+- Existing lab health check: `GET https://identity.kenigevents.ru/goal-memory-lab/healthz` returned HTTP 200 and build `4c5773d6ea48c60bc2fb92c50f9770b91e0d77ee`.
+- Existing lab MCP path without trailing slash returned MCP HTTP 405 for GET (the correct result for a POST-only MCP route); `/mcp/` redirected to HTTP due an edge slash rule, so use the no-trailing-slash `/goal-memory-lab/mcp` path.
+- A diagnostic request to `/goal-memory-lab/healthz?rtprobe=devcoveer-readout-20270102-01` returned HTTP 200. Its subsequent edge-journal readback recorded `identity.kenigevents.ru 78.111.90.230 GET /goal-memory-lab/healthz 200 136`. Nginx omits the query string in this log format, but it does record the client source IP and exact route.
+- The observed source `78.111.90.230` is the DevCoveer-side source for that diagnostic request, not a Kaggle address. This validates the observation path only.
+
+This supersedes the earlier hypothesis that a dedicated notebook-to-DevCoveer callback must be implemented before a probe can run. Keep the existing short-lived authenticated WSS experiment independent; do not extend its worker protocol for this test.
 
 ## 6. Required implementation sequence
 
@@ -115,30 +129,25 @@ The actual authenticated outbound registration mechanism must therefore be ident
 2. The notebook did not record a Kaggle run ID. Treat that field as UNKNOWN rather than deriving or inventing one.
 3. Classify all v5 data as belonging only to v5. It cannot establish current ingress for a later runtime. Do not repeat v5's four-minute probe before fixing live registration.
 
-### Gate B — live runtime registration before the probe window
+### Gate B — publish runtime identity through the existing open lab MCP
 
-Change the notebook so that it obtains and publishes a signed/authenticated, short-lived registration record **from inside the running Kaggle runtime**, before starting the listener. Prefer an existing supported control-plane interface. Do not invent a second daemon, an unregistered endpoint or a proxy. If the existing control plane has no suitable interface, record that concrete gap and implement the smallest justified extension to an existing component before proceeding.
+The laboratory notebook must do the following before binding its temporary listener:
 
-Minimum registration fields:
+1. Discover its own private/container addresses and public egress observations.
+2. Generate a fresh runtime-incarnation UUID and registration UUID.
+3. Call the existing public lab MCP endpoint with `initialize` and `tools/call ping`, carrying a nonce tied to the registration UUID.
+4. Verify the exact nonce in the MCP response and record that response in the notebook's initial receipt.
+5. DevCoveer reads the edge journal and associates the source IP with that specific `POST /goal-memory-lab/mcp` request by timestamp and route. The IP remains `EGRESS_CANDIDATE`, not an ingress result.
 
-- schema/version and unique registration ID;
-- Kaggle kernel slug, kernel version, run ID and a fresh runtime-incarnation ID;
-- notebook execution start timestamp and registration timestamp in UTC;
-- private/container addresses and gateway (diagnostic fields only);
-- outbound public IP observations, explicitly typed as egress-only until ingress is proven;
-- listener bind address, port, protocol and expected live-until timestamp;
-- lease expiry / generation so stale registrations cannot overwrite a newer runtime;
-- source notebook SHA-256 and a report integrity/authentication mechanism;
-- explicit status: `ingress=UNVERIFIED` until an external probe succeeds.
-
-The notebook should publish the registration immediately, then keep the listener alive long enough for an operator-controlled external probe and publish a final receipt. Do not put credentials in notebook output, logs, receipts or Git.
+This is adequate for the one-off lab proof. Do not add a credential, service account, registration endpoint, storage table or persistent lease at this stage. Those design decisions are deferred until the end-to-end network hypothesis is proven.
 
 ### Gate C — external ingress proof against the exact runtime
 
-1. DevCoveer reads the live registration and validates its kernel/run/incarnation and unexpired lease.
-2. While that exact listener is active, DevCoveer probes the exact candidate IP and port from an external network vantage. Record probe source, target, time, TCP result, timeout/error and a unique nonce received by the notebook.
-3. The notebook must record the external peer and nonce and return an exact response. Correlate both sides by registration ID/runtime incarnation; a probe against another IP or another run is not evidence.
-4. Only a successful correlated probe may change the state from `UNVERIFIED` to `TCP_INGRESS_VERIFIED`. Failed or missed probes remain UNKNOWN/FAILED for that run; never reinterpret missing logs as success.
+1. Start the listener on the same Kaggle runtime, bound to `0.0.0.0:8765`, with a short HTTP challenge endpoint that echoes a caller-supplied nonce and runtime-incarnation UUID.
+2. Read the edge-journal entry for that notebook's MCP request and select the source IP from that exact entry; reject any stale IP or prior kernel version.
+3. From DevCoveer, issue an HTTP GET to the exact candidate IP and port while that listener is still active, using a fresh nonce and recording source, target and UTC time.
+4. Verify the HTTP response includes that exact nonce and runtime-incarnation UUID; verify the notebook independently recorded the same client peer IP, nonce and time.
+5. Only that correlated response may change the run state to `TCP_HTTP_INGRESS_VERIFIED`. A timeout, mismatch or expired listener remains UNKNOWN/FAILED for that run.
 
 ### Gate D — HTTPS and MCP endpoint proof
 
@@ -181,6 +190,6 @@ A successful TCP probe alone is partial progress, not the final result. Even a s
 
 ## 9. Next action / checkpoint
 
-**Next exact action:** preserve the v5 receipt and implement or identify an authenticated notebook-to-DevCoveer metadata publication path before publishing another listener run. The current Direct Ops operation inventory did not expose a dedicated runtime-registration operation. The registration interface and its authentication are explicit UNKNOWNs to resolve. Once the callback is available, publish the current runtime's metadata before the listener starts and have DevCoveer probe that same IP/port while it is live.
+**Next exact action:** kernel version v6 has been pushed with the open-MCP observation path and a 360-second HTTP challenge listener. Its status was observed as `QUEUED` at 2027-01-01T23:56:03Z. Recheck that exact version; once RUNNING, read the matching edge-journal entry for `POST /goal-memory-lab/mcp`, extract its source IP, and immediately issue the challenge request to that IP and port 8765. Do not start another version while v6 is queued or running.
 
-**Current conclusion:** v5 completed normally and identified `136.66.116.93` as its public egress IP, but no external probe was made during its listener window and the listener accepted zero connections. Ingress remains UNKNOWN. The permanent hostname still points at the TEST-NET placeholder `192.0.2.1` and is not a working MCP endpoint.
+**Current conclusion:** the metadata observation path is now demonstrated using the existing open lab MCP and edge journal. Direct ingress itself is still UNKNOWN: v5 never received a probe, and v6 has not yet started. DNS remains the TEST-NET placeholder `192.0.2.1`; no DNS change has been made.
