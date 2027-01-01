@@ -130,3 +130,9 @@ class MemoryChunkingTests(unittest.TestCase):
         self.assertNotEqual(chunk.projection_key, other_parent.projection_key)
 
     def test_invalid_source_revision_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ChunkingError, "SHA-256"):
+            self.plan("a short note", source_revision="not-a-digest")
+
+
+if __name__ == "__main__":
+    unittest.main()
