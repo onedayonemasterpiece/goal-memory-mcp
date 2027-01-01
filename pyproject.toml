@@ -12,6 +12,7 @@ dependencies = ["mcp==2.4.1", "psycopg[binary,pool]>=3.2,<4"]
 
 [project.scripts]
 goal-memory-mcp = "goal_memory_mcp.server:main"
+goal-memory-mcp-lab = "goal_memory_mcp.lab_server:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
