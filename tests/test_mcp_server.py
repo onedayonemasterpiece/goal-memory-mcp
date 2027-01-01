@@ -115,6 +115,7 @@ class SyntheticGoalMemoryDatabase:
     def __init__(self) -> None:
         self.calls: list[dict[str, object]] = []
         self.append_calls: list[dict[str, object]] = []
+        self.membership_calls: list[dict[str, object]] = []
         self.readiness_calls = 0
         self.readiness_error: Exception | None = None
         self.readiness = RuntimeReadinessSnapshot(
@@ -159,6 +160,19 @@ class SyntheticGoalMemoryDatabase:
             "content_sha256": command.content_sha256,
         }
 
+    async def list_memberships(self, *, principal, command):
+        self.membership_calls.append({"principal": principal, "command": command})
+        result = {
+            "evidence_class": "SYNTHETIC_TEST_FIXTURE",
+            "scope_kind": command.scope_kind,
+            "project_ref": command.project_id,
+            "memberships": [],
+            "next_cursor": None,
+        }
+        if command.scope_kind == "tenant":
+            result["tenant_ref"] = "synthetic-tenant"
+        return result
+
     async def read_readiness(self) -> RuntimeReadinessSnapshot:
         self.readiness_calls += 1
         if self.readiness_error is not None:
@@ -199,7 +213,7 @@ class MCPServerSmokeTest(unittest.IsolatedAsyncioTestCase):
             async with Client(server, mode="legacy", raise_exceptions=True) as client:
                 self.assertEqual(client.server_info.name, "goal-memory-mcp")
                 tools = await client.list_tools()
-                self.assertEqual([tool.name for tool in tools.tools], ["goal.bootstrap", "memory.append"])
+                self.assertEqual([tool.name for tool in tools.tools], ["goal.bootstrap", "memory.append", "membership.list"])
 
                 result = await client.call_tool(
                     "goal.bootstrap",
@@ -228,6 +242,103 @@ class MCPServerSmokeTest(unittest.IsolatedAsyncioTestCase):
             database.calls[0]["known_requirement_revisions"][0].requirement_id,
             "req-1",
         )
+
+    async def test_membership_list_is_authenticated_bounded_and_exposes_only_fixed_fields(self) -> None:
+        adapters, database = synthetic_adapters()
+        server = create_server(
+            adapters, auth_settings=synthetic_auth_settings(), settings=synthetic_settings()
+        )
+
+        with patch(
+            "goal_memory_mcp.runtime.get_access_token",
+            return_value=synthetic_access_token(),
+        ):
+            async with Client(server, mode="legacy", raise_exceptions=False) as client:
+                tools = await client.list_tools()
+                list_tool = next(
+                    tool for tool in tools.tools if tool.name == "membership.list"
+                )
+                properties = list_tool.input_schema["properties"]
+                self.assertEqual(
+                    set(properties), {"project_id", "scope_kind", "limit", "cursor"}
+                )
+                result = await client.call_tool(
+                    "membership.list",
+                    {
+                        "project_id": "synthetic-project",
+                        "scope_kind": "tenant",
+                        "limit": 7,
+                    },
+                )
+
+        self.assertFalse(result.is_error)
+        payload = json.loads(result.content[0].text)
+        self.assertEqual(payload["evidence_class"], "SYNTHETIC_TEST_FIXTURE")
+        self.assertEqual(payload["tenant_ref"], "synthetic-tenant")
+        self.assertEqual(len(database.membership_calls), 1)
+        call = database.membership_calls[0]
+        self.assertEqual(call["principal"].principal_ref, "synthetic-principal")
+        self.assertEqual(call["command"].project_id, "synthetic-project")
+        self.assertEqual(call["command"].scope_kind, "tenant")
+        self.assertEqual(call["command"].limit, 7)
+        self.assertEqual(len(adapters.principal_resolver.access_tokens), 1)
+
+    async def test_membership_list_rejects_undeclared_authority_before_identity_resolution(self) -> None:
+        adapters, database = synthetic_adapters()
+        server = create_server(
+            adapters, auth_settings=synthetic_auth_settings(), settings=synthetic_settings()
+        )
+
+        with self.assertRaises(ExceptionGroup) as raised:
+            with patch(
+                "goal_memory_mcp.runtime.get_access_token",
+                return_value=synthetic_access_token(),
+            ):
+                async with Client(
+                    server, mode="legacy", raise_exceptions=False
+                ) as client:
+                    await client.call_tool(
+                        "membership.list",
+                        {
+                            "project_id": "synthetic-project",
+                            "scope_kind": "tenant",
+                            "tenant_id": "attacker-selected-tenant",
+                        },
+                    )
+
+        nested = [raised.exception]
+        protocol_errors = []
+        while nested:
+            error = nested.pop()
+            if isinstance(error, BaseExceptionGroup):
+                nested.extend(error.exceptions)
+            else:
+                protocol_errors.append(error)
+        self.assertTrue(
+            any(
+                isinstance(error, MCPError) and error.code == -32602
+                for error in protocol_errors
+            )
+        )
+        self.assertEqual(database.membership_calls, [])
+        self.assertEqual(adapters.principal_resolver.access_tokens, [])
+
+    async def test_membership_list_requires_verified_transport_identity(self) -> None:
+        adapters, database = synthetic_adapters()
+        server = create_server(
+            adapters, auth_settings=synthetic_auth_settings(), settings=synthetic_settings()
+        )
+
+        with patch("goal_memory_mcp.runtime.get_access_token", return_value=None):
+            async with Client(server, mode="legacy", raise_exceptions=False) as client:
+                result = await client.call_tool(
+                    "membership.list",
+                    {"project_id": "synthetic-project", "scope_kind": "tenant"},
+                )
+
+        self.assertTrue(result.is_error)
+        self.assertEqual(database.membership_calls, [])
+        self.assertEqual(adapters.principal_resolver.access_tokens, [])
 
     async def test_memory_append_delegates_fixed_command_with_verified_principal(self) -> None:
         adapters, database = synthetic_adapters()
@@ -640,7 +751,7 @@ class MCPHealthReadinessTest(unittest.TestCase):
         self.assertEqual(body["database_generation"], "synthetic-db-generation")
         self.assertEqual(body["writer_generation"], "synthetic-writer-generation")
         self.assertEqual(body["schema_version"], 1)
-        self.assertEqual(body["registered_tools"], ["goal.bootstrap", "memory.append"])
+        self.assertEqual(body["registered_tools"], ["goal.bootstrap", "memory.append", "membership.list"])
         self.assertTrue(all(body["checks"].values()))
         self.assertEqual(database.readiness_calls, 1)
 

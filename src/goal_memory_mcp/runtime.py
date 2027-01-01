@@ -22,6 +22,7 @@ from .config import Settings
 from .errors import GoalMemoryError
 from .migrations import MigrationDatabase, MigrationTransaction
 from .memory_append import MemoryAppendCommand, MemorySourceReference
+from .membership import MembershipListCommand, read_membership_page
 from .postgres import (
     PostgreSQLLoginRoleMismatchError,
     PostgreSQLRuntimeDatabases,
@@ -31,7 +32,13 @@ from .postgres import (
 )
 
 
-_REGISTERED_TOOL_NAMES = ("goal.bootstrap", "memory.append")
+_REGISTERED_TOOL_NAMES = ("goal.bootstrap", "memory.append", "membership.list")
+
+
+_STRICT_TOOL_MODELS = {
+    "memory.append": MemoryAppendCommand,
+    "membership.list": MembershipListCommand,
+}
 
 
 async def _reject_undeclared_memory_append_arguments(
@@ -39,18 +46,16 @@ async def _reject_undeclared_memory_append_arguments(
 ) -> Any:
     """Reject raw fields the pinned MCP SDK would otherwise silently ignore."""
     params = ctx.params
-    if (
-        ctx.method == "tools/call"
-        and isinstance(params, Mapping)
-        and params.get("name") == "memory.append"
-    ):
+    if ctx.method == "tools/call" and isinstance(params, Mapping):
+        tool_name = params.get("name")
+        model = _STRICT_TOOL_MODELS.get(tool_name)
         raw_arguments = params.get("arguments")
-        if isinstance(raw_arguments, Mapping):
-            undeclared = set(raw_arguments).difference(MemoryAppendCommand.model_fields)
+        if model is not None and isinstance(raw_arguments, Mapping):
+            undeclared = set(raw_arguments).difference(model.model_fields)
             if undeclared:
                 raise MCPError(
                     code=-32602,
-                    message="memory.append contains undeclared input properties.",
+                    message=f"{tool_name} contains undeclared input properties.",
                 )
     return await call_next(ctx)
 
@@ -209,6 +214,14 @@ class GoalMemoryDatabase(GoalMemoryBootstrapDatabase, Protocol):
     async def read_readiness(self) -> RuntimeReadinessSnapshot:
         """Read live Goal Memory ownership, PG and runtime readiness."""
 
+    async def list_memberships(
+        self,
+        *,
+        principal: AuthenticatedPrincipal,
+        command: MembershipListCommand,
+    ) -> Mapping[str, Any]:
+        """Read a bounded membership page using current tenant-owner authority."""
+
     async def append_memory(
         self,
         *,
@@ -278,6 +291,31 @@ class PostgreSQLReadinessDatabase:
         return await self._application_database.append_memory(
             principal=principal, command=command
         )
+
+    async def list_memberships(
+        self,
+        *,
+        principal: AuthenticatedPrincipal,
+        command: MembershipListCommand,
+    ) -> Mapping[str, Any]:
+        """Recheck owner authority and page rows in one existing read-only PG snapshot."""
+        return await asyncio.to_thread(
+            self._read_membership_page, principal=principal, command=command
+        )
+
+    def _read_membership_page(
+        self,
+        *,
+        principal: AuthenticatedPrincipal,
+        command: MembershipListCommand,
+    ) -> Mapping[str, Any]:
+        with self._postgres_databases.reader.transaction() as tx:
+            return read_membership_page(
+                tx,
+                project_id=command.project_id,
+                actor_principal_ref=principal.principal_ref,
+                command=command,
+            )
 
     async def read_readiness(self) -> RuntimeReadinessSnapshot:
         """Compose source-owned capability checks with both live PG attestations."""
@@ -557,6 +595,66 @@ def create_server(
 
         try:
             result = await adapters.database.append_memory(
+                principal=principal, command=command
+            )
+        except GoalMemoryError as exc:
+            raise ToolError(f"{exc.code.upper()}: {exc.message}") from None
+        except Exception:
+            raise ToolError(
+                "SOURCE_UNAVAILABLE: The Goal Memory data source is unavailable."
+            ) from None
+        if not isinstance(result, Mapping):
+            raise ToolError(
+                "SOURCE_UNAVAILABLE: The Goal Memory data source is unavailable."
+            ) from None
+        return dict(result)
+
+    @server.tool(
+        name=_REGISTERED_TOOL_NAMES[2],
+        description=(
+            "List one bounded page of tenant or project memberships. "
+            "The authenticated actor is resolved from the verified transport; "
+            "current tenant-owner authority is rechecked in the read-only PG snapshot."
+        ),
+    )
+    async def membership_list(
+        project_id: Annotated[str, Field(min_length=1, max_length=128)],
+        scope_kind: Literal["tenant", "project"],
+        limit: Annotated[int, Field(ge=1, le=100)] = 50,
+        cursor: Annotated[str, Field(max_length=2048)] | None = None,
+    ) -> dict[str, Any]:
+        try:
+            command = MembershipListCommand.model_validate(
+                {
+                    "project_id": project_id,
+                    "scope_kind": scope_kind,
+                    "limit": limit,
+                    "cursor": cursor,
+                }
+            )
+        except ValidationError:
+            raise ToolError(
+                "INVALID_ARGUMENT: The membership.list request is invalid."
+            ) from None
+
+        access_token = get_access_token()
+        if not isinstance(access_token, AccessToken):
+            raise ToolError(AuthenticationRequiredError().message) from None
+
+        try:
+            principal = await adapters.principal_resolver.resolve_principal(access_token)
+        except Exception:
+            raise ToolError(AuthenticationUnavailableError().message) from None
+        if (
+            not isinstance(principal, AuthenticatedPrincipal)
+            or not principal.issuer.strip()
+            or not principal.subject.strip()
+            or not principal.principal_ref.strip()
+        ):
+            raise ToolError(AuthenticationRequiredError().message) from None
+
+        try:
+            result = await adapters.database.list_memberships(
                 principal=principal, command=command
             )
         except GoalMemoryError as exc:

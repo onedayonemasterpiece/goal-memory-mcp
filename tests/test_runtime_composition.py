@@ -1,16 +1,21 @@
 """Synthetic composition contracts; no PostgreSQL or identity provider is contacted."""
 from __future__ import annotations
 
+import asyncio
 import sys
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from goal_memory_mcp.config import Settings
+from goal_memory_mcp.membership import MembershipListCommand
 from goal_memory_mcp.postgres import PostgreSQLRuntimeDatabases
 from goal_memory_mcp.runtime import (
+    AuthenticatedPrincipal,
     PostgreSQLPrincipalResolver,
     PostgreSQLReadinessDatabase,
     compose_postgres_runtime_adapters,
@@ -69,6 +74,56 @@ class PostgreSQLRuntimeCompositionTests(unittest.TestCase):
             adapters.principal_resolver._expected_issuer,
             "https://identity.example/tenant",
         )
+
+    def test_membership_list_uses_existing_reader_transaction_and_verified_principal(self) -> None:
+        class Reader:
+            read_only = True
+
+            def __init__(self) -> None:
+                self.transaction_calls = 0
+                self.tx = object()
+
+            @contextmanager
+            def transaction(self):
+                self.transaction_calls += 1
+                yield self.tx
+
+        reader = Reader()
+        databases = PostgreSQLRuntimeDatabases(reader=reader, writer=self.writer)
+        runtime = PostgreSQLReadinessDatabase(
+            self.database, databases, settings=settings()
+        )
+        principal = AuthenticatedPrincipal(
+            issuer="https://identity.example/tenant",
+            subject="verified-subject",
+            principal_ref="principal-ref",
+        )
+        command = MembershipListCommand(
+            project_id="project-a", scope_kind="tenant", limit=3
+        )
+        expected = {"scope_kind": "tenant", "memberships": []}
+        observed = {}
+
+        def read_page(tx, *, project_id, actor_principal_ref, command):
+            observed.update(
+                tx=tx,
+                project_id=project_id,
+                actor_principal_ref=actor_principal_ref,
+                command=command,
+            )
+            return expected
+
+        with patch("goal_memory_mcp.runtime.read_membership_page", side_effect=read_page):
+            actual = asyncio.run(
+                runtime.list_memberships(principal=principal, command=command)
+            )
+
+        self.assertIs(actual, expected)
+        self.assertEqual(reader.transaction_calls, 1)
+        self.assertIs(observed["tx"], reader.tx)
+        self.assertEqual(observed["project_id"], "project-a")
+        self.assertEqual(observed["actor_principal_ref"], "principal-ref")
+        self.assertIs(observed["command"], command)
 
     def test_rejects_one_adapter_reused_for_reader_and_writer(self) -> None:
         same = SimpleNamespace(read_only=True)
