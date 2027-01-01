@@ -36,6 +36,15 @@ class RenderWssEdgeTests(unittest.TestCase):
         first = render_wss_edge(BASE)
         self.assertEqual(render_wss_edge(first), first)
 
+    def test_uses_shared_proxy_common_websocket_headers_without_duplicates(self) -> None:
+        self.assertIn("include /etc/nginx/proxy-common.conf;", WSS_ROUTE)
+        self.assertNotIn("proxy_http_version", WSS_ROUTE)
+        self.assertNotIn("proxy_set_header Upgrade", WSS_ROUTE)
+        self.assertNotIn("proxy_set_header Connection", WSS_ROUTE)
+        self.assertNotIn("proxy_buffering", WSS_ROUTE)
+        self.assertNotIn("proxy_read_timeout", WSS_ROUTE)
+        self.assertNotIn("proxy_send_timeout", WSS_ROUTE)
+
     def test_refuses_to_replace_a_different_marked_route(self) -> None:
         changed = BASE.replace(
             "        location ^~ /goal-memory-lab/ {",
