@@ -144,10 +144,30 @@ def ensure_upgrade_backups(
         raise
 
 
-def ensure_websocket_backend() -> str:
-    python = VENV / "bin/python"
-    if VENV.is_symlink() or not VENV.is_dir() or python.is_symlink() or not python.is_file():
+def venv_python_executable(venv: Path) -> Path:
+    python = venv / "bin/python"
+    if venv.is_symlink() or not venv.is_dir() or not python.exists() or not python.is_file():
         raise RuntimeError("Existing Lab virtualenv is unavailable")
+    if python.parent.resolve() != (venv / "bin").resolve():
+        raise RuntimeError("Lab virtualenv Python launcher is outside its bin directory")
+    if python.is_symlink():
+        target = os.readlink(python)
+        if os.path.isabs(target) or Path(target).name != target:
+            raise RuntimeError("Lab virtualenv Python launcher is not a relative sibling link")
+    return python
+
+
+def ensure_websocket_backend() -> str:
+    python = venv_python_executable(VENV)
+    prefix_info = run([
+        str(python), "-c", "import sys; print(sys.prefix); print(sys.base_prefix)",
+    ], timeout=30).splitlines()
+    if (
+        len(prefix_info) != 2
+        or Path(prefix_info[0]).resolve() != VENV.resolve()
+        or Path(prefix_info[1]).resolve() == VENV.resolve()
+    ):
+        raise RuntimeError("Lab Python launcher does not resolve to the existing virtualenv")
     run([
         str(python), "-m", "pip", "install", "--disable-pip-version-check",
         "--no-cache-dir", WS_PROTO_REQUIREMENT,

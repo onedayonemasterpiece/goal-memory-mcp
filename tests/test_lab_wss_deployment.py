@@ -18,6 +18,7 @@ from scripts.upgrade_goal_memory_mcp_lab_wss import (
     ensure_upgrade_backups,
     render_wss_edge,
     verify_websocket_upgrade,
+    venv_python_executable,
 )
 
 
@@ -65,6 +66,37 @@ class _HandshakeHandler(socketserver.BaseRequestHandler):
             "\r\n"
         ).encode("ascii")
         self.request.sendall(response)
+
+
+class VenvPythonLauncherTests(unittest.TestCase):
+    def test_accepts_relative_python_symlink_to_sibling_interpreter(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            venv = Path(temporary) / "venv"
+            binary_dir = venv / "bin"
+            binary_dir.mkdir(parents=True)
+            interpreter = binary_dir / "python3.14"
+            interpreter.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+            python = binary_dir / "python"
+            python.symlink_to("python3.14")
+
+            self.assertEqual(venv_python_executable(venv), python)
+            self.assertTrue(python.is_symlink())
+
+    def test_rejects_absolute_python_symlink(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            venv = Path(temporary) / "venv"
+            binary_dir = venv / "bin"
+            binary_dir.mkdir(parents=True)
+            python = binary_dir / "python"
+            python.symlink_to("/usr/bin/python3")
+
+            with self.assertRaisesRegex(RuntimeError, "relative sibling link"):
+                venv_python_executable(venv)
+
+    def test_refuses_missing_virtualenv(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaisesRegex(RuntimeError, "virtualenv is unavailable"):
+                venv_python_executable(Path(temporary) / "missing")
 
 
 class UpgradeBackupTests(unittest.TestCase):
