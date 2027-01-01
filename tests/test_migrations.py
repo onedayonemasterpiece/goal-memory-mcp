@@ -233,11 +233,11 @@ class MigrationTests(unittest.TestCase):
         first = apply_migrations(database, migration_dir)
         second = apply_migrations(database, migration_dir)
 
-        self.assertEqual(first.current_version, 5)
-        self.assertEqual(first.applied_versions, (1, 2, 3, 4, 5))
-        self.assertEqual(second.current_version, 5)
+        self.assertEqual(first.current_version, 6)
+        self.assertEqual(first.applied_versions, (1, 2, 3, 4, 5, 6))
+        self.assertEqual(second.current_version, 6)
         self.assertEqual(second.applied_versions, ())
-        self.assertEqual([row["version"] for row in database.rows], [1, 2, 3, 4, 5])
+        self.assertEqual([row["version"] for row in database.rows], [1, 2, 3, 4, 5, 6])
         identity_ddl = [
             statement
             for statement in database.statements
@@ -410,7 +410,15 @@ class MigrationTests(unittest.TestCase):
         self.assertIn("CREATE TRIGGER memory_entries_are_immutable", immutable_triggers)
         self.assertIn("CREATE TRIGGER memory_source_refs_are_immutable", immutable_triggers)
         self.assertIn("CREATE TABLE goal_memory.domain_events", immutable_triggers)
-        self.assertNotIn("CREATE TABLE goal_memory.memory_projection", immutable_triggers)
+        projection_ddl = [
+            statement
+            for statement in database.statements
+            if "CREATE TABLE goal_memory.memory_projection_states (" in statement
+        ]
+        self.assertEqual(len(projection_ddl), 1)
+        self.assertNotIn("CREATE TABLE goal_memory.memory_projection", "\n".join(
+            statement for statement in database.statements if "CREATE TABLE goal_memory.memory_entries (" in statement
+        ))
 
         membership_ddl = [
             statement
