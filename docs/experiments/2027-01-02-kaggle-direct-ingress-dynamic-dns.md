@@ -45,8 +45,8 @@ DevCoveer is a control plane only: accept/validate registration metadata, probe 
 |---|---|
 | Kaggle kernel | `zigomaro/gmlab-kaggle-ingress-20270102` |
 | Probe notebook source | `ingress-probe-init/kaggle-ingress-probe-20270102.ipynb` |
-| Source SHA-256 | `4675b2d1dd61240b1c9ef42381019a91b96e883f292f2ae48998b1bed259464b` |
-| Probe listener | `0.0.0.0:8765`, 240-second window |
+| Source SHA-256 | `8972cf2272d044d13d25b3bf5e3fb6df8a2dc6c3797f6c70176c7f7c51541598` (v6) |
+| Probe listener | v6: `0.0.0.0:8765`, HTTP nonce challenge, 360-second window |
 | DevCoveer project | `goal-memory-mcp` |
 | DNS zone | `kenigevents.ru.`, zone ID `dnsbhbtvj0l1lf8jpefb` |
 | DNS record | `mcp-goal-memory.kenigevents.ru. A 60 192.0.2.1` |
@@ -59,7 +59,7 @@ The placeholder A record is deliberately non-routable documentation/test data. R
 
 At **2027-01-01T23:32:14.838617Z** (2027-01-02 01:32:14 Europe/Tallinn), `kaggle kernels status zigomaro/gmlab-kaggle-ingress-20270102` returned `KernelWorkerStatus.RUNNING`. The notebook then completed normally. A subsequent status check returned `KernelWorkerStatus.COMPLETE`; no cancel/restart action was issued.
 
-The saved v5 log gives the exact current-run discovery and listener window:
+The saved v5 log gives the exact current-run discovery and listener window. The v6 source was then updated locally, SHA-256 `8972cf2272d044d13d25b3bf5e3fb6df8a2dc6c3797f6c70176c7f7c51541598`, and `kaggle kernels push -p ingress-probe-init` returned `Kernel version 6 successfully pushed`. At 2027-01-01T23:57:09.548454Z, the exact kernel status still returned `KernelWorkerStatus.QUEUED`; no v6 edge-log request had been observed by that checkpoint. The v6 source includes an open MCP `initialize` + `ping` call followed by a 360-second HTTP nonce listener.
 
 | Field | v5 observation |
 |---|---|
@@ -92,6 +92,7 @@ The existing `ingress-probe-init/devcoveer-current-kaggle-runtime.json` remains 
 | v3 | Actual egress `34.26.116.80`; listener ran 2027-01-01 23:03:24.346167Z–23:07:24.621948Z | Attempts mistakenly targeted stale v2 IP `35.230.4.245` | Invalid probe for v3; ingress UNKNOWN |
 | v4 | Actual egress `35.231.223.67`; listener ran 2027-01-01 23:17:39.417596Z–23:21:39.689728Z; zero accepted connections | No TCP probe against the v4 address during its active window | Ingress UNKNOWN |
 | v5 | Container `9c9d9e0257e6`; egress `136.66.116.93`; 2027-01-01 23:28:18.337162Z–23:32:18.615679Z; zero hits | No probe against `136.66.116.93:8765` during the listener window | Egress known; ingress UNKNOWN |
+| v6 | Source SHA `8972cf2272d044d13d25b3bf5e3fb6df8a2dc6c3797f6c70176c7f7c51541598`; published successfully | Status last observed `QUEUED`; no edge-log publication or runtime IP yet | No runtime evidence yet |
 
 The repeated source hash means v1–v5 used the same basic probe logic. v1–v4 did not establish direct ingress. The v3 stale-IP attempts are explicitly invalid evidence; v4's `hits=[]` only says no connection was accepted, not that ingress is impossible, because the external probe was not performed against the v4 IP during its live window.
 
