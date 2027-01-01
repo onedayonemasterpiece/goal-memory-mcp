@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 
-from scripts.install_goal_memory_mcp_lab import MARKER, ROUTE, render_edge
+from scripts.install_goal_memory_mcp_lab import MARKER, ROUTE, render_edge, service_unit
 
 
 BASE = """worker_processes auto;
@@ -53,6 +54,25 @@ class RenderEdgeTests(unittest.TestCase):
     def test_refuses_missing_identity_vhost(self) -> None:
         with self.assertRaises(ValueError):
             render_edge("http { server { server_name other.example; location / { } } }")
+
+
+class ServiceUnitTests(unittest.TestCase):
+    def test_user_service_avoids_unsupported_namespace_hardening(self) -> None:
+        unit = service_unit(Path("/tmp/release"), "a" * 40)
+        self.assertIn("NoNewPrivileges=true", unit)
+        self.assertIn("UMask=0077", unit)
+        self.assertIn("Restart=on-failure", unit)
+        for unsupported in (
+            "PrivateTmp=",
+            "ProtectSystem=",
+            "ProtectHome=",
+            "ProtectKernelTunables=",
+            "ProtectControlGroups=",
+            "ProtectKernelModules=",
+            "LockPersonality=",
+            "RestrictAddressFamilies=",
+        ):
+            self.assertNotIn(unsupported, unit)
 
 
 if __name__ == "__main__":
