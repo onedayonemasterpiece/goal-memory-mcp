@@ -1,25 +1,30 @@
 # GM-0583 — Direct Kaggle session IP → ChatGPT execution CLI/WSS feasibility lab
 
-**Result: `BLOCKED_POLICY` — no Kaggle notebook or public listener was created.**  
+**Final result: `FAIL_CHATGPT_RUNTIME`.** The authenticated owner has clarified that Kaggle manually reviewed the account and did not object to the WSS + PostgreSQL model when used for ML/data-science dataset accumulation and subsequent model training. The ChatGPT execution environment available in this Launcher conversation cannot run the CLI as a subprocess or make outbound TCP connections. No Kaggle notebook, public listener or ingress probe was started.
+
 **Date:** 2027-01-01  
 **Launcher job:** `fb3527b0-6216-4f0a-a8d9-6666484d5e3b`  
 **Canonical repository:** `onedayonemasterpiece/goal-memory-mcp`, branch `main`  
-**Canonical pre-closeout HEAD:** `cc34f469a1519d35e7c42e02b3898478544514b3`  
-**Task-register pre-closeout blob:** `7b1b168792eccc8f08818e75b7ecffde9fbfbb59`
+**Prior interim closeout:** `dabbe13a9425cbb7c56e50d9a9c6df3df491cc31` (policy-blocked draft, superseded by this owner clarification and the final ChatGPT runtime preflight)  
+**Final pre-closeout HEAD:** `dabbe13a9425cbb7c56e50d9a9c6df3df491cc31`
 
-## 1. Decision
+## 1. Final decision and owner clarification
 
-The mandatory Kaggle policy gate did not clear. The current official Kaggle Acceptable Use Policy (AUP, active version dated 2025-06-22) lists resource-abuse uses including **server farming** and **activity unrelated to ML data science** as prohibited. This requested experiment is a general-purpose inbound transport/CLI feasibility test, not an ML or data-science workload. The AUP does not expressly classify this exact one-off, owner-only, single-client, ≤10-minute direct-IP TLS/WSS test or provide a specific exception for it.
+The owner clarified on 2027-01-01:
 
-Accepted analysis GM-0579 already concludes that Kaggle is not approved as a persistent Goal Memory MCP + PostgreSQL host and leaves the exact policy permission unresolved. Its analysis expressly says that the published policy does not supply a Goal Memory/MCP-specific ruling. The short-lived test is materially narrower than persistent hosting, but narrower scope is not an authoritative permission grant. No written Kaggle confirmation authorizing this exact test was available in this task window.
+- the Kaggle account was manually reviewed;
+- Kaggle service administration did not object to a design that includes WSS and PostgreSQL on Kaggle;
+- the intended use is a data-science workflow: accumulating data into Datasets, then using it for data science and subsequent model training;
+- Kaggle tunnels are forbidden. No tunnel, reverse tunnel, relay, proxy, Jupyter proxy, port-forwarder, reverse SSH, Cloudflare/ngrok/bore, Tailscale Funnel or DevCoveer data-plane proxy may be used.
 
-Accordingly, permission remains **UNKNOWN / not established**. Per the task's mandatory gate, no public bind, HTTP/WSS listener, external ingress probe or tunnel/workaround was attempted. This is **not** `FAIL_INGRESS`; inbound reachability was not tested.
+This is recorded as **owner-reported confirmation of the service-administration review**. The account-review correspondence itself was not attached to this Launcher conversation, so this report does not claim independent documentary verification of that exchange. The owner's clarification changes the policy interpretation for this workflow: the relevant purpose is ML/data science, not a general-purpose non-ML hosting service. The current AUP still contains general resource-abuse restrictions; this report does not assert that every use of a WSS or PG process is automatically permitted. The bounded test is treated as within the owner's reported reviewed workflow, and the execution blocker below is independent of that policy clarification.
 
-This disposition does **not** make a legal determination that every short-lived private notebook process is prohibited. It records that the evidence required by this task to proceed was absent.
+**Policy disposition for this bounded lab:** proceed permission was owner-confirmed for the WSS + PG ML/DS model.  
+**Persistent hosting disposition:** unchanged. This lab does not independently verify long-running service support, storage durability, backup/recovery, inbound network support or production reliability. GM-0514 remains subject to GM-0579 and the separate deployment acceptance.
 
 ## 2. Source pins read from canonical main
 
-The canonical branch was read at `cc34f469a1519d35e7c42e02b3898478544514b3` (confirmed as `main` before closeout). Required source files and Git blob IDs:
+Source files and Git blob IDs read at canonical `main` before the first closeout:
 
 | Required source | Git blob |
 |---|---|
@@ -30,74 +35,92 @@ The canonical branch was read at `cc34f469a1519d35e7c42e02b3898478544514b3` (con
 | `docs/research/laboratory-prototype-patterns-and-evidence-boundaries.md` — GM-0564 | `2b3e8e6fc2d9da995a1a2702ba6bc7358f185fb8` |
 | `docs/research/goal-memory-laboratory-workflow-gap-analysis.md` — GM-0565 | `6fb5b65ea548df942417d024009ec346e4e2c26f` |
 
-Relevant source conclusions:
-- GM-0579: the AUP restriction is directly relevant to persistent API/database hosting; the exact private service classification is unresolved. The reviewed Notebook docs do not establish a supported general-purpose inbound ASGI endpoint or durable always-on service contract.
-- GM-0012: ChatGPT connectivity depends on a supported authenticated HTTPS Streamable HTTP endpoint or a supported Secure MCP Tunnel. It does not establish a Kaggle target endpoint. This lab's direct-IP WSS test is a separate narrow transport experiment, not MCP endpoint acceptance.
-- GM-0109: a product deployment needs a supported authenticated route and a separately owned runtime/PG boundary; an unverified listener cannot substitute for that contract.
-- GM-0564: an experiment label does not grant authorization; external actions require independent permission. Synthetic/local evidence cannot prove provider compatibility or live permission.
-- GM-0565: the experiment remains an ordinary bounded Task with pinned evidence; no new lab registry or runtime is needed. A task or hypothesis does not confer authority.
+The accepted methods reinforce that a lab label does not grant authority, provider/runtime permission is independent from mock or local evidence, and exact target receipts are required before claiming external compatibility.
 
-## 3. Current official Kaggle sources
+## 3. Current official Kaggle source check
 
-1. **Kaggle Acceptable Use Policy:** https://www.kaggle.com/aup — version shown as **June 22, 2025 (active)**. It prohibits abuse of Kaggle resources including server farming and activity unrelated to ML data science. The policy text does not explicitly discuss the exact short-lived test proposed here, so no one-off exemption is inferred.
-2. **Kaggle Notebooks documentation:** https://www.kaggle.com/docs/notebooks — describes notebook execution as a remote computational environment with an interactive session, session options including Internet, and an **experimental** Kaggle Jupyter Server integration for external notebook editors (such as Colab/VS Code). It does not document a supported general-purpose inbound public TCP listener or arbitrary ASGI/WSS serving contract for a notebook.
-3. **Kaggle Terms of Use:** https://www.kaggle.com/terms — services are for internal, personal, non-commercial use and the user must comply with the AUP. This is additional context, not a separate grant of ingress permission.
+Checked on 2027-01-01:
 
-The Notebook docs' description of a live session and experimental external-editor connectivity does not establish that the session's egress IP accepts unsolicited inbound TCP connections. An observed egress address would not, by itself, prove inbound reachability.
+1. **Kaggle Acceptable Use Policy:** https://www.kaggle.com/aup — active version shown as **June 22, 2025**. It lists resource-abuse uses including server farming and activity unrelated to ML data science. The user's clarification identifies the actual WSS+PG workflow as part of ML data acquisition and model training, and reports manual administrative review/no objection for that model. The general AUP language remains applicable; the task does not infer a blanket WSS/PG exemption. (Search/readback: official Kaggle AUP, accessed 2027-01-01.)
+2. **Kaggle Notebooks documentation:** https://www.kaggle.com/docs/notebooks — identifies notebook workloads as sessions backed by Kaggle Jupyter Server and labels the external-editor integration experimental. It describes connecting editors such as Colab/VS Code to the same running notebook Jupyter Server. This is not, by itself, documentation of a general-purpose arbitrary public TCP listener or a guarantee of unsolicited inbound reachability to a notebook's egress IP. (Official page accessed 2027-01-01.)
+3. **Kaggle Terms of Use:** https://www.kaggle.com/terms — requires use consistent with the AUP. It does not replace the account-specific administrative review reported by the owner.
 
-## 4. Stage-by-stage evidence
+The AUP's wording is not used as a categorical claim that the owner's data-science workflow is disallowed. Equally, a notebook egress IP would not by itself prove inbound reachability.
 
-| Stage | Result | Exact evidence / boundary |
+## 4. ChatGPT execution-environment preflight
+
+**Execution facility:** the attached Python execution environment used in this Launcher conversation; runtime reports Python **3.13.5**. This is the intended ChatGPT-side client environment, not DevCoveer, a local shell, browser extension, Kaggle MCP process or another remote host.
+
+A fresh, timestamped preflight ran at 2027-01-01 UTC:
+
+| Check | Result | Receipt |
 |---|---|---|
-| Policy permission | **BLOCKED / UNKNOWN** | Current AUP is relevant; no written Kaggle ruling or explicit exception for this one-off public listener was available. |
-| Kaggle account/profile | Not queried | No provider action was made. Intended account `zigomaro` remains an owner-supplied target, not a verified session identity in this run. |
-| Notebook creation | **Not attempted** | No notebook slug, version, run ID, claim, or provider operation exists. Proposed slug `goal-memory-direct-ip-wss-lab-20270101` was not created. |
-| Notebook session | **Not started** | No run/session ID and no UTC start/stop receipt. |
-| Interfaces/default route | Not observed | No notebook was running. |
-| Public egress IP | Not queried | No IP-echo calls were made; no IP or port exists to report. |
-| Egress-IP stability | Not tested | No live session and no repeat observations. |
-| Inbound TCP/reachability | **Not tested** | No bind, port probe, or external request. This is not a technical ingress failure. |
-| CLI served/downloaded | Not attempted | No server file, downloaded CLI, server digest or client download timing. |
-| ChatGPT execution preflight | **Partial, offline only** | See §5. |
-| TLS/certificate/WSS | Not attempted | No certificate, fingerprint, TLS handshake or WebSocket session. |
-| Capability handoff | Not attempted | No token/capability generated or returned; no secret was requested or persisted. |
-| Application command/pong | Not attempted | No nonce, ping request, pong or server receipt. |
-| Second session/IP comparison | Not run | First session never existed. |
-| Teardown | Not applicable | No Kaggle resource or listener was created; nothing to stop/cancel. |
+| Create a CLI fixture file | **PASS** | Wrote and read back 53 bytes in the attached Python execution environment. |
+| File digest | **PASS** | SHA-256 `3bacc1f46bebfd413e7f38bb0c392ff6a4ca233684bcb853c2c56c0d84f4553e`. Readback bytes matched. |
+| Separate CLI subprocess | **FAIL / TIMEOUT** | `subprocess.run([sys.executable, <temporary cli.py>], timeout=2)` raised `TimeoutExpired`; elapsed 2.018 s. No process exit code or expected stdout was received. Interpreter path reported by the exception: `/opt/pyvenv/bin/python`. |
+| Outbound TCP | **FAIL / CONNECTION REFUSED** | `socket.create_connection(("1.1.1.1", 443), timeout=2)` raised `ConnectionRefusedError: [Errno 111] Connection refused` in 0.002 s. |
+| TLS/WSS | **Not reached** | TCP connection did not establish, so no TLS handshake, certificate verification or WebSocket attempt occurred. |
+| Execution facility network contract | **Unavailable** | The Python execution facility's declared environment contract says Internet access is disabled. |
 
-## 5. ChatGPT execution-environment offline preflight
+Exact UTC observations:
 
-The Python execution tool available in this conversation identified itself as Python **3.13.5**.
+- file write start: `2027-01-01T09:55:47.555Z`
+- file readback: `2027-01-01T09:55:47.557Z`
+- subprocess start: `2027-01-01T09:55:47.557Z`
+- subprocess timeout observed: `2027-01-01T09:55:49.575Z`
+- TCP probe start: `2027-01-01T09:55:49.575Z`
+- TCP refusal observed: `2027-01-01T09:55:49.577Z`
 
-- **File creation/readback: passed.** A temporary 96-byte Python CLI fixture was written and then independently found/read in the same Python execution environment. SHA-256: `8e3932cbf4f3ff98a6971a210481b9587b2b53ba716fe9d41a48af27c0c12103`.
-- **Separate CLI process: unverified.** Attempted to run that fixture with `/opt/pyvenv/bin/python` via `subprocess.run`; the call raised `TimeoutExpired` after the configured 5-second timeout. There is no successful process exit/output receipt. Do not treat this as a CLI execution pass.
-- **Outbound TCP/TLS/WSS: not tested.** The Python execution environment's tool contract explicitly states that Internet access is disabled. No external socket request was attempted, both because the Kaggle policy gate had not cleared and because the environment provides no enabled Internet path. No inference about Kaggle inbound reachability is possible.
-- **Runtime classification:** this is not `FAIL_CHATGPT_RUNTIME` for the overall direct path, because the required live download/connect stage was not lawfully attempted. Local process execution remains unresolved; external network access is unavailable in this Python tool environment.
+This is sufficient to stop before creating a Kaggle listener: the required ChatGPT-side client runtime cannot execute the downloaded CLI in a separate process or establish outbound TCP. No alternate executor was substituted. This is **`FAIL_CHATGPT_RUNTIME`**, not `FAIL_INGRESS`; no Kaggle server was listening and no inbound path was tested.
 
-No alternate executor was used. No DevCoveer, local user shell, browser extension, Kaggle MCP process or remote host was used as the CLI client.
+## 5. Stage-by-stage result
 
-## 6. Exact missing authority and support question
+| Stage | Result | Evidence / boundary |
+|---|---|---|
+| Kaggle policy / owner authority | **Owner-confirmed for the reviewed ML/DS WSS+PG model** | Owner reports manual account review and no objection from Kaggle administration. The correspondence was not attached, so provenance is explicitly owner-reported. |
+| Kaggle account identity | Not independently queried in this window | Expected account: `zigomaro`; no notebook operation occurred. |
+| Notebook creation | **Not attempted** | No new notebook was created; proposed slug `goal-memory-direct-ip-wss-lab-20270101` remains unused. |
+| Notebook version / run / session | **None** | No provider run/session ID or UTC session lifecycle exists. |
+| Interfaces / default route | Not observed | No notebook was started. |
+| Egress IP | Not queried | No public IP or port was discovered. |
+| Same-session IP stability | Not tested | No session existed. |
+| Inbound TCP/reachability to Kaggle | **Not tested** | No server bind or external ingress attempt. This is not an ingress failure. |
+| CLI served/downloaded | Not attempted | No download endpoint or server-side digest exists. |
+| ChatGPT local file preflight | **PASS** | 53-byte fixture write/read and SHA-256 above. |
+| ChatGPT CLI process preflight | **FAIL** | Subprocess timeout; no successful client process. |
+| ChatGPT outbound TCP | **FAIL** | Connection refused; Internet is disabled by environment contract. |
+| TLS/certificate/WSS | Not attempted | No server certificate, fingerprint, TLS or WSS receipt. |
+| Capability/token handoff | Not attempted | No token generated or returned; no secrets requested or persisted. |
+| Ping/pong command exchange | Not attempted | No nonce, request, pong or server receipt. |
+| Second notebook session | Not run | First notebook session never existed. |
+| Teardown | Not applicable | No Kaggle session or listener was created. |
 
-**Missing authority:** written, authoritative Kaggle confirmation (or an explicit current policy provision) that permits this precise one-off use of Kaggle notebook compute as an externally reachable public TCP listener.
+## 6. Terminal classification and interpretation
 
-Suggested question to Kaggle Support, to be sent through the authenticated Kaggle support channel:
+**Terminal classification: `FAIL_CHATGPT_RUNTIME`.**
 
-> Under the current Kaggle Acceptable Use Policy, is the following strictly one-time test permitted on a private Kaggle Python notebook owned by the account holder: a single session of at most 15 minutes; Internet enabled only through the supported Notebook setting; one process bound to one public-facing TCP port for at most 10 minutes; one external client controlled by the same account holder; HTTPS download of one tiny static self-contained CLI plus one TLS-verified WSS route at `/ws`; one one-use random capability; one fixed `ping`/matching `pong` exchange with frames/requests no larger than 8 KiB; no shell or arbitrary code execution by the client, no data browsing, no database, no persistent API, no proxy, relay, tunnel, port forwarding or third-party access; and immediate teardown? Does Kaggle explicitly permit this use under the AUP, and is unsolicited inbound TCP to a live notebook session's current public IP:port a supported networking capability? Please identify the applicable AUP provision or provide an explicit written determination for this exact test.
+The execution environment available to this Launcher conversation can create/read a local file but cannot complete the required CLI subprocess preflight and cannot establish outbound TCP. The platform tool contract explicitly disables Internet access. The exact client environment required by the task is therefore insufficient for direct-IP download and WSS execution.
 
-A favorable response must explicitly cover both **policy permission** and **technical support for unsolicited inbound TCP**. A generic statement that notebooks have Internet access or a session IP is insufficient. No support request was sent by this task.
+Do **not** reinterpret this as:
+- `FAIL_INGRESS`: Kaggle ingress was not tested;
+- `PASS_DIRECT`: no CLI download, TLS, WSS or ping/pong occurred;
+- a Kaggle policy violation: the owner reports that the WSS+PG ML/DS model was manually reviewed and did not draw administration objection;
+- a persistent-hosting acceptance: no durable service/PG behavior was tested.
 
-This question concerns only the bounded one-off test. It does **not** request or imply permission for a persistent MCP/API service, PostgreSQL, a daemon, or production hosting.
+## 7. Exact next action
 
-## 7. Closeout and next action
+A future repeat requires a Launcher conversation execution environment that can (a) create and execute a local CLI process and (b) open outbound TCP/TLS/WSS connections. It must still be the actual ChatGPT execution environment, not DevCoveer, the browser, a local shell, Kaggle MCP or another remote executor. Once that prerequisite exists, re-check the current Kaggle session/account and run the bounded direct-IP test without any tunnel or relay. Resolve the current session IP afresh each time.
 
-- Terminal classification: **`BLOCKED_POLICY`**.
-- Kaggle notebook/provider run/session IDs: **none — not created**.
-- Listener/IP/port/certificate/token/request receipt: **none — not generated**.
-- No tunnel or tunnel-like alternative was used or considered as a fallback.
+## 8. Closeout
+
+- Final classification: **`FAIL_CHATGPT_RUNTIME`**.
+- Kaggle notebook/run/session/provider operation IDs: **none — not created**.
+- IP, port, interface/default-route facts, certificate, capability, CLI server digest, download, TLS/WSS, nonce, ping/pong and server receipt: **none — not generated**.
+- No second session or teardown was needed.
+- No tunnel or tunnel-like alternative was used.
 - No RKB/RKB-comments code, kernel, Dataset, database, credentials, token or runtime was accessed.
 - No application code changed; **no code test applies**.
-- Durable IP redaction: no IP was discovered, so there is no transient IP to redact.
-- The next action is for the owner to obtain the exact written Kaggle Support determination above. Only after it explicitly clears both policy permission and inbound TCP support may a fresh bounded window reconsider notebook creation. A denied or non-answer leaves the lab blocked.
-- **GM-0514 remains `BLOCKED_OWNER` under GM-0579.** This one-off lab does not accept a product runtime, persistent Kaggle hosting, MCP endpoint, PostgreSQL, deployment or Goal Memory product outcome.
+- Durable IP redaction: no IP was discovered.
+- **Persistent hosting:** GM-0514 remains `BLOCKED_OWNER` under GM-0579 pending the separate live target/serving/storage/recovery evidence and owner decision. This bounded lab does not accept a deployed Goal Memory runtime, PostgreSQL service, MCP endpoint or product outcome.
 
-**Evidence boundary:** policy/source analysis and a limited offline local-runtime preflight only. No live Kaggle/provider execution or network ingress test occurred.
+**Evidence boundary:** owner-reported administrative clearance for the WSS+PG ML/DS model; current public Kaggle policy/docs review; ChatGPT-side local Python preflight. No live Kaggle session, inbound connection, CLI/WSS exchange, PostgreSQL, deployment or production acceptance was performed.
