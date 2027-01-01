@@ -5255,3 +5255,31 @@ After this Worklog/register update is committed, fetch the exact new main and re
 
 
 **Canonical publication receipt:** canonical `main` advanced from `c55970ed299a57cdec9490d90fc7a654414ba223` to `b205b8422438a0979de416937e5272e6a783d5bf` through an expected-head-guarded, non-force Git ref update (`update_ref` returned success). Readback verified `main` equality, parent/main ancestry (ahead 1 / behind 0), tree `39c45d4e0e1370a1ba06552477b144dbd2675382`, register blob `3197847901d4712df5dedfbc81a73b5e8a380987`, and this Worklog blob `8d31cf4aaa39a0e6cea14baf1167ac6503c8d42e`. DevCoveer `git_fetch` operation `op_7621264c28a2cbcef686a767` and `remote_head` both agreed with the new main; canonical dirty checkout remained unchanged.
+
+
+## Worklog Entry 0228 — 2027-01-01 — GM-0015 verified-principal resolver regression
+
+**Launcher and canonical state**
+- Launcher job: `b63d884f-ba4f-4354-9aa9-71fac5e2b07a`; window started through ChatGPT Task Launcher.
+- Repository: `onedayonemasterpiece/goal-memory-mcp`, default branch `main`. Fresh DevCoveer fetch operation `op_bdc5188367a96274db4aafec` confirmed `origin/main=add2da4f8607efe0d58f3844de1fb8d8fd30e753`; GitHub branch readback confirms `protected=false`, and repository permissions include `push=true`.
+- Canonical physical checkout was preserved, not used for writes: `/home/dev/projects/goal-memory-mcp`, branch `chatgpt/gm0204-health-readiness-20261229`, HEAD `946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`, six tracked modifications, four untracked files, digest `3a61ab97f4286ffc31dfc808ad5e2abd12647df445884c8fd500d076e1f49e9f`. No reset, stash, clean, switch or overwrite.
+- Mandatory pre-change skill: `onedayonemasterpiece/codex-devcoveer-mcp/main/skills/devserver-simplicity/SKILL.md`, blob `dbc6271eecf2ba12a261bdcf6f009424cc432412`. Applied: reuse existing Goal Memory database and read-only identity boundary; no second identity store, provider fallback, service, queue or retry layer.
+
+**Task selection and source correction**
+- Selected `GM-0015` (P0 CHECKPOINTED), after confirming current register and Worklog. `GM-0206` is P0 CHECKPOINTED; `GM-0524` is P0 OPEN behind its explicit P0 dependencies. Existing `GM-0308` has a separate owner/Handoff and was not touched.
+- Current `main` already contains `PostgreSQLPrincipalResolver` in `runtime.py` and lookup-only `read_principal_ref` in `postgres.py`. The older GM-0525 analysis statement that no concrete resolver existed is historical and superseded; this window corrected that conclusion rather than reimplementing it.
+- Exact main-source checks: `runtime.py` blob `c10041cb9b23dc421dc3579a56731a1a57bc9bb2`; `tests/test_principal_resolver.py` blob `4729f7c71de40c53b5af0380abfa7ae74be8f5de`; `pyproject.toml` blob `0a3ae86725c618f1cebbd7b03f9732f092c278e7`. The full Handoff `postgres.py` blob differed from current main, so no whole-file identity is claimed; the exact `read_principal_ref` function body was independently fetched from both and compared byte-for-byte, with an exact match.
+
+**Test workspace and receipt**
+- Reused only for read/test execution an already-existing isolated Handoff `src_aefb5c4e50832e6e458ee74a`, HEAD `87fdce4b1ec5eb4b981e4b868c81a3c33224d1fa`. Its Git state showed one unrelated existing modification to `tests/test_runtime_readiness.py`; that file was not read for this test or changed. Before and after the test, HEAD and tracked-workspace digest were identical: `62790b1438b97668556c2846f6d552f077df6b74701316bc3273f65a5fac9064`.
+- Command: `python -m unittest test_principal_resolver -v` from `tests/`, `PYTHONPATH=../src`, system Python. Result: **6/6 PASS**, exit 0, 0.257 s; DevCoveer job `job_56d5282ea7fd0218a328c2f1`, launch operation `op_86bf9023932046c116199b91`.
+- Cases cover exact issuer/subject resolution via the read-only reader, unknown principal without creation, malformed/missing/untrusted identity without DB access, sanitized database failures, duplicate/malformed principal row denial, and refusal to resolve using a writer pool. These are synthetic transaction doubles, not PostgreSQL tests.
+
+**Material findings and dispositions**
+- The current `src/goal_memory_mcp/migrations/` directory contains only `0001_runtime_identity.sql`, `0002_goal_records.sql`, `0003_runtime_data_directory.sql`, and `0004_memory_entries.sql`; current repository search found no `CREATE TABLE goal_memory.principals`. The source resolver is present, but its canonical principal relation and tenant/project membership/receipt bootstrap are not yet in the migration set. This is already covered by `GM-0524`; no new child task or duplicate register was warranted.
+- Provider-specific production `TokenVerifier` and operator-selected initial-owner identity input remain unconfigured/UNKNOWN under `GM-0015`; least-privilege target-role grants and live ACL/query evidence remain under `GM-0206`. The new focused tests do not establish any live PG, persistence, Kaggle, deployment or readiness property.
+- A fresh Source Handoff staging attempt `op_a683d888f74b5f25d1359089` failed during existing-key validation with `side_effects_started=false`, `rollback_verified=true`; operation readback confirms no workspace was created and no files changed. The unrelated historical validation operation `op_39cd3516224d978c931202ed` remains `outcome_unknown`; it was not replayed. Existing unique Handoffs and the dirty root checkout were preserved. No new infrastructure or follow-up task is justified by this staging-key collision; the focused test ran in the existing isolated Handoff.
+
+**Window outcome and next task**
+- Focused synthetic resolver regression completed and its evidence is recorded here and in the canonical register. No application source changed. `GM-0015` remains P0 CHECKPOINTED / NOT ACCEPTED; `GM-0524` remains P0 OPEN; `GM-0206` remains P0 CHECKPOINTED. Overall Goal remains active/incomplete (`goal_done=false`).
+- Next: continue the existing P0 runtime/PG implementation only when the selected authentication adapter/target identity and exact deployment pins are available; otherwise advance independently runnable local work without treating mock results as target acceptance.
