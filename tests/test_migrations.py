@@ -60,6 +60,29 @@ class FakeDatabase:
             raise
 
 
+class LostCommitAcknowledgementDatabase(FakeDatabase):
+    """Synthetic fake that commits, then loses the client acknowledgement once."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.lose_next_commit_ack = True
+
+    @contextmanager
+    def transaction(self):
+        rows_before = [dict(row) for row in self.rows]
+        statements_before = list(self.statements)
+        try:
+            yield FakeTransaction(self)
+        except Exception:
+            self.rows = rows_before
+            self.statements = statements_before
+            raise
+        else:
+            if self.lose_next_commit_ack and len(self.rows) > len(rows_before):
+                self.lose_next_commit_ack = False
+                raise ConnectionError("synthetic commit acknowledgement lost")
+
+
 class MigrationTests(unittest.TestCase):
     def write(self, directory: Path, name: str, sql: str) -> None:
         (directory / name).write_text(sql, encoding="utf-8")
@@ -85,6 +108,38 @@ class MigrationTests(unittest.TestCase):
                 if "goal_memory.items" in statement
             ]
             self.assertEqual(len(migration_sql), 2)
+
+    def test_lost_commit_ack_is_unknown_then_reconciled_from_ledger(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            directory = Path(temp_dir)
+            self.write(directory, "0001_initial.sql", "CREATE TABLE goal_memory.items (id INT);")
+            database = LostCommitAcknowledgementDatabase()
+
+            with self.assertRaises(MigrationExecutionError) as raised:
+                apply_migrations(database, directory)
+
+            self.assertIn("commit outcome is unknown", str(raised.exception))
+            self.assertIn("reconcile the schema migration ledger", str(raised.exception))
+            self.assertNotIn("rolled back", str(raised.exception))
+            self.assertEqual([row["version"] for row in database.rows], [1])
+            migration_sql = [
+                statement
+                for statement in database.statements
+                if "CREATE TABLE goal_memory.items" in statement
+            ]
+            self.assertEqual(len(migration_sql), 1)
+
+            resumed = apply_migrations(database, directory)
+
+            self.assertEqual(resumed.current_version, 1)
+            self.assertEqual(resumed.applied_versions, ())
+            self.assertEqual([row["version"] for row in database.rows], [1])
+            migration_sql = [
+                statement
+                for statement in database.statements
+                if "CREATE TABLE goal_memory.items" in statement
+            ]
+            self.assertEqual(len(migration_sql), 1)
 
     def test_checksum_drift_is_refused_before_any_new_migration(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
