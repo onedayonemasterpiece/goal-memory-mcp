@@ -1,10 +1,21 @@
 """Pure tests for the additive Kaggle WSS Nginx route renderer."""
 from __future__ import annotations
 
+import base64
+import hashlib
+from pathlib import Path
+import socketserver
+import threading
 import unittest
 
 from scripts.install_goal_memory_mcp_lab import ROUTE as HTTP_ROUTE
-from scripts.upgrade_goal_memory_mcp_lab_wss import WSS_MARKER, WSS_ROUTE, render_wss_edge
+from scripts.upgrade_goal_memory_mcp_lab_wss import (
+    WS_PROTO_REQUIREMENT,
+    WSS_MARKER,
+    WSS_ROUTE,
+    render_wss_edge,
+    verify_websocket_upgrade,
+)
 
 
 BASE = """worker_processes auto;
@@ -23,6 +34,34 @@ http {
     }
 }
 """
+
+
+class _HandshakeHandler(socketserver.BaseRequestHandler):
+    def handle(self) -> None:
+        request = bytearray()
+        while b"\r\n\r\n" not in request:
+            chunk = self.request.recv(1024)
+            if not chunk:
+                return
+            request.extend(chunk)
+        lines = bytes(request).decode("latin-1").split("\r\n")
+        headers = {}
+        for line in lines[1:]:
+            name, separator, value = line.partition(":")
+            if separator:
+                headers[name.strip().lower()] = value.strip()
+        key = headers["sec-websocket-key"]
+        accept = base64.b64encode(
+            hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")).digest()
+        ).decode("ascii")
+        response = (
+            "HTTP/1.1 101 Switching Protocols\r\n"
+            "Upgrade: websocket\r\n"
+            "Connection: Upgrade\r\n"
+            f"Sec-WebSocket-Accept: {accept}\r\n"
+            "\r\n"
+        ).encode("ascii")
+        self.request.sendall(response)
 
 
 class RenderWssEdgeTests(unittest.TestCase):
@@ -58,6 +97,32 @@ class RenderWssEdgeTests(unittest.TestCase):
     def test_refuses_when_the_existing_lab_prefix_is_missing(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "Existing exact Lab HTTP route not found"):
             render_wss_edge("http { server { server_name identity.kenigevents.ru; } }")
+
+    def test_websocket_upgrade_probe_sends_valid_rfc6455_handshake(self) -> None:
+        token = "synthetic-token-" + "x" * 48
+        server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), _HandshakeHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            result = verify_websocket_upgrade(
+                "127.0.0.1", server.server_address[1], "/kaggle/ws", token, tls=False
+            )
+            self.assertEqual(result["status"], 101)
+            self.assertTrue(result["accept_verified"])
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def test_websocket_server_backend_is_declared_for_both_lab_install_paths(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
+        installer = (root / "scripts/install_goal_memory_mcp_lab.py").read_text(encoding="utf-8")
+        upgrader = (root / "scripts/upgrade_goal_memory_mcp_lab_wss.py").read_text(encoding="utf-8")
+        self.assertIn(WS_PROTO_REQUIREMENT, pyproject)
+        self.assertIn(WS_PROTO_REQUIREMENT, installer)
+        self.assertIn(WS_PROTO_REQUIREMENT, upgrader)
+        self.assertIn("uvicorn.protocols.websockets.wsproto", upgrader)
 
 
 if __name__ == "__main__":
