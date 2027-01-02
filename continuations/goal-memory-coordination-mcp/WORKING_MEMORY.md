@@ -6382,3 +6382,34 @@ After this Worklog/register update is committed, fetch the exact new main and re
 - Disposition: the finding is covered by existing GM-0580's explicit physical-worktree inventory and ownership-crosswalk scope. No new stable GM-XXXX is justified. GM-0015 and GM-0587 ownership/evidence remain separate; GM-0588 retains the unrelated Kaggle interactive-session API gap. No task status was promoted, no source/test code was edited, and no automated test was claimed.
 - Next action / authority boundary: request owner authorization for a minimal change to the existing DevCoveer read-only project_probe.worktree_list surface (or provide an already approved complete list API), then test against a fixture with more than 30 registered worktrees and verify full bounded readback. Keep the existing single source of truth; do not add another inventory store/service. Until authorization and verification, preserve all uncertain physical worktrees, branches and Handoffs. Overall Goal remains goal_done=false.
 
+
+
+## Worklog Entry 0292 — 2027-01-02 — GM-0554 review-route reconciliation and P0 readiness check
+
+**Launcher / Goal.** Launcher job `8a3f632d-a46d-4013-aa65-32861ec1d6da`, main lane. This window does not complete the persistent Goal; `goal_done=false`.
+
+**Canonical source and workspace safety.**
+- Repository: `onedayonemasterpiece/goal-memory-mcp`, default branch `main`; canonical main and `origin/main` both read as `d96574336bcb7d6502f5d183ad85f4744eb7d6d4` before this Worklog append.
+- Physical checkout: `/home/dev/projects/goal-memory-mcp`, branch `chatgpt/gm0204-health-readiness-20261229`, HEAD `946c486d8d6031bdd6d0a246f5ed0b205b5d22ef`. Six tracked modifications and untracked evidence files remained present. No reset, stash, clean, checkout, or source/test edit was performed.
+- Required engineering skill read: `onedayonemasterpiece/codex-devcoveer-mcp@main/skills/devserver-simplicity/SKILL.md`, blob `dbc6271eecfba12a261bdcf6f009424cc432412` (source commit `2afb4d7dde0417386d7e553196c61553cf406ede`). Applied the existing-infrastructure/minimal-change rule; no code or fallback layer was added.
+
+**Current selection evidence.**
+- Canonical register blob before this append: `65fc32faef69c0b0b856e7e1ebae127fd6752b3b`; 147 Task rows. Dependency scan found no P0 or P1 `READY` Tasks: 27 P0 and 28 P1 `OPEN` Tasks all have at least one prerequisite not `ACCEPTED`.
+- DevCoveer `work_list` returned a complete 16/16 Work inventory. GM-0580 remains the active operational Work `work_2de73b68423299cac7f9a2c8` (revision 64); GM-0015 Work `work_838002d457957c64c8e35480` remains waiting for GM-0580 to supply and bind a safe exact-current-main workspace; GM-0587 Work `work_d0a06aa8fa13973694adf912` remains waiting for a Handoff-bound continuation. No Work was rebound.
+- The incomplete physical worktree inventory is still the known GM-0580 issue: current `project_probe.worktree_list` returns 30 entries with `complete=false`; its public typed schema offers no pagination. Worklog Entry 0291 already source-pinned the cause to `codex-devcoveer-mcp` commit `2afb4d7dde0417386d7e553196c61553cf406ede`, blob `c8c4dcaa453324abdf71873fdf7a573691298aea`, whose probe truncates at 30 records/16 KiB. No supported complete alternate was found in the current DevCoveer contract.
+
+**GM-0554 independent review attempts (candidate unchanged).**
+- Candidate `docs/design/role-vs-task-action-selection-contract.md` was fully re-read from current main, blob `f66273490a5d9ac32384b8658f82f4a7b8e5266a`. The current-main owner requirement §10.5 and supporting accepted contracts were re-read and supplied in a read-only evidence bundle (66,672 characters; `provided_only`).
+- GPT-6.1 Sol High request key `gm0554-gpt61solhigh-20270102-main-d965743` was rejected before dispatch: `Codex model is unavailable: gpt-6.1-sol`.
+- Claude Opus 5.5 `provided_only` consultation request key `gm0554-claude-opus-20270102-main-d965743`, task `dvt_cbeb0864a40a4146b5001e5f408a3c69`, terminated `Claude consultation: failed.`; no verdict or review artifact was returned.
+- A custom Kimi K3.1 Pro / Qwen4 35B council override was rejected before job creation as `Unsupported direct NVIDIA council model`. The supported pro preset did dispatch as task `dvt_107c9a59833d477b88a4516597a5897e`, but terminal readback is `failed/all_participants_failed`: Kimi K3 and DeepSeek V4.1 Flash each returned `provider_error`, each used 0 inference calls, and actual NVIDIA usage was 0. No review output or verdict exists.
+- **Conclusion:** no independent ACCEPT/AMEND/REVISE verdict was obtained. GM-0554 remains P0/CHECKPOINTED; no conditional `action.next` implementation child is created. All route failures are covered by GM-0554 itself; no duplicate Task is warranted.
+
+**Disposition and verification boundary.**
+- Physical worktree-list truncation and the missing complete inventory contract remain covered by GM-0580 (Entry 0291); no new Task ID.
+- Independent architecture review failures remain covered by GM-0554; no new Task ID and no implementation before ACCEPT.
+- No source code, tests, PostgreSQL, Kaggle, BGE, deployment, recovery, or ChatGPT MCP connection operation was run in this window. No local/mock or provider success is claimed.
+
+**Next safe action / owner boundary.**
+- The remaining GM-0580 inventory step requires either an already-supported complete physical worktree listing API or owner authorization for a minimal read-only correction to `onedayonemasterpiece/codex-devcoveer-mcp` `project_probe.worktree_list`, with a distinguishing fixture proving more than 30 entries are returned completely. This is a separate repository/service contract, not part of Goal Memory's canonical source, so no change was made without that authority.
+- After the complete inventory is available, reconcile exact Work/Handoff/worktree ownership and release a clean exact-current-main workspace for GM-0015. Keep GM-0554 checkpointed until a working owner-permitted independent reviewer returns a visible verdict.
