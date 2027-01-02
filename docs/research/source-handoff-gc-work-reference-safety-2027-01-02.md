@@ -5,7 +5,7 @@
 **Parent:** GM-0580  
 **Status:** Accepted research finding; implementation is not authorized by this task  
 **Canonical Goal Memory base inspected:** `5e3f7f79879a5bb81be5b013a1bd320390f2a2af`  
-**External source inspected:** `oned ayonemasterpiece/codex-devcoveer-mcp` main at `5db0939f3106af0a89aa021fd004b04fb40e84c8`
+**External source inspected:** `onedayonemasterpiece/codex-devcoveer-mcp` main at `5db0939f3106af0a89aa021fd004b04fb40e84c8`
 
 > This is a source-backed design analysis. It contains no production code change, database write, Worktree cleanup, Source Handoff staging/GC, Kaggle action or live deployment claim. Proposed tests below are recipes, not executed tests.
 
@@ -33,7 +33,7 @@ Source links:
 - [Source Handoff implementation](https://github.com/onedayonemasterpiece/codex-devcoveer-mcp/blob/5db0939f3106af0a89aa021fd004b04fb40e84c8/runtime/source_handoff.py)
 - [Work persistence and recovery](https://github.com/onedayonemasterpiece/codex-devcoveer-mcp/blob/5db0939f3106af0a89aa021fd004b04fb40e84c8/runtime/process_recovery.py)
 - [Direct Ops canonical/worktree routing](https://github.com/onedayonemasterpiece/codex-devcoveer-mcp/blob/5db0939f3106af0a89aa021fd004b04fb40e84c8/runtime/direct_ops_gateway.py)
-- [Source Handoff lifecycle contract](https://github.com/onedayonemasterpiece/codex-devcoveer-mcp/blob/5db0939f3106af0a89aa021bf004b04fb40e84c8/docs/source-handoff-lifecycle.md)
+- [Source Handoff lifecycle contract](https://github.com/onedayonemasterpiece/codex-devcoveer-mcp/blob/5db0939f3106af0a89aa021fd004b04fb40e84c8/docs/source-handoff-lifecycle.md)
 - [Existing Source Handoff tests](https://github.com/onedayonemasterpiece/codex-devcoveer-mcp/blob/5db0939f3106af0a89aa021fd004b04fb40e84c8/tests/test_source_handoff.py)
 
 ## What the current implementation proves — and omits
