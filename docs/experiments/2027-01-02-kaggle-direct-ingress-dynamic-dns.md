@@ -138,6 +138,12 @@ This supports the conclusion that `34.13.195.46` is outbound-only from the teste
 
 v6 itself is not a full topology proof: its listener is plain HTTP on port 8765, not a Kaggle-hosted Streamable HTTP MCP endpoint on the final `/mcp` path and HTTPS route. Its result is a valid negative probe against that exact egress candidate only. Do not republish another identical 8765 listener.
 
+### Independent Kaggle platform evidence
+
+The Kaggle Product Feedback topic [Give Kaggle kernels real SSH access (topic 741257)](https://www.kaggle.com/discussions/product-feedback/741257) was created **2026-09-14**. The first message states that there is no way to SSH directly into a running Kaggle kernel and that Kaggle's `jupyter-proxy` URLs carry only HTTP/WebSocket traffic for the notebook server. Kaggle staff replied on **2026-09-15**, distinguishing the Jupyter-protocol integration from treating a Notebook as a raw compute server. This is platform evidence consistent with the observed inbound TCP failures.
+
+Kaggle's published Python image requirements include `jupyter_server_proxy`, and the Jupyter Server Proxy project documents HTTP/WebSocket proxying to local ports through a path like `/proxy/{port}`. This is a Kaggle/Jupyter-managed HTTP application path, not a public IP or raw inbound TCP port. It is a different topology from the requested A-record-to-runtime-IP design. It may be evaluated separately only if the owner elects to consider that change; it must not be silently presented as proof of direct ingress.
+
 **Next discriminating check:** once v6 completes naturally, inspect Kaggle/GCE runtime metadata (if available) for a distinct instance-assigned external address. Do not assume the address returned by public IP echo services is also an ingress address. If a distinct address exists, use the same-runtime listener to probe it. If no instance-assigned ingress address exists and all inbound candidates fail, the proposed direct Kaggle data plane is not available in this runtime environment; DNS and authentication cannot repair that network boundary.
 
 ## 6. Required implementation sequence
