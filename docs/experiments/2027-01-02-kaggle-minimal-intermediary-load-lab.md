@@ -115,7 +115,7 @@ The following checks were executed through the project-routed DevCoveer Kaggle C
 
 The Kaggle MCP connector's separate `create_notebook_session` attempt previously returned `Unauthenticated`; it does not share the DevCoveer CLI profile. The ordinary Python runner's credential absence is also not a failure of the CLI profile. No credential extraction, browser-cookie reuse or auth workaround was attempted.
 
-Current Lab runtime readback during this window: `kaggle_worker_connected=false`, `pending_acknowledgements=0`, `last_sequence=0`, `max_payload_bytes=8192`, `payload_storage=memory_only`, `production_goal_memory_connected=false`, `postgres_connected=false`, `rkb_connected=false`. There is no attached worker to benchmark in the present Lab state.
+Current Lab runtime readback during this window: build SHA `4c5773d6ea48c60bc2fb92c50f9770b91e0d77ee`; `kaggle_worker_connected=false`, `worker_connection_generation=null`, `pending_acknowledgements=0`, `last_sequence=0`, `max_payload_bytes=8192`, `payload_storage=memory_only`, `delivery_unknown=false`, `production_goal_memory_connected=false`, `postgres_connected=false`, `rkb_connected=false`. This is a later/current Lab build than the E2E run's recorded build SHA `4c2a094c1be1070adf41a4aaa2893536460cd54a`; do not conflate their versions. There is no attached worker to benchmark in the present Lab state.
 
 Detailed preparation and the exact six-step live acceptance protocol are in [the Jupyter Proxy lab report](./2027-01-02-kaggle-jupyter-proxy-mcp-lab.md).
 
