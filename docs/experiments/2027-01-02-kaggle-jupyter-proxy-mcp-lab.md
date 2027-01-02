@@ -1,7 +1,7 @@
 # Kaggle Jupyter Proxy → local MCP — one-off feasibility lab
 
 **Date:** 2027-01-02  
-**Status:** PREPARED / BLOCKED BEFORE SESSION CREATION — the DevCoveer Kaggle CLI profile is authenticated and works for notebook operations, but the exposed CLI command surface has no interactive Jupyter-session create command. No Kaggle interactive session, proxy URL, listener or MCP request was created by this experiment. This is a tooling-boundary blocker, not a negative result for the Kaggle Jupyter Proxy route.  
+**Status:** PREPARED / BLOCKED BEFORE SESSION CREATION — source inspection confirms a technically viable Jupyter Server Proxy → local MCP path, but the exposed DevCoveer Kaggle CLI does not invoke Kaggle's separate CreateKernelSession API. No interactive session, session URL, listener or external MCP request has yet been created. This is a narrow control-plane tooling blocker, not a negative result for the proxy route.  
 **Canonical repository:** `onedayonemasterpiece/goal-memory-mcp`, branch `main`  
 **Scope:** one temporary, private, CPU-only Kaggle Jupyter Server session; test its native Jupyter Proxy path to a loopback-only MCP endpoint.  
 **Explicitly separate from:** [direct IP/DNS experiment](./2027-01-02-kaggle-direct-ingress-dynamic-dns.md), [direct-IP ChatGPT CLI/WSS lab](./kaggle-direct-ip-chatgpt-cli-wss-lab-20270101.md), and [DevCoveer WSS bridge experiment](./2027-01-01-chatgpt-kaggle-wss-direct-transport-e2e.md).
@@ -27,7 +27,7 @@ Kaggle Jupyter Proxy (provider-managed; session URL contains a secret)
 temporary Streamable HTTP MCP endpoint at /mcp
 ```
 
-This route uses Kaggle's provider-managed HTTP/WebSocket proxy. It is **not** direct TCP to a Kaggle public IP and is not the requested direct-IP/DNS topology. It does not put DevCoveer in the application data path. A successful lab would prove only a session-scoped Kaggle Proxy → local MCP route, not a stable permanent endpoint, Kaggle AUP approval for persistent MCP/PG hosting, production authorization, or Goal Memory/PostgreSQL readiness.
+This route uses Kaggle's provider-managed HTTP/WebSocket proxy. It is **not** direct TCP to a Kaggle public IP and is not the direct-IP/DNS topology. It does not put DevCoveer in the application data path. No third-party tunnel or relay provider is in scope. A successful lab would prove only a session-scoped Kaggle Proxy → local MCP route, not a stable permanent endpoint, Kaggle AUP approval for persistent MCP/PG hosting, production authorization, or Goal Memory/PostgreSQL readiness.
 
 No service account, production OAuth, persistent registration API, DNS mutation, DevCoveer application relay, RKB connection or production PG operation is part of this test.
 
@@ -37,10 +37,15 @@ Kaggle's [Notebook documentation](https://www.kaggle.com/docs/notebooks) describ
 
 The Kaggle image used by the earlier v7 notebook contained `jupyter-server-proxy` version `4.6.1`. Jupyter Server Proxy's documented local-app route is of the form `/proxy/{port}`; this is HTTP/WebSocket application proxying by the Jupyter Server, not raw TCP ingress to the container.
 
+Source inspection of upstream Jupyter Server Proxy confirms that its handler supports HTTP and WebSocket forwarding. The HTTP handler rewrites `/proxy/8765/mcp` to `/mcp` at the local app. It buffers ordinary HTTP requests and responses; only an exact `Accept: text/event-stream` header selects progressive SSE flushing. MCP Streamable HTTP clients normally advertise both `application/json` and `text/event-stream`, so that combined Accept header selects the buffered path. The current Goal Memory Lab MCP app already uses `json_response=True` and `stateless_http=True`; keep JSON responses for the first direct-proxy test to avoid SSE buffering. Verify actual MCP POSTs, not just `/healthz`.
+
+The generic proxy also has a WebSocket path, but MCP Streamable HTTP does not require WebSockets for this test: its request is HTTP POST and its response can be a single JSON object.
+
 References:
 - Kaggle: [Getting Started / Notebooks — Kaggle Jupyter Server](https://www.kaggle.com/docs/notebooks).
 - Kaggle: [Notebook editor and Jupyter Server panel](https://www.kaggle.com/code/welcome).
-- Jupyter Server Proxy: [documentation](https://jupyter-server-proxy.readthedocs.io/).
+- Jupyter Server Proxy: [arbitrary-port documentation](https://jupyter-server-proxy.readthedocs.io/en/latest/arbitrary-ports-hosts.html), [HTTP/WebSocket handler implementation](https://github.com/jupyterhub/jupyter-server-proxy/blob/b6ebc256e03df70bc426dd06bafac5b893b56e7a/jupyter_server_proxy/handlers.py), [WebSocket handler mixin](https://github.com/jupyterhub/jupyter-server-proxy/blob/b6ebc256e03df70bc426dd06bafac5b893b56e7a/jupyter_server_proxy/websocket.py).
+- MCP Streamable HTTP: [transport specification](https://modelcontextprotocol.org/specification/2026-07-28/basic/transports/streamable-http).
 
 ## 3. Correct DevCoveer → Kaggle operating path
 
@@ -75,7 +80,17 @@ The following read-only help commands were executed through the same project-rou
 - `kernels push -h` supports batch Save & Run All / Quick Save, path, timeout and accelerator options. It does not expose an interactive-session option.
 - `config view` confirmed profile `zigomaro` and auth method `LEGACY_API_KEY`; the secret value was not emitted or copied.
 
-**Updated finding (2027-01-02):** the installed/project-routed Kaggle CLI command set supports notebook/version push, status, logs and output retrieval, but its `kernels -h` surface does not expose interactive `CreateKernelSession` or return a Jupyter `jupyterUrl`. Further source inspection found that the **official Kaggle Python SDK does implement this operation**: `KernelsApiClient.create_kernel_session()` calls `kernels.KernelsApiService.CreateKernelSession`, using generated `ApiCreateKernelSessionRequest` with endpoint `/api/v1/kernels/create-session/{slug}`. Source: [Kaggle SDK service implementation](https://github.com/Kaggle/kaggle-sdk-python/blob/0d773843bd91f26f34d1f61636ce4dec2f5a98c6/kagglesdk/kernels/services/kernels_api_service.py) and [request type](https://github.com/Kaggle/kaggle-sdk-python/blob/0d773843bd91f26f34d1f61636ce4dec2f5a98c6/kagglesdk/kernels/types/kernels_api_service.py). Therefore the earlier "no API operation exists" interpretation is rejected; the precise blocker is that the **currently exposed DevCoveer CLI wrapper does not invoke the SDK operation**, and the existing Kaggle MCP tool is unauthenticated in its separate connector context. A batch kernel run is not interchangeable with an interactive Jupyter Server session.
+**Updated finding (2027-01-02):** the official Kaggle Python SDK implements `KernelsApiClient.create_kernel_session()`, which calls `kernels.KernelsApiService.CreateKernelSession` using an `ApiCreateKernelSessionRequest` for an existing notebook slug. The generated endpoint is `/api/v1/kernels/create-session/{slug}`. Source: [Kaggle SDK service implementation](https://github.com/Kaggle/kaggle-sdk-python/blob/0d773843bd91f26f34d1f61636ce4dec2f5a98c6/kagglesdk/kernels/services/kernels_api_service.py) and [request type](https://github.com/Kaggle/kaggle-sdk-python/blob/0d773843bd91f26f34d1f61636ce4dec2f5a98c6/kagglesdk/kernels/types/kernels_api_service.py).
+
+The current DevCoveer Kaggle CLI cannot invoke it:
+- `kernels push --no-run` explicitly maps to `KernelExecutionType.QUICK_SAVE`.
+- Ordinary `kernels push` leaves `kernel_execution_type` unspecified, meaning Save & Run All, not Interactive.
+- The CLI's `kernels_push` function has no interactive-session option.
+- `CreateKernelSession` is a distinct SDK method, not a hidden `kernels push` flag.
+
+Sources: [official Kaggle CLI implementation](https://github.com/Kaggle/kaggle-cli/blob/main/src/kaggle/api/kaggle_api_extended.py), [CLI no-run behavior test](https://github.com/Kaggle/kaggle-cli/blob/main/tests/unit/test_kernels_push_no_run.py).
+
+The precise blocker is that the **currently exposed DevCoveer CLI wrapper does not invoke the SDK operation**. The official SDK operation exists, so this is not a Kaggle platform API absence. A batch kernel run is not interchangeable with an interactive Jupyter Server session.
 
 Separate, unsuccessful auth-context checks are recorded only to prevent repetition:
 - Kaggle MCP connector `create_notebook_session` returned `Unauthenticated`; this connector does not share the DevCoveer CLI profile.
@@ -112,6 +127,6 @@ Acceptance is only the complete external HTTP + MCP roundtrip to the same live K
 
 **Classification: BLOCKED_BEFORE_SESSION_CREATION.** The current DevCoveer Kaggle CLI profile is confirmed working for supported CLI commands, and the official Kaggle SDK exposes `CreateKernelSession`, but no currently available DevCoveer operation invokes that SDK method with the existing `zigomaro` principal. No session-scoped Proxy URL was obtained, no local listener was started, and no external Proxy or MCP request was made. The Jupyter Proxy route itself remains **UNTESTED**, not failed.
 
-Next exact action: expose a narrowly scoped operator call for the already-existing official SDK `CreateKernelSession` method through the current DevCoveer Kaggle control-plane surface, bound to the existing authenticated `zigomaro` profile, returning only the necessary session receipt and keeping the tokenized URL secret. No credential export, second auth store, service account, or permanent auth design is needed for this one-off proof. The current tool surface does not provide this call; implementing that control-plane addition requires explicit authorization. Once available, execute §6 and replace this blocked classification with the correlated HTTP/MCP receipt.
+Next exact action: expose the existing SDK `CreateKernelSession` operation through the current DevCoveer Kaggle control-plane surface, bound to the existing authenticated `zigomaro` profile, returning only the session ID while keeping the tokenized Jupyter URL private. This is a session-control call only; it does not carry application data. No credential export, second auth store or service account is part of this one-off proof. Then execute §6 and replace this blocked classification with the correlated HTTP/MCP receipt.
 
 The existing direct-IP conclusion and the GM-0583 direct-only restriction remain scoped to that experiment; this separate owner-requested Jupyter Proxy lab does not retroactively alter their evidence or result. GM-0579's persistent-host/AUP decision remains unresolved.
