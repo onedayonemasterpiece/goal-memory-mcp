@@ -176,6 +176,8 @@ The tokenized session URL is a secret. Do not print it, put it in a report, comm
 The official Kaggle Python SDK implements `KernelsApiClient.create_kernel_session()`, which calls `kernels.KernelsApiService.CreateKernelSession` using an `ApiCreateKernelSessionRequest` with an existing full notebook slug. Its endpoint is `/api/v1/kernels/create-session/{slug}`.
 
 The authenticated DevCoveer Kaggle CLI profile works for normal notebook operations, but its CLI surface does **not** expose this operation:
+- Root `kaggle -h` lists `competitions, datasets, kernels, models, files, forums, benchmarks, config, auth, quota, search`; there is no `sessions` command.
+- `kernels -h` lists `list, files, get, init, push, pull, output, status, logs, update, delete, topics`; there is no interactive-session command.
 - `kernels push --no-run` maps to `KernelExecutionType.QUICK_SAVE`.
 - Ordinary `kernels push` leaves the execution type unspecified, which the official CLI source documents as Save & Run; it does not request `INTER_ACTIVE`.
 - `CreateKernelSession` is a distinct SDK method, not a hidden `kernels push` flag.
@@ -207,6 +209,8 @@ The existing Lab implementation is not the fallback design. Source review of `sr
 - The worker bridge accepts a bounded payload as one complete byte string; it is not an end-to-end streamed HTTP proxy.
 
 A proper fallback therefore replaces the Lab tool-call path with one streaming ASGI reverse-proxy endpoint and a binary WSS stream protocol. Do not keep the current `send_payload` interface and just rename `payload_b64` to `payload`. Do not parse/re-serialize JSON-RPC at DevCoveer. The local MCP server in Kaggle handles the JSON-RPC body.
+
+Exact source locations in the audited Lab server blob `c8c7249f8ee5311b0fa9ecaf4d0b1e7d529c6a74`: Base64 WSS frame construction around lines 303–311; complete-body buffering in `RequestGuard` around lines 545–605; JSON/stateless MCP app construction around line 621. This is an implementation-level reason the old path cannot meet the relay requirement by a small field rename.
 
 Bound memory to approximately `in_flight_requests × chunk_size × directional_buffers`, not full payload size. A first lab target can use 64 KiB chunks, a small fixed number of in-flight requests and a one-message flow-control window per request; the actual concurrency and queue depth must be measured, not guessed. The ASGI layer must stream `Request.stream()` into WSS and stream worker response chunks back to the client, so it must not use the current whole-body `RequestGuard` for that route.
 
