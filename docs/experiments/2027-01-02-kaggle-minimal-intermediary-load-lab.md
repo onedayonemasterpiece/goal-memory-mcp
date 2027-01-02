@@ -117,6 +117,32 @@ The Kaggle MCP connector's separate `create_notebook_session` attempt previously
 
 Current Lab runtime readback during this window: build SHA `4c5773d6ea48c60bc2fb92c50f9770b91e0d77ee`; `kaggle_worker_connected=false`, `worker_connection_generation=null`, `pending_acknowledgements=0`, `last_sequence=0`, `max_payload_bytes=8192`, `payload_storage=memory_only`, `delivery_unknown=false`, `production_goal_memory_connected=false`, `postgres_connected=false`, `rkb_connected=false`. This is a later/current Lab build than the E2E run's recorded build SHA `4c2a094c1be1070adf41a4aaa2893536460cd54a`; do not conflate their versions. There is no attached worker to benchmark in the present Lab state.
 
+
+### 3.3 DevCoveer host baseline and observability gap
+
+Host probes were sampled on 2027-01-02 at `2027-01-02T01:03:01.213819Z` (host `DevCoveer2`):
+
+| Metric | Observation |
+|---|---:|
+| OS / kernel | Ubuntu 26.04 LTS / Linux 7.0.0-28-generic, x86_64 |
+| RAM total | 3,562,369,024 bytes |
+| RAM available | 1,765,597,184 bytes |
+| Swap total | 4,294,963,200 bytes |
+| Swap free | 1,664,466,944 bytes |
+| Load average (1 / 5 / 15 min) | 8.34 / 8.69 / 8.11 |
+| Host uptime at sample | 222,019 seconds |
+
+These are **whole-host** readings. They are not a process-level measurement of DevCoveer and are not an idle baseline: other host work contributes to them. They must not be used as evidence that one candidate topology consumed a given amount of CPU or RAM.
+
+The systemd inventory showed these relevant user units active at the time:
+- `codex-devserver-tunnel.service`
+- `devcoveer-public-mcp.service`
+- `goal-memory-mcp-lab.service`
+
+However, Direct Ops `host_probe.inventory` returned empty registered `services/logs/roots/health/runtimes` lists for this project. Targeted `service` and `process_tree` checks for the three exact units were denied with `target_denied: service is not registered`. Thus process-level CPU/RSS and per-service resource deltas are **currently unobservable through the registered host-probe surface**. This is an observability limitation, not evidence that the services are stopped (systemd reported them active).
+
+Do not add a new monitoring service just to fill this gap. Next measurement should use an existing permitted process/resource surface or an already-supported direct service registration; until then, report host-wide values separately and mark per-process DevCoveer CPU/RSS as `UNKNOWN`.
+
 Detailed preparation and the exact six-step live acceptance protocol are in [the Jupyter Proxy lab report](./2027-01-02-kaggle-jupyter-proxy-mcp-lab.md).
 
 ## 4. Measurement protocol for the next runs
