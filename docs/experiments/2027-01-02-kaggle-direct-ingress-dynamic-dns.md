@@ -1,7 +1,7 @@
 # Kaggle direct ingress, runtime registration and dynamic DNS — experiment log
 
 **Date opened:** 2027-01-02  
-**Status:** IN PROGRESS — direct ingress is NOT verified; permanent MCP URL is NOT operational.  
+**Status:** DIRECT IP/DNS ROUTE REJECTED for the tested Kaggle runtime — no instance-assigned public ingress address was found, outbound NAT candidates were not reachable inbound, and Kaggle documents only its Jupyter HTTP/WebSocket proxy ingress. No DNS update was performed; permanent MCP URL is NOT operational.  
 **Canonical repository:** `onedayonemasterpiece/goal-memory-mcp`, branch `main`  
 **Stable hostname under test:** `mcp-goal-memory.kenigevents.ru`  
 **Separation from prior experiment:** this is a different network architecture from [2027-01-01-chatgpt-kaggle-wss-direct-transport-e2e.md](./2027-01-01-chatgpt-kaggle-wss-direct-transport-e2e.md). The earlier report remains the WSS/MCP bridge result; it is not evidence for this experiment.
@@ -153,7 +153,18 @@ Downloaded v6 artifacts and SHA-256:
 - `ingress_probe_receipt.json` (1,471 bytes): `20d7ce3900155f4276735e071dfceefe2baf3c6f6d241cc12a0fb7d53e22f530`;
 - `gmlab-kaggle-ingress-20270102.log` (5,027 bytes): `da86c611dc03805ae132ee3a1cc41e7a8a76d187fb5ecdcb2796270cd431cffe`.
 
-v7 was then pushed successfully with source SHA `b60d9d80e0e44e344693790dac15eb697d89aa1c029c2130fcc14233970bf709`; it performs a bounded read-only check of GCE metadata for an instance-assigned external IP and inspects the installed Jupyter proxy package. Its latest observed state is `QUEUED`; no v7 runtime metadata has yet been obtained.
+v7 was pushed successfully with source SHA `b60d9d80e0e44e344693790dac15eb697d89aa1c029c2130fcc14233970bf709` and completed naturally. At `2027-01-02T00:12:09.308921Z`, it observed:
+- container hostname `61990b452ecc`, private IPv4 `172.19.2.2`, default gateway `172.19.2.1`;
+- `ipify` and `ifconfig` agreed on egress IP `35.194.145.80`;
+- `metadata.google.internal` did not resolve; requests to `169.254.169.254` timed out for all tested GCE metadata paths, including `network-interfaces/0/access-configs/0/external-ip`;
+- no separately assigned instance external IP was discovered;
+- `jupyter-server-proxy` package version `4.6.1` is installed in the Kaggle image/runtime.
+
+The v7 metadata receipt was downloaded and SHA-256 verified:
+- `kaggle_runtime_network_metadata.json` (2,835 bytes): `5281b51ed2b3bd9b93149164c8d16d44447458e858bbd83a8f4adcd913b8a4ca`;
+- `gmlab-kaggle-ingress-20270102.log` (4,888 bytes): `3d3345c505f3bdc0e1cd60e33e9de5ee9417a4228035b3ba6045c4e3545393a7`.
+
+A final DNS readback from DevCoveer at `2027-01-02T00:14:00Z` returned exactly `mcp-goal-memory.kenigevents.ru A 192.0.2.1`. No DNS record was changed.
 
 ### Independent Kaggle platform evidence
 
@@ -225,8 +236,17 @@ A successful TCP probe alone is partial progress, not the final result. Even a s
 - Keep credentials and tokens redacted; record only secret names/identifiers when necessary.
 - Do not claim a live URL or DNS installation while the record still points at `192.0.2.1`.
 
-## 9. Next action / checkpoint
+## 9. Final result / decision gate
 
-**Next exact action:** v7 is the only active follow-up and was last observed as `QUEUED`. Once it runs and completes, read `kaggle_runtime_network_metadata.json`. If the GCE metadata server provides a separate instance-assigned external IP, that address is the only remaining candidate worth a same-runtime ingress probe. If the external-IP field is absent/404 or metadata is unavailable and no other assigned public ingress address exists, stop the direct-IP/DNS hypothesis.
+**Direct Kaggle public-IP ingress hypothesis: REJECTED for this platform/runtime.** Evidence:
+1. v6 observed `34.13.195.46` as its current outbound source, but external HTTP/TCP probes to that address on ports 8765, 80 and 443 failed; the same DevCoveer probe source successfully reached unrelated public TCP/HTTPS controls.
+2. v6's active listener received zero external connections.
+3. v7 exposed only a private container address and outbound NAT egress `35.194.145.80`; the GCE metadata service was not available and no separate instance-assigned external IP was discovered.
+4. Kaggle staff's Product Feedback response from 2026-09-15 says running kernels do not provide raw direct SSH and Kaggle Jupyter-proxy URLs carry HTTP/WebSocket traffic to the notebook server. This aligns with the observed network behavior.
+5. The stable DNS A record remains `192.0.2.1`; no unverified address was written.
 
-**Current conclusion:** direct inbound reachability to the v6 egress source `34.13.195.46` failed on ports 8765, 80 and 443, while DevCoveer external connectivity passed its control probes. v6 demonstrated outbound HTTP/MCP only; it did not provide a Kaggle-hosted MCP endpoint. Kaggle staff evidence says the platform exposes notebook ingress via its Jupyter HTTP/WebSocket proxy rather than raw direct socket access. The requested direct-IP/A-record topology has therefore not passed and appears incompatible with the current Kaggle platform contract. The open Lab MCP edge-log approach is diagnostic only and is not the target architecture. The DNS record remains the TEST-NET placeholder `192.0.2.1`; no DNS change has been made.
+**What this does and does not establish:** this rejects the specific design “A record → Kaggle runtime's public IP → unsolicited direct HTTPS/TCP to its MCP listener” under the tested Kaggle environment. It does not reject the possibility of using Kaggle's own HTTP/WebSocket Jupyter proxy; that is a materially different topology, with per-session path/identity characteristics, and is not the direct-IP/DNS design requested here. It must not be silently substituted for this experiment.
+
+**Production security remains deliberately untouched:** no service account, durable registration API, OAuth setup, credential lifecycle or production endpoint was implemented. Those decisions are downstream of selecting a transport that can actually provide inbound reachability.
+
+**Final state:** direct data-plane path not proven and contradicted by live tests/platform evidence; ChatGPT has not connected to a Kaggle-hosted MCP endpoint; DNS unchanged; authentication not implemented; Goal Memory production/PostgreSQL readiness not tested.
