@@ -99,12 +99,19 @@ The following checks were executed through the project-routed DevCoveer Kaggle C
 - Executable: `/home/dev/.local/bin/kaggle`
 - Project cwd: `/home/dev/projects/goal-memory-mcp`
 - `kernels status zigomaro/gmlab-kaggle-ingress-20270102`: exit code `0`; result `KernelWorkerStatus.COMPLETE`.
+- Root `kaggle -h`: top-level commands are `competitions, datasets, kernels, models, files, forums, benchmarks, config, auth, quota, search`; no `sessions` command.
 - `kernels -h`: commands listed are `list, files, get, init, push, pull, output, status, logs, update, delete, topics`.
-- `kernels push -h`: options are `--path`, `--timeout`, `--accelerator`, `--no-run`; no interactive Jupyter-session creation operation is exposed.
+- `kernels push -h`: options are `--path`, `--timeout`, `--accelerator`, `--no-run`; no interactive Jupyter-session creation operation is exposed. The official SDK `CreateKernelSession` operation is separate.
 
 The Kaggle MCP connector's separate `create_notebook_session` attempt previously returned `Unauthenticated`; it does not share the DevCoveer CLI profile. The ordinary Python runner's credential absence is also not a failure of the CLI profile. No credential extraction, browser-cookie reuse or auth workaround was attempted.
 
 Current Lab runtime readback during this window: build SHA `4c5773d6ea48c60bc2fb92c50f9770b91e0d77ee`; `kaggle_worker_connected=false`, `worker_connection_generation=null`, `pending_acknowledgements=0`, `last_sequence=0`, `max_payload_bytes=8192`, `payload_storage=memory_only`, `delivery_unknown=false`, `production_goal_memory_connected=false`, `postgres_connected=false`, `rkb_connected=false`. This is a later/current Lab build than the E2E run's recorded build SHA `4c2a094c1be1070adf41a4aaa2893536460cd54a`; do not conflate their versions. There is no attached worker to benchmark in the present Lab state.
+
+Fresh live recheck at `2027-01-02T01:42:57Z`:
+- `goal-memory-mcp-lab.service`: `active/running` on DevCoveer.
+- `lab_info` build `4c5773d6ea48c60bc2fb92c50f9770b91e0d77ee`: worker `false`, connection generation `null`, pending ACKs `0`, last sequence `0`, max payload `8192`.
+- Kaggle worker `zigomaro/goal-memory-mcp-lab-kaggle-wss-worker-20270101`: `KernelWorkerStatus.CANCEL_ACKNOWLEDGED`.
+Thus the existing Base64 Lab worker path is currently detached and is not an available live transport to benchmark.
 
 
 ### 3.3 DevCoveer host baseline and observability gap
