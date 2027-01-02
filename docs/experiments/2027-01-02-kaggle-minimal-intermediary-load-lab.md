@@ -248,6 +248,35 @@ The currently exposed Kaggle MCP connector was also checked as a potential ChatG
 
 Result: the Kaggle MCP connector does not currently provide a usable direct route for this lab. Do not treat these connector errors as proof that Kaggle's own API or the Jupyter Proxy is unavailable.
 
+### 3.5.2 Cloudflare Tunnel from inside Kaggle
+
+A third-party ingress option was checked because it can eliminate DevCoveer without requiring a Kaggle public IP:
+
+```
+ChatGPT custom MCP client
+          |
+          v
+Cloudflare public hostname / edge
+          ^
+          | outbound QUIC or HTTP/2 tunnel
+          |
+cloudflared inside Kaggle
+          |
+          v
+127.0.0.1:<port> — Goal Memory MCP
+```
+
+Cloudflare documents that `cloudflared` initiates outbound-only connections to Cloudflare and supports HTTP/2 or QUIC transport; the origin does not need a publicly routable IP. This path carries application data through Cloudflare, not DevCoveer.
+
+Important constraints:
+- Cloudflare Quick Tunnels need no account, but produce a random `trycloudflare.com` hostname, have no uptime guarantee, allow at most 200 in-flight requests and **do not support Server-Sent Events (SSE)**.
+- Since Streamable HTTP MCP may use SSE for streaming responses/notifications, a Quick Tunnel is not accepted as a full MCP-compatible candidate without a specific non-streaming test. It is not a suitable persistent endpoint.
+- A named Cloudflare Tunnel provides a persistent hostname, but requires account/domain configuration and adds another externally operated proxy hop. This is extra infrastructure compared with Kaggle's own proxy or OpenAI Secure MCP Tunnel.
+
+Assessment: viable as a temporary or named third-party ingress if Kaggle's native proxy cannot support the needed HTTP/SSE behavior, but not the first speed candidate. DevCoveer payload load would remain zero. No Cloudflare tunnel or account was created.
+
+Sources: [Cloudflare Tunnel outbound connectivity and QUIC/HTTP2](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/), [Quick Tunnel limitations](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/), [Cloudflare tunnel transport parameters](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/run-parameters/).
+
 ### 3.6 Current route comparison (evidence status)
 
 | Route | DevCoveer carries application payload? | Expected path overhead | Current result |
@@ -257,6 +286,7 @@ Result: the Kaggle MCP connector does not currently provide a usable direct rout
 | OpenAI Secure MCP Tunnel → Kaggle local MCP | No | OpenAI queue + long-poll + response posting | Officially documented; current ChatGPT account/workspace access blocker; not live-tested |
 | Existing Lab MCP → Kaggle WSS | **Yes** | DevCoveer MCP processing + Base64 transforms + WSS | 3/3 ACK correctness proof; no speed benchmark; worker currently detached |
 | Direct Kaggle MCP connector | No DevCoveer data path in principle | Kaggle API tool request/response | Current connector denied `kernels.get`; create-session returned unauthenticated |
+| Cloudflare Tunnel from Kaggle | No | Cloudflare edge + outbound QUIC/HTTP2 tunnel | Quick Tunnel lacks SSE/stability; named tunnel adds another managed proxy |
 | Batch kernel push + output download | Only control/artifact operations, not a persistent relay | Kernel startup/poll/output retrieval | Suitable for bulk/offline jobs, not interactive request/response |
 
 **Working conclusion:** keep two zero-DevCoveer routes alive, with distinct roles: Jupyter Proxy is the first route to benchmark for lowest latency; Secure MCP Tunnel is the provider-supported alternative with explicit OpenAI queuing and payload limits. The existing DevCoveer-hosted WSS Lab is a fallback and a measurement baseline, not the target architecture. The next live discriminating test is Jupyter Proxy after exposing the official CreateKernelSession action through an already-authorized control-plane path; Secure Tunnel remains blocked on current account/workspace availability and Platform tunnel permissions.
