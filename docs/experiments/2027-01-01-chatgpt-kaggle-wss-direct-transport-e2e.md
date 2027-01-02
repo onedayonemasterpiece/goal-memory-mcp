@@ -38,7 +38,17 @@ The worker connected successfully before the three sends. The Lab reported `kagg
 4. For each invocation, inspect the tool response and its matching runtime ACK.
 5. After worker completion, retrieve `mcp_to_kaggle_receipt.json` as a separate audit artifact and independently recompute the recorded message byte counts and SHA-256 digests.
 
-The payload send calls themselves went through the MCP tool to the live WSS worker. DevCoveer/Kaggle CLI was used to publish/start the notebook and later retrieve the output artifact; it was **not** used to transfer the three test payloads.
+The payload send calls themselves went through the **DevCoveer-hosted Lab MCP service** and then the live WSS worker. Lab MCP was a user systemd service on DevCoveer2, listening at `127.0.0.1:7321`; thus DevCoveer was in the application data plane, not merely in Kaggle setup/readback. Its `send_payload` handler decoded the MCP Base64 argument, hashed the raw bytes, re-encoded them into the WSS JSON frame, sent the frame and awaited the Kaggle ACK. This corrects the earlier mistaken attribution.
+
+## DevCoveer resource receipt (added 2027-01-02)
+
+This successful send interval occurred inside process PID `2514157` belonging to DevCoveer2 user unit `goal-memory-mcp-lab.service` (unit start `2027-01-01T20:30:02Z`, unit stop `2027-01-01T21:27:23Z`). The systemd cgroup stop receipt reported:
+
+- CPU consumed: `11.627 s` over `3,443.484 s` elapsed lifetime (mean `0.3377%` of one logical core across the **whole lifetime**, not per payload).
+- Memory peak: `76.1 MiB`.
+- Swap peak: `56.5 MiB`.
+
+These totals include idle time, startup, WSS connection handling, MCP requests and other lab activity. They do not isolate the three successful sends. The three messages totaled 374 raw bytes and 504 Base64 characters. No service RX/TX byte counters, per-request CPU/timing or stage-specific latency were collected. Treat this as proof of DevCoveer involvement and a coarse unit-level resource receipt, not a throughput or per-message cost benchmark.
 
 ## Direct delivery evidence
 
