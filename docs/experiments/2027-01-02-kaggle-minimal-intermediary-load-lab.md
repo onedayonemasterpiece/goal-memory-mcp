@@ -165,6 +165,8 @@ Current live check at `2027-01-02T01:16:26Z`:
 - listener: `127.0.0.1:7321`.
 - `lab_info` build `4c5773d6ea48c60bc2fb92c50f9770b91e0d77ee`: `kaggle_worker_connected=false`, generation `null`, pending acknowledgements `0`, last sequence `0`, max payload `8192` bytes, production Goal Memory/PostgreSQL `false`.
 - The worker is currently detached, so the existing MCP send tool cannot presently be used for a live WSS throughput run.
+- A fresh project-routed `kaggle kernels status zigomaro/goal-memory-mcp-lab-kaggle-wss-worker-20270101` check returned `KernelWorkerStatus.CANCEL_ACKNOWLEDGED`; this is not an active worker.
+- The separate ingress-preparation notebook `zigomaro/gmlab-kaggle-ingress-20270102` returned `KernelWorkerStatus.COMPLETE`; it is a completed batch notebook, not an interactive Jupyter Server session.
 
 Source: [the original WSS E2E report](./2027-01-01-chatgpt-kaggle-wss-direct-transport-e2e.md), [Lab server source](https://github.com/onedayonemasterpiece/goal-memory-mcp/blob/main/src/goal_memory_mcp/lab_server.py), and the systemd user-unit journal sampled on DevCoveer2 at `2027-01-02T01:12:58.664984Z` (journal read completed, 500-line cap not reached; the relevant stop receipt is preserved above).
 
@@ -234,6 +236,16 @@ So Jupyter Proxy remains **BLOCKED BEFORE SESSION CREATION**, not failed. The re
 
 Sources: [Kaggle Jupyter Server docs](https://www.kaggle.com/docs/notebooks), [Jupyter Server Proxy routing](https://jupyter-server-proxy.readthedocs.io/en/latest/server-process.html), [official Kaggle SDK session API](https://github.com/Kaggle/kaggle-sdk-python/blob/0d773843bd91f26f34d1f61636ce4dec2f5a98c6/kagglesdk/kernels/services/kernels_api_service.py), [generated CreateKernelSession request](https://github.com/Kaggle/kaggle-sdk-python/blob/0d773843bd91f26f34d1f61636ce4dec2f5a98c6/kagglesdk/kernels/types/kernels_api_service.py).
 
+### 3.5.1 Direct Kaggle MCP connector probe
+
+The currently exposed Kaggle MCP connector was also checked as a potential ChatGPT-to-Kaggle control route that would avoid DevCoveer:
+- `mcp__Kaggle_MCP__get_notebook_info` against an unused lab slug returned `Permission 'kernels.get' was denied`.
+- The earlier `mcp__Kaggle_MCP__create_notebook_session` call returned `Unauthenticated`.
+- These are denials in the **separate Kaggle MCP connector context**; they do not contradict the working authenticated DevCoveer CLI profile `zigomaro`.
+- No authorization flow, credential export or retry with a different identity was performed.
+
+Result: the Kaggle MCP connector does not currently provide a usable direct route for this lab. Do not treat these connector errors as proof that Kaggle's own API or the Jupyter Proxy is unavailable.
+
 ### 3.6 Current route comparison (evidence status)
 
 | Route | DevCoveer carries application payload? | Expected path overhead | Current result |
@@ -242,6 +254,7 @@ Sources: [Kaggle Jupyter Server docs](https://www.kaggle.com/docs/notebooks), [J
 | Kaggle Jupyter Proxy → loopback MCP | No | Provider proxy only; likely shortest viable route | Preferred speed candidate; blocked before interactive session |
 | OpenAI Secure MCP Tunnel → Kaggle local MCP | No | OpenAI queue + long-poll + response posting | Officially documented; current ChatGPT account/workspace access blocker; not live-tested |
 | Existing Lab MCP → Kaggle WSS | **Yes** | DevCoveer MCP processing + Base64 transforms + WSS | 3/3 ACK correctness proof; no speed benchmark; worker currently detached |
+| Direct Kaggle MCP connector | No DevCoveer data path in principle | Kaggle API tool request/response | Current connector denied `kernels.get`; create-session returned unauthenticated |
 | Batch kernel push + output download | Only control/artifact operations, not a persistent relay | Kernel startup/poll/output retrieval | Suitable for bulk/offline jobs, not interactive request/response |
 
 **Working conclusion:** keep two zero-DevCoveer routes alive, with distinct roles: Jupyter Proxy is the first route to benchmark for lowest latency; Secure MCP Tunnel is the provider-supported alternative with explicit OpenAI queuing and payload limits. The existing DevCoveer-hosted WSS Lab is a fallback and a measurement baseline, not the target architecture. The next live discriminating test is Jupyter Proxy after exposing the official CreateKernelSession action through an already-authorized control-plane path; Secure Tunnel remains blocked on current account/workspace availability and Platform tunnel permissions.
