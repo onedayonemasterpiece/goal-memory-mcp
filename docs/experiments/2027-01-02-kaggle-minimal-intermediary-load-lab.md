@@ -71,7 +71,7 @@ This can provide stronger transport-level routing and protocol enforcement, but 
 
 The existing Goal Memory Lab `send_payload` is a bounded test instrument, not a production transport design. It receives Base64 in an MCP JSON request, decodes it, hashes/re-encodes it into a WSS JSON frame, and the worker decodes it. This adds an avoidable conversion and JSON-envelope path for ordinary UTF-8/JSON payloads.
 
-**Important attribution:** in the successful 2027-01-01 test, ChatGPT called the Lab MCP tool directly. The report says DevCoveer was used to publish/start the notebook and later retrieve its output, not to carry the three application payloads. Therefore that run does **not** measure DevCoveer data-plane CPU, memory or network load. The Base64 overhead belongs to the tested Lab bridge path and must not be misattributed to DevCoveer.
+**Corrected attribution (2027-01-02; supersedes the earlier paragraph):** Lab MCP was hosted on **DevCoveer2**, as the user systemd unit `goal-memory-mcp-lab.service`, listening on `127.0.0.1:7321`. The MCP calls made by ChatGPT terminated at that DevCoveer-hosted server. Its `send_payload` handler decoded the incoming Base64, computed SHA-256, re-encoded the payload into a JSON WSS frame, and forwarded it to the Kaggle worker. Therefore all three successful payload sends traversed DevCoveer and consumed its CPU, memory and network. The previous statement that DevCoveer only managed Kaggle setup/artifact retrieval and did not carry payloads was **wrong**.
 
 ## 3. Evidence register — current state
 
@@ -134,16 +134,117 @@ Host probes were sampled on 2027-01-02 at `2027-01-02T01:03:01.213819Z` (host `D
 
 These are **whole-host** readings. They are not a process-level measurement of DevCoveer and are not an idle baseline: other host work contributes to them. They must not be used as evidence that one candidate topology consumed a given amount of CPU or RAM.
 
-The systemd inventory showed these relevant user units active at the time:
-- `codex-devserver-tunnel.service`
-- `devcoveer-public-mcp.service`
-- `goal-memory-mcp-lab.service`
+The Direct Ops `host_probe.inventory` still returns empty registered `services/logs/roots/health/runtimes` lists, and targeted `service` / `process_tree` checks remain denied with `target_denied: service is not registered`. However, a separate systemd-backed `service_list` probe successfully identified `goal-memory-mcp-lab.service` as `loaded / active / running` at `2027-01-02T01:16:26.735906Z`. The socket probe independently showed `127.0.0.1:7321` listening. A journal read of this unit exposed systemd cgroup lifetime summaries (see §3.3.1 below), so service-level accumulated CPU and peak memory are **available at unit stop**, even though per-request attribution and live per-PID sampling remain unavailable.
 
-However, Direct Ops `host_probe.inventory` returned empty registered `services/logs/roots/health/runtimes` lists for this project. Targeted `service` and `process_tree` checks for the three exact units were denied with `target_denied: service is not registered`. Thus process-level CPU/RSS and per-service resource deltas are **currently unobservable through the registered host-probe surface**. This is an observability limitation, not evidence that the services are stopped (systemd reported them active).
-
-Do not add a new monitoring service just to fill this gap. Next measurement should use an existing permitted process/resource surface or an already-supported direct service registration; until then, report host-wide values separately and mark per-process DevCoveer CPU/RSS as `UNKNOWN`.
+Do not add a new monitoring service just to fill this gap. Use the existing systemd journal/cgroup summaries for lifetime resource evidence; continue to mark per-request CPU, RX/TX bytes and p50/p95/p99 relay-stage timings as `UNKNOWN` until the existing interface can measure them.
 
 Detailed preparation and the exact six-step live acceptance protocol are in [the Jupyter Proxy lab report](./2027-01-02-kaggle-jupyter-proxy-mcp-lab.md).
+
+### 3.3.1 Corrected DevCoveer data-plane attribution and cgroup receipt
+
+The successful version-5 WSS send interval (`2027-01-01T20:53:51.956060Z`–`2027-01-01T20:55:47.527637Z`) fell inside the exact lifetime of the DevCoveer2 process `python[2514157]` running under user unit `goal-memory-mcp-lab.service`:
+
+| Evidence | Observed value |
+|---|---:|
+| Unit process start | `2027-01-01T20:30:02Z` |
+| Unit stop / cgroup accounting | `2027-01-01T21:27:23Z` |
+| Elapsed process lifetime | 3,443.484 s |
+| systemd cgroup CPU consumed | 11.627 s |
+| Mean CPU over the whole lifetime | 0.3377% of one logical core |
+| systemd cgroup memory peak | 76.1 MiB |
+| systemd cgroup swap peak | 56.5 MiB |
+| Payloads sent by ChatGPT during this lifetime | 3 |
+| Raw payload bytes | 374 |
+| Base64 bytes carried in those payload strings | 504 |
+| Base64 expansion over raw payload | 34.76% |
+
+**Interpretation:** DevCoveer data-plane use is confirmed. The 11.627 CPU seconds and memory/swap peaks are unit-wide lifetime totals, including startup, idle time, WSS connections, MCP calls, failed/probe calls and the successful send interval. They are **not** the incremental cost of those three payloads, and the 0.3377% average must not be presented as a per-request figure. The same systemd receipt does not expose network RX/TX by service or message. No per-request latency/CPU, byte-level network counters, or p50/p95/p99 were captured. The WSS test's 374 raw bytes are too small to infer throughput.
+
+Current live check at `2027-01-02T01:16:26Z`:
+- `goal-memory-mcp-lab.service`: active/running.
+- listener: `127.0.0.1:7321`.
+- `lab_info` build `4c5773d6ea48c60bc2fb92c50f9770b91e0d77ee`: `kaggle_worker_connected=false`, generation `null`, pending acknowledgements `0`, last sequence `0`, max payload `8192` bytes, production Goal Memory/PostgreSQL `false`.
+- The worker is currently detached, so the existing MCP send tool cannot presently be used for a live WSS throughput run.
+
+Source: [the original WSS E2E report](./2027-01-01-chatgpt-kaggle-wss-direct-transport-e2e.md), [Lab server source](https://github.com/onedayonemasterpiece/goal-memory-mcp/blob/main/src/goal_memory_mcp/lab_server.py), and the systemd user-unit journal sampled on DevCoveer2 at `2027-01-02T01:12:58.664984Z` (journal read completed, 500-line cap not reached; the relevant stop receipt is preserved above).
+
+### 3.4 New zero-DevCoveer candidate: OpenAI Secure MCP Tunnel
+
+A separate supported path has now been identified in OpenAI's current Secure MCP Tunnel documentation:
+
+```
+ChatGPT / supported OpenAI product
+          |
+          v
+OpenAI-hosted MCP tunnel endpoint
+          ^
+          | HTTPS long-poll + HTTPS response posting
+          |
+tunnel-client running inside Kaggle
+          |
+          v
+127.0.0.1:<local MCP port> — Goal Memory MCP
+```
+
+This moves the relay to OpenAI's tunnel service and runs the connector beside the MCP server inside Kaggle. All application payload bytes bypass DevCoveer. The Kaggle process initiates outbound HTTPS; no inbound Kaggle port is required. The documented client long-polls for queued JSON-RPC requests, forwards them locally, and posts the response; intermediate SSE notifications can be relayed as well. This is an officially documented transport, not a proposed custom bridge.
+
+Important performance/operational properties from the current OpenAI documentation:
+- Request/response traffic traverses the OpenAI-hosted queue; it is **not** a raw direct ChatGPT↔Kaggle socket.
+- Default sustained rate: 600 MCP requests/minute (10 requests/second).
+- Serialized request or response: 10 MiB including tunnel envelope/metadata.
+- Absolute request deadline: 120 seconds, including queue wait.
+- The client uses outbound HTTPS to `api.openai.com:443` and local HTTP/stdio to the MCP server; it needs a `tunnel_id` and runtime API key.
+- The runtime can bound queue/concurrency and apply backpressure; the client architecture requests only the work it can fit in its bounded queue.
+
+**DevCoveer cost:** zero application payload bytes and no relay CPU/RAM. DevCoveer may still be used out-of-band to start/manage the Kaggle runtime, but it must not proxy, parse, buffer or transport MCP requests.
+
+**Speed expectation:** likely more hops and queue scheduling than the Jupyter Proxy route, so it is a strong DevCoveer-elimination option but not presumed to be the fastest. OpenAI documents limits, not a latency or throughput guarantee. A same-payload live benchmark is still required.
+
+**Access blocker in the current account context:** this ChatGPT account is surfaced as Free. The current ChatGPT Help Center says custom MCP server connections/full MCP support are available on ChatGPT Business and Enterprise/Edu workspaces; connection setup also requires workspace permissions. OpenAI Platform tunnel use separately requires a tunnel ID, a runtime API key and Tunnels Read + Use; tunnel creation/manage requires Tunnels Read + Manage. No tunnel, runtime key, admin key or persistent auth configuration was created for this experiment. Therefore the architecture is source-verified but **not attachable to the current ChatGPT Free context on the evidence available here**. Do not call that a transport failure.
+
+Sources: [OpenAI Secure MCP Tunnel guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels), [OpenAI tunnel-client architecture](https://github.com/openai/tunnel-client/blob/master/docs/architecture.md), [ChatGPT custom MCP availability](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
+
+### 3.5 Kaggle native Jupyter Proxy — API discovery improves the session-creation path
+
+The Kaggle Jupyter Server route remains the most direct provider-managed candidate for speed and zero DevCoveer application traffic:
+
+```
+ChatGPT custom MCP client
+          |
+          | HTTPS / Streamable HTTP
+          v
+Kaggle session-scoped Jupyter Proxy
+          |
+          | Jupyter Server Proxy /proxy/<port>
+          v
+127.0.0.1:<port> — Goal Memory MCP in the same Kaggle runtime
+```
+
+Kaggle documents the Jupyter Server as experimental and session-scoped; the Jupyter Server Proxy project documents forwarding a local HTTP service through `{base_url}/proxy/{port}`. This is still not raw inbound TCP or a stable public Kaggle IP. It keeps ChatGPT application requests off DevCoveer and avoids OpenAI's extra Secure Tunnel queue hop. **Fastest-path hypothesis:** of the routes discovered so far, this is the one to benchmark first for lowest end-to-end overhead once a valid interactive session and custom MCP connector are available.
+
+New source finding: the official `Kaggle/kaggle-sdk-python` repository at commit `0d773843bd91f26f34d1f61636ce4dec2f5a98c6` implements `KernelsApiClient.create_kernel_session()`, which calls `kernels.KernelsApiService.CreateKernelSession` using `ApiCreateKernelSessionRequest`; the generated API endpoint is `/api/v1/kernels/create-session/{slug}`. The SDK therefore exposes a programmatic session-creation operation that is absent from the installed CLI's `kernels -h` command list.
+
+This narrows the blocker:
+- Kaggle's API/SDK has the operation.
+- The current project-routed DevCoveer Kaggle CLI is authenticated as `zigomaro` for the supported CLI commands, but its command surface does not expose `CreateKernelSession`.
+- The separate Kaggle MCP `create_notebook_session` attempt previously returned `Unauthenticated`; it does not share the DevCoveer CLI profile.
+- The ordinary project Python runner does not have the CLI's isolated credential context. No secret extraction or credential copying is permitted or was attempted.
+
+So Jupyter Proxy remains **BLOCKED BEFORE SESSION CREATION**, not failed. The remaining narrow control-plane gap is invoking the official CreateKernelSession operation with the existing supported Kaggle principal, without exposing its credential. No permanent auth layer, service account, session URL publication, DNS change or application relay was created.
+
+Sources: [Kaggle Jupyter Server docs](https://www.kaggle.com/docs/notebooks), [Jupyter Server Proxy routing](https://jupyter-server-proxy.readthedocs.io/en/latest/server-process.html), [official Kaggle SDK session API](https://github.com/Kaggle/kaggle-sdk-python/blob/0d773843bd91f26f34d1f61636ce4dec2f5a98c6/kagglesdk/kernels/services/kernels_api_service.py), [generated CreateKernelSession request](https://github.com/Kaggle/kaggle-sdk-python/blob/0d773843bd91f26f34d1f61636ce4dec2f5a98c6/kagglesdk/kernels/types/kernels_api_service.py).
+
+### 3.6 Current route comparison (evidence status)
+
+| Route | DevCoveer carries application payload? | Expected path overhead | Current result |
+|---|---|---|---|
+| Kaggle direct public IP/DNS | No | Lowest in theory | Rejected for tested Kaggle runtime; no inbound address |
+| Kaggle Jupyter Proxy → loopback MCP | No | Provider proxy only; likely shortest viable route | Preferred speed candidate; blocked before interactive session |
+| OpenAI Secure MCP Tunnel → Kaggle local MCP | No | OpenAI queue + long-poll + response posting | Officially documented; current ChatGPT account/workspace access blocker; not live-tested |
+| Existing Lab MCP → Kaggle WSS | **Yes** | DevCoveer MCP processing + Base64 transforms + WSS | 3/3 ACK correctness proof; no speed benchmark; worker currently detached |
+| Batch kernel push + output download | Only control/artifact operations, not a persistent relay | Kernel startup/poll/output retrieval | Suitable for bulk/offline jobs, not interactive request/response |
+
+**Working conclusion:** keep two zero-DevCoveer routes alive, with distinct roles: Jupyter Proxy is the first route to benchmark for lowest latency; Secure MCP Tunnel is the provider-supported alternative with explicit OpenAI queuing and payload limits. The existing DevCoveer-hosted WSS Lab is a fallback and a measurement baseline, not the target architecture. The next live discriminating test is Jupyter Proxy after exposing the official CreateKernelSession action through an already-authorized control-plane path; Secure Tunnel remains blocked on current account/workspace availability and Platform tunnel permissions.
 
 ## 4. Measurement protocol for the next runs
 
