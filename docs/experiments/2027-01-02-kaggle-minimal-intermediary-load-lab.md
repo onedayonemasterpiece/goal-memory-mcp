@@ -200,8 +200,10 @@ Sources: [Kaggle SDK CreateKernelSession implementation](https://github.com/Kagg
 Source inspection of the current upstream Jupyter Server Proxy implementation shows:
 - `ProxyHandler` supports HTTP and WebSocket forwarding. Its WebSocket mixin handles Upgrade requests; ordinary HTTP requests are forwarded to the local host/port.
 - The route rewrites `/proxy/<port>/mcp` to `/mcp` at the local process.
-- It handles `Accept: text/event-stream` through progressive response flushing, but uses buffered response handling for other Accept header values. MCP Streamable HTTP clients normally advertise both `application/json` and `text/event-stream`; that combined header does not take the exact-string progressive branch.
+- `proxy_request_headers()` copies the incoming HTTP headers to the local request (then removes hop-by-hop headers), so MCP `Accept`, `Content-Type` and protocol metadata headers are preserved.
+- It handles the exact `Accept: text/event-stream` value through progressive response flushing, but uses buffered response handling for other Accept header values. MCP Streamable HTTP clients normally advertise both `application/json` and `text/event-stream`; that combined header does not take the exact-string progressive branch.
 - The Goal Memory Lab MCP app already uses `json_response=True` and `stateless_http=True`. For the direct proxy test, retain JSON responses to avoid a long-lived SSE response being buffered by this proxy implementation. Test a normal MCP initialize + tools/list + ping/tool call through HTTP POST; do not infer success from `/healthz` alone.
+- The proxy handler currently reads `self.request.body` and buffers the normal HTTP response in its `AsyncHTTPClient` path. That memory cost is inside the Kaggle/Jupyter side, not DevCoveer. With the expected Memory/Task payload sizes this is a valid direct-path candidate, but large streaming payloads still require a dedicated measurement.
 
 This is a good protocol fit for ordinary JSON request/response traffic, but the final external request through Kaggle's live session URL is still required. If a real workload needs SSE streaming, separately test that exact response mode through the proxy; do not claim SSE streaming from the JSON-mode test.
 
