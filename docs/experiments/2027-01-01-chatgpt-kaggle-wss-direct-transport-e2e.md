@@ -1,10 +1,14 @@
-# Direct ChatGPT-to-Kaggle WSS transport — end-to-end lab report
+# Historical WSS/Base64 delivery proof — not a target transport
+
+**Status:** RETAINED AS A CORRECTNESS RECEIPT ONLY. This is not the selected architecture and must not be used as the design for the DevCoveer fallback. The follow-on design, if the direct Kaggle Jupyter Proxy fails, is a byte-preserving streaming relay: raw HTTP request/response bodies over binary WSS frames, no Base64, no JSON-RPC parsing at DevCoveer and bounded chunk buffers.
 
 **Date:** 2027-01-01 (UTC)  
 **Result:** **PASS — bounded direct message delivery and runtime ACK**  
 **Scope:** Goal Memory MCP Lab transport experiment only; not production Goal Memory acceptance.
 
 ## Executive summary
+
+> Historical result only: the 3/3 ACK result establishes basic delivery and correlation. It is not a throughput or resource-efficiency benchmark and is not an endorsement of the current Base64 bridge.
 
 A live Kaggle worker established an authenticated outbound WebSocket connection to the Goal Memory MCP Lab. While that worker was connected, ChatGPT invoked the Lab's `send_payload` MCP tool three times. Each call returned a matching runtime ACK with the same message ID, sequence number, byte count, SHA-256 digest, and worker connection generation. The worker then completed normally and wrote an independent JSON receipt containing the same three message records.
 
