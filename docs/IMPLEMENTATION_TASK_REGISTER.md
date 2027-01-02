@@ -1131,6 +1131,17 @@ Skill provenance: `codex-devcoveer-mcp/main` `7300851ec458a4d0f6172d456b8630724d
 - **Next exact action:** complete the still-incomplete physical worktree map and full 137-remote/91-local ref-to-Work/Handoff ownership crosswalk. Obtain a current-main workspace that can be bound to the existing Task/Work using an available supported ownership operation, without cleanup of referenced Handoffs. Then resume the P0 GM-0015 implementation slice; keep GM-0587's deploy/send/receipt gates separate and explicit.
 
 
+
+
+#### GM-0587 live worker attachment reconciliation — 2027-01-02 (Launcher job `5db8c329-4fe0-45f8-bd1b-cde086af2b39`)
+
+- **Status:** remains P0 / CHECKPOINTED. Current canonical main at start: `b4870aecac62ccf4dffa84632221de10c6d466a7`.
+- **Observed live receipts:** Lab `lab_info` reports `kaggle_worker_connected=false`, generation `null`, pending ACKs `0`, sequence `0`, `delivery_unknown=false`; Lab ping nonce `gm0587-window-5db8c329` succeeded (digest `6fe6eba8eac2830bdaf041f0bc404a86c031c918f956ee234aa32a645bc104f1`). The designated private worker `zigomaro/goal-memory-mcp-lab-kaggle-wss-worker-20270101`, checked through the project-routed `zigomaro` Kaggle CLI, is `KernelWorkerStatus.CANCEL_ACKNOWLEDGED` (exit 0). Lab-reported build SHA `4c5773d6ea48c60bc2fb92c50f9770b91e0d77ee` has not been reconciled to current main.
+- **No false acceptance:** ping proves MCP control reachability only. No WSS frame, payload ACK, output readback, worker attachment or delivery was claimed; no send was attempted while disconnected. No code changed and no tests ran.
+- **Disposition:** existing GM-0587 acceptance criteria fully cover this worker/ACK gap; GM-0588 covers the session-create API boundary; GM-0580/GM-0590 cover safe Handoff/Work retention. No child Task created.
+- **Durable evidence:** Worklog Entry 0299, committed in `a992ba06187f0dfd20210e0ecf58588279dfa7a2`, Worklog blob `bb6abdfadcafb6645f78c364c55cbae081ce5f94`. Preserve the existing waiting GM-0587 Work and all Handoffs; do not stage or GC while GM-0590 is BLOCKED_OWNER. Next step is exact Lab build/source reconciliation and guarded WSS upgrade as needed, then one worker attachment, followed by three real ChatGPT-originated payloads (one >=2 KiB) and exact CLI readback.
+
+
 ### GM-0588 — [TEST] Prove Kaggle-native Jupyter Proxy → loopback MCP path in a one-off private session
 
 - **Priority / status / estimate:** P0 / BLOCKED_OWNER / 8–12 minutes for a bounded live session test.
