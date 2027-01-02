@@ -32,46 +32,35 @@ Primary normalized comparisons:
 
 Do not report one composite “load” number without retaining the individual metrics. A design may reduce CPU while increasing memory or network traffic.
 
-## 2. Candidate topologies
+## 2. Candidate topologies — owner constraints
 
-### A. ChatGPT → Kaggle directly (provider-managed ingress)
+Only two application-data routes are in scope:
 
-The application request goes directly from the MCP client to the Kaggle runtime. DevCoveer is absent from the application data plane. It may still be used out-of-band to publish a notebook, inspect status and retrieve diagnostic artifacts.
+### A. Direct ChatGPT → Kaggle Jupyter Proxy → local MCP
 
-**Expected DevCoveer application-data cost:** zero.  
-**Evidence status:** direct public-IP ingress was rejected for the tested runtime configuration; Kaggle Jupyter Proxy is a separate route and remains untested end-to-end.
+The local MCP server runs inside the same interactive Kaggle Jupyter Server runtime, bound to `127.0.0.1`. ChatGPT calls the session-scoped Kaggle Jupyter URL at `/proxy/<port>/mcp`. DevCoveer may create/save the notebook and start/inspect the session, but application request and response bytes must not pass through DevCoveer.
 
-Two ingress mechanisms must not be conflated:
+This is the preferred architecture because DevCoveer application-data CPU, RSS and RX/TX are zero. The remaining provider-side proxy hop is Kaggle's own Jupyter Server Proxy.
 
-- **Direct public IP/DNS:** requires a real inbound-reachable address and HTTPS/MCP listener. An observed egress/NAT IP is not an ingress address.
-- **Kaggle Jupyter Proxy:** provider-managed, session-scoped HTTP/WebSocket proxy to a loopback listener. This can avoid DevCoveer carrying application payloads, but requires a live interactive Jupyter session and a valid session proxy URL.
+### B. Thin DevCoveer byte-preserving relay → Kaggle over one persistent WSS connection
 
-### B. ChatGPT → DevCoveer → Kaggle persistent WSS worker
+Use only if route A fails at a demonstrated technical boundary. ChatGPT's existing MCP HTTP request reaches DevCoveer; DevCoveer forwards its request body unchanged over the already-open Kaggle-initiated WSS connection to the local MCP server inside Kaggle, then forwards the response bytes unchanged back to ChatGPT.
 
-Kaggle initiates an outbound persistent WSS connection; ChatGPT reaches the MCP service on DevCoveer; DevCoveer forwards requests and responses across the worker channel.
+This is **not** the current `send_payload` tool and not the Base64 JSON bridge. The relay must not parse JSON-RPC, call MCP tools locally, decode/re-encode the body, store payloads, query PostgreSQL, run BGE or apply business logic. It handles only HTTP metadata, request correlation, transport flow control and byte forwarding.
 
-This path necessarily places application bytes on DevCoveer. The optimization target is to make the relay as close to a bounded, byte-transparent transport as correctness and the trust boundary allow.
+Required implementation shape:
+- ChatGPT request body → DevCoveer ASGI streaming reader → WSS binary chunks → Kaggle local HTTP/MCP endpoint.
+- Kaggle response status/headers → small response metadata → WSS binary chunks → DevCoveer streaming HTTP response.
+- A small binary header carries request ID, frame kind, sequence and final/error flags. The application body bytes remain unchanged; no Base64 and no JSON serialization of the body.
+- One persistent WSS connection, bounded in-flight requests and bounded queues; apply backpressure instead of accumulating full payloads.
+- Stream request and response bodies in bounded chunks (initial test size 64 KiB); do not buffer full bodies in DevCoveer.
+- Keep transport receipt separate from durable Goal Memory commit receipt.
 
-Candidate relay responsibilities only:
+For a request body of (R) bytes and response body of (S) bytes, unavoidable DevCoveer data-plane traffic is approximately RX=(R+S), TX=(R+S), plus TLS/WebSocket/HTTP metadata. A one-way 1 MiB request therefore traverses about 1 MiB RX and 1 MiB TX at DevCoveer. The aim is to minimize CPU and memory overhead, not pretend the relay can avoid forwarding the bytes twice.
 
-- accept the authenticated client connection;
-- forward already-framed messages without Base64 decode/re-encode or business-payload reserialization;
-- correlate/carry opaque request IDs if needed for transport delivery;
-- bound queued and in-flight bytes, apply backpressure;
-- propagate cancellation/disconnect and reconnect state;
-- expose transport delivery/unknown status without claiming database commit.
+### Explicit exclusions
 
-Memory/Task schema validation, authorization decisions, PostgreSQL operations, BGE work and durable receipts belong at Goal Memory, not in the relay. The relay must not trust a caller-supplied actor identity as authorization.
-
-### C. DevCoveer typed RPC dispatcher → Kaggle
-
-This can provide stronger transport-level routing and protocol enforcement, but it does more work in the intermediary than an opaque relay. It is not the default recommendation for this lab. Include it only as a comparison candidate if measurements or a concrete security/reliability requirement show that opaque forwarding is insufficient.
-
-### D. Current Base64 payload bridge
-
-The existing Goal Memory Lab `send_payload` is a bounded test instrument, not a production transport design. It receives Base64 in an MCP JSON request, decodes it, hashes/re-encodes it into a WSS JSON frame, and the worker decodes it. This adds an avoidable conversion and JSON-envelope path for ordinary UTF-8/JSON payloads.
-
-**Corrected attribution (2027-01-02; supersedes the earlier paragraph):** Lab MCP was hosted on **DevCoveer2**, as the user systemd unit `goal-memory-mcp-lab.service`, listening on `127.0.0.1:7321`. The MCP calls made by ChatGPT terminated at that DevCoveer-hosted server. Its `send_payload` handler decoded the incoming Base64, computed SHA-256, re-encoded the payload into a JSON WSS frame, and forwarded it to the Kaggle worker. Therefore all three successful payload sends traversed DevCoveer and consumed its CPU, memory and network. The previous statement that DevCoveer only managed Kaggle setup/artifact retrieval and did not carry payloads was **wrong**.
+Do not consider third-party tunnel services, external relay providers or OpenAI-hosted tunnels. Do not select the old Base64 Lab bridge as a fallback architecture. The prior 2027-01-01 WSS test remains a correctness receipt only.
 
 ## 3. Evidence register — current state
 
@@ -170,126 +159,66 @@ Current live check at `2027-01-02T01:16:26Z`:
 
 Source: [the original WSS E2E report](./2027-01-01-chatgpt-kaggle-wss-direct-transport-e2e.md), [Lab server source](https://github.com/onedayonemasterpiece/goal-memory-mcp/blob/main/src/goal_memory_mcp/lab_server.py), and the systemd user-unit journal sampled on DevCoveer2 at `2027-01-02T01:12:58.664984Z` (journal read completed, 500-line cap not reached; the relevant stop receipt is preserved above).
 
-### 3.4 New zero-DevCoveer candidate: OpenAI Secure MCP Tunnel
+### 3.4 Kaggle-native Jupyter Proxy — direct route
 
-A separate supported path has now been identified in OpenAI's current Secure MCP Tunnel documentation:
+Kaggle's documentation confirms an experimental, session-scoped Jupyter Server, with a session URL used by external editors. The generic Jupyter Server Proxy extension provides the arbitrary local-port route `<notebook-base>/proxy/<port>`, removes the prefix before forwarding to the local server, and supports all ports listening on localhost. A prior Kaggle runtime readback observed `jupyter-server-proxy 4.6.1`; installation/enablement must be rechecked inside the eventual interactive session.
 
-```
-ChatGPT / supported OpenAI product
-          |
-          v
-OpenAI-hosted MCP tunnel endpoint
-          ^
-          | HTTPS long-poll + HTTPS response posting
-          |
-tunnel-client running inside Kaggle
-          |
-          v
-127.0.0.1:<local MCP port> — Goal Memory MCP
-```
-
-This moves the relay to OpenAI's tunnel service and runs the connector beside the MCP server inside Kaggle. All application payload bytes bypass DevCoveer. The Kaggle process initiates outbound HTTPS; no inbound Kaggle port is required. The documented client long-polls for queued JSON-RPC requests, forwards them locally, and posts the response; intermediate SSE notifications can be relayed as well. This is an officially documented transport, not a proposed custom bridge.
-
-Important performance/operational properties from the current OpenAI documentation:
-- Request/response traffic traverses the OpenAI-hosted queue; it is **not** a raw direct ChatGPT↔Kaggle socket.
-- Default sustained rate: 600 MCP requests/minute (10 requests/second).
-- Serialized request or response: 10 MiB including tunnel envelope/metadata.
-- Absolute request deadline: 120 seconds, including queue wait.
-- The client uses outbound HTTPS to `api.openai.com:443` and local HTTP/stdio to the MCP server; it needs a `tunnel_id` and runtime API key.
-- The runtime can bound queue/concurrency and apply backpressure; the client architecture requests only the work it can fit in its bounded queue.
-
-**DevCoveer cost:** zero application payload bytes and no relay CPU/RAM. DevCoveer may still be used out-of-band to start/manage the Kaggle runtime, but it must not proxy, parse, buffer or transport MCP requests.
-
-**Speed expectation:** likely more hops and queue scheduling than the Jupyter Proxy route, so it is a strong DevCoveer-elimination option but not presumed to be the fastest. OpenAI documents limits, not a latency or throughput guarantee. A same-payload live benchmark is still required.
-
-**Access blocker in the current account context:** this ChatGPT account is surfaced as Free. The current ChatGPT Help Center says custom MCP server connections/full MCP support are available on ChatGPT Business and Enterprise/Edu workspaces; connection setup also requires workspace permissions. OpenAI Platform tunnel use separately requires a tunnel ID, a runtime API key and Tunnels Read + Use; tunnel creation/manage requires Tunnels Read + Manage. No tunnel, runtime key, admin key or persistent auth configuration was created for this experiment. Therefore the architecture is source-verified but **not attachable to the current ChatGPT Free context on the evidence available here**. Do not call that a transport failure.
-
-Sources: [OpenAI Secure MCP Tunnel guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels), [OpenAI tunnel-client architecture](https://github.com/openai/tunnel-client/blob/master/docs/architecture.md), [ChatGPT custom MCP availability](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
-
-### 3.5 Kaggle native Jupyter Proxy — API discovery improves the session-creation path
-
-The Kaggle Jupyter Server route remains the most direct provider-managed candidate for speed and zero DevCoveer application traffic:
+The current candidate URL shape is:
 
 ```
-ChatGPT custom MCP client
-          |
-          | HTTPS / Streamable HTTP
-          v
-Kaggle session-scoped Jupyter Proxy
-          |
-          | Jupyter Server Proxy /proxy/<port>
-          v
-127.0.0.1:<port> — Goal Memory MCP in the same Kaggle runtime
+<session-scoped Kaggle Jupyter URL>/proxy/8765/mcp
 ```
 
-Kaggle documents the Jupyter Server as experimental and session-scoped, with supported external-editor connection paths for Colab and VS Code. Kaggle's documentation does **not** explicitly promise arbitrary MCP endpoints or general-purpose reverse-proxy hosting. Separately, the upstream Jupyter Server Proxy specification documents forwarding a local HTTP service through `{base_url}/proxy/{port}`; a previous Kaggle runtime inspection observed `jupyter-server-proxy 4.6.1` installed. A third-party Datalayer Kaggle adapter also documents a tokenized Kaggle proxy URL and a WebSocket kernel-channel path, which corroborates the proxy mechanics but is not official Kaggle support for MCP.
+The tokenized session URL is a secret. Do not print it, put it in a report, commit it or write it to notebook output.
 
-This is still not raw inbound TCP or a stable public Kaggle IP. If the Kaggle-managed proxy accepts the custom local service and passes MCP Streamable HTTP correctly, it keeps ChatGPT application requests off DevCoveer and avoids OpenAI's extra Secure Tunnel queue hop. **Fastest-path hypothesis:** this is the first route to benchmark for lowest end-to-end overhead once a valid interactive session and custom MCP connector are available. However, the external MCP compatibility assertion remains untested.
+#### 3.4.1 The actual session-creation blocker
 
-New source finding: the official `Kaggle/kaggle-sdk-python` repository at commit `0d773843bd91f26f34d1f61636ce4dec2f5a98c6` implements `KernelsApiClient.create_kernel_session()`, which calls `kernels.KernelsApiService.CreateKernelSession` using `ApiCreateKernelSessionRequest`; the generated API endpoint is `/api/v1/kernels/create-session/{slug}`. The SDK therefore exposes a programmatic session-creation operation that is absent from the installed CLI's `kernels -h` command list.
+The official Kaggle Python SDK implements `KernelsApiClient.create_kernel_session()`, which calls `kernels.KernelsApiService.CreateKernelSession` using an `ApiCreateKernelSessionRequest` with an existing full notebook slug. Its endpoint is `/api/v1/kernels/create-session/{slug}`.
 
-This narrows the blocker:
-- Kaggle's API/SDK has the operation.
-- The current project-routed DevCoveer Kaggle CLI is authenticated as `zigomaro` for the supported CLI commands, but its command surface does not expose `CreateKernelSession`.
-- The separate Kaggle MCP `create_notebook_session` attempt previously returned `Unauthenticated`; it does not share the DevCoveer CLI profile.
-- The ordinary project Python runner does not have the CLI's isolated credential context. No secret extraction or credential copying is permitted or was attempted.
+The authenticated DevCoveer Kaggle CLI profile works for normal notebook operations, but its CLI surface does **not** expose this operation:
+- `kernels push --no-run` maps to `KernelExecutionType.QUICK_SAVE`.
+- Ordinary `kernels push` leaves the execution type unspecified, which the official CLI source documents as Save & Run; it does not request `INTER_ACTIVE`.
+- `CreateKernelSession` is a distinct SDK method, not a hidden `kernels push` flag.
 
-So Jupyter Proxy remains **BLOCKED BEFORE SESSION CREATION**, not failed. The remaining narrow control-plane gap is invoking the official CreateKernelSession operation with the existing supported Kaggle principal, without exposing its credential. No permanent auth layer, service account, session URL publication, DNS change or application relay was created.
+Therefore the route is blocked at one narrow control-plane call: expose the official SDK `CreateKernelSession` through the same authenticated `zigomaro` DevCoveer Kaggle CLI principal without exporting its credential. This is session control only; DevCoveer would still be absent from the application data plane. Do not use the separately unauthenticated Kaggle MCP connector as a substitute for the DevCoveer profile.
 
-Sources: [Kaggle Jupyter Server docs](https://www.kaggle.com/docs/notebooks), [Jupyter Server Proxy arbitrary-port routing](https://jupyter-server-proxy.readthedocs.io/en/latest/arbitrary-ports-hosts.html), [Jupyter Server Proxy process routing](https://jupyter-server-proxy.readthedocs.io/en/latest/server-process.html), third-party [Datalayer Kaggle proxy adapter notes](https://code-sandboxes.datalayer.tech/providers/kaggle/) (mechanics lead only, not authoritative Kaggle support), [official Kaggle SDK session API](https://github.com/Kaggle/kaggle-sdk-python/blob/0d773843bd91f26f34d1f61636ce4dec2f5a98c6/kagglesdk/kernels/services/kernels_api_service.py), [generated CreateKernelSession request](https://github.com/Kaggle/kaggle-sdk-python/blob/0d773843bd91f26f34d1f61636ce4dec2f5a98c6/kagglesdk/kernels/types/kernels_api_service.py).
+The session must be created for an already-saved private notebook slug. Suggested bounded workflow: create/update a minimal private notebook with `kernels push --no-run`, then invoke `CreateKernelSession` for that slug, capture the session receipt privately, and use the Jupyter HTTP/WebSocket API (not the Kaggle browser) to start the loopback MCP process and probe it.
 
-### 3.5.1 Direct Kaggle MCP connector probe
+Sources: [Kaggle SDK CreateKernelSession implementation](https://github.com/Kaggle/kaggle-sdk-python/blob/0d773843bd91f26f34d1f61636ce4dec2f5a98c6/kagglesdk/kernels/services/kernels_api_service.py), [generated request type](https://github.com/Kaggle/kaggle-sdk-python/blob/0d773843bd91f26f34d1f61636ce4dec2f5a98c6/kagglesdk/kernels/types/kernels_api_service.py), [Kaggle CLI kernels_push implementation](https://github.com/Kaggle/kaggle-cli/blob/main/src/kaggle/api/kaggle_api_extended.py), [Kaggle CLI --no-run test](https://github.com/Kaggle/kaggle-cli/blob/main/tests/unit/test_kernels_push_no_run.py).
 
-The currently exposed Kaggle MCP connector was also checked as a potential ChatGPT-to-Kaggle control route that would avoid DevCoveer:
-- `mcp__Kaggle_MCP__get_notebook_info` against an unused lab slug returned `Permission 'kernels.get' was denied`.
-- The earlier `mcp__Kaggle_MCP__create_notebook_session` call returned `Unauthenticated`.
-- These are denials in the **separate Kaggle MCP connector context**; they do not contradict the working authenticated DevCoveer CLI profile `zigomaro`.
-- No authorization flow, credential export or retry with a different identity was performed.
+#### 3.4.2 Jupyter Proxy ↔ MCP Streamable HTTP compatibility
 
-Result: the Kaggle MCP connector does not currently provide a usable direct route for this lab. Do not treat these connector errors as proof that Kaggle's own API or the Jupyter Proxy is unavailable.
+Source inspection of the current upstream Jupyter Server Proxy implementation shows:
+- `ProxyHandler` supports HTTP and WebSocket forwarding. Its WebSocket mixin handles Upgrade requests; ordinary HTTP requests are forwarded to the local host/port.
+- The route rewrites `/proxy/<port>/mcp` to `/mcp` at the local process.
+- It handles `Accept: text/event-stream` through progressive response flushing, but uses buffered response handling for other Accept header values. MCP Streamable HTTP clients normally advertise both `application/json` and `text/event-stream`; that combined header does not take the exact-string progressive branch.
+- The Goal Memory Lab MCP app already uses `json_response=True` and `stateless_http=True`. For the direct proxy test, retain JSON responses to avoid a long-lived SSE response being buffered by this proxy implementation. Test a normal MCP initialize + tools/list + ping/tool call through HTTP POST; do not infer success from `/healthz` alone.
 
-### 3.5.2 Cloudflare Tunnel from inside Kaggle
+This is a good protocol fit for ordinary JSON request/response traffic, but the final external request through Kaggle's live session URL is still required. If a real workload needs SSE streaming, separately test that exact response mode through the proxy; do not claim SSE streaming from the JSON-mode test.
 
-A third-party ingress option was checked because it can eliminate DevCoveer without requiring a Kaggle public IP:
+Sources: [Kaggle Jupyter Server docs](https://www.kaggle.com/docs/notebooks), [Jupyter Server Proxy arbitrary-port routing](https://jupyter-server-proxy.readthedocs.io/en/latest/arbitrary-ports-hosts.html), [Jupyter Server Proxy handler implementation](https://github.com/jupyterhub/jupyter-server-proxy/blob/b6ebc256e03df70bc426dd06bafac5b893b56e7a/jupyter_server_proxy/handlers.py), [WebSocket handler mixin](https://github.com/jupyterhub/jupyter-server-proxy/blob/b6ebc256e03df70bc426dd06bafac5b893b56e7a/jupyter_server_proxy/websocket.py), [MCP Streamable HTTP specification](https://modelcontextprotocol.org/specification/2026-07-28/basic/transports/streamable-http).
 
-```
-ChatGPT custom MCP client
-          |
-          v
-Cloudflare public hostname / edge
-          ^
-          | outbound QUIC or HTTP/2 tunnel
-          |
-cloudflared inside Kaggle
-          |
-          v
-127.0.0.1:<port> — Goal Memory MCP
-```
+### 3.5 Thin DevCoveer relay — fallback only
 
-Cloudflare documents that `cloudflared` initiates outbound-only connections to Cloudflare and supports HTTP/2 or QUIC transport; the origin does not need a publicly routable IP. This path carries application data through Cloudflare, not DevCoveer.
+The existing Lab implementation is not the fallback design. Source review of `src/goal_memory_mcp/lab_server.py` shows why a simple Base64 removal would still be insufficient:
+- `send_payload` receives a Base64 string through MCP tool arguments.
+- DevCoveer decodes it to raw bytes, hashes it, Base64-encodes it again, builds a JSON WSS object and uses `send_json`.
+- The HTTP `RequestGuard` reads the whole incoming request body into an in-memory list before dispatch.
+- The worker bridge accepts a bounded payload as one complete byte string; it is not an end-to-end streamed HTTP proxy.
 
-Important constraints:
-- Cloudflare Quick Tunnels need no account, but produce a random `trycloudflare.com` hostname, have no uptime guarantee, allow at most 200 in-flight requests and **do not support Server-Sent Events (SSE)**.
-- Since Streamable HTTP MCP may use SSE for streaming responses/notifications, a Quick Tunnel is not accepted as a full MCP-compatible candidate without a specific non-streaming test. It is not a suitable persistent endpoint.
-- A named Cloudflare Tunnel provides a persistent hostname, but requires account/domain configuration and adds another externally operated proxy hop. This is extra infrastructure compared with Kaggle's own proxy or OpenAI Secure MCP Tunnel.
+A proper fallback therefore replaces the Lab tool-call path with one streaming ASGI reverse-proxy endpoint and a binary WSS stream protocol. Do not keep the current `send_payload` interface and just rename `payload_b64` to `payload`. Do not parse/re-serialize JSON-RPC at DevCoveer. The local MCP server in Kaggle handles the JSON-RPC body.
 
-Assessment: viable as a temporary or named third-party ingress if Kaggle's native proxy cannot support the needed HTTP/SSE behavior, but not the first speed candidate. DevCoveer payload load would remain zero. No Cloudflare tunnel or account was created.
+Bound memory to approximately `in_flight_requests × chunk_size × directional_buffers`, not full payload size. A first lab target can use 64 KiB chunks, a small fixed number of in-flight requests and a one-message flow-control window per request; the actual concurrency and queue depth must be measured, not guessed. The ASGI layer must stream `Request.stream()` into WSS and stream worker response chunks back to the client, so it must not use the current whole-body `RequestGuard` for that route.
 
-Sources: [Cloudflare Tunnel outbound connectivity and QUIC/HTTP2](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/), [Quick Tunnel limitations](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/), [Cloudflare tunnel transport parameters](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/run-parameters/).
+Correctness conditions: preserve raw request body bytes, HTTP status, Content-Type and essential MCP headers; propagate client disconnect as cancellation; correlate responses with small request IDs; cap in-flight bytes; and report unknown delivery distinctly. PostgreSQL commit receipts remain the responsibility of Goal Memory inside Kaggle.
 
-### 3.6 Current route comparison (evidence status)
+### 3.6 Current decision state — only the two allowed routes
 
-| Route | DevCoveer carries application payload? | Expected path overhead | Current result |
+| Route | DevCoveer carries application payload? | Expected cost on DevCoveer | Current state |
 |---|---|---|---|
-| Kaggle direct public IP/DNS | No | Lowest in theory | Rejected for tested Kaggle runtime; no inbound address |
-| Kaggle Jupyter Proxy → loopback MCP | No | Provider proxy only; likely shortest viable route | Preferred speed candidate; blocked before interactive session |
-| OpenAI Secure MCP Tunnel → Kaggle local MCP | No | OpenAI queue + long-poll + response posting | Officially documented; current ChatGPT account/workspace access blocker; not live-tested |
-| Existing Lab MCP → Kaggle WSS | **Yes** | DevCoveer MCP processing + Base64 transforms + WSS | 3/3 ACK correctness proof; no speed benchmark; worker currently detached |
-| Direct Kaggle MCP connector | No DevCoveer data path in principle | Kaggle API tool request/response | Current connector denied `kernels.get`; create-session returned unauthenticated |
-| Cloudflare Tunnel from Kaggle | No | Cloudflare edge + outbound QUIC/HTTP2 tunnel | Quick Tunnel lacks SSE/stability; named tunnel adds another managed proxy |
-| Batch kernel push + output download | Only control/artifact operations, not a persistent relay | Kernel startup/poll/output retrieval | Suitable for bulk/offline jobs, not interactive request/response |
-
-**Working conclusion:** keep the zero-DevCoveer routes in this order of investigation: (1) Kaggle-native Jupyter Proxy first for lowest expected latency because it avoids a separate OpenAI queue or third-party tunnel; (2) OpenAI Secure MCP Tunnel as the officially documented alternative with explicit queueing and payload limits; (3) a named Cloudflare Tunnel only as a third-party fallback if Kaggle's own proxy cannot pass the required MCP HTTP/SSE behavior. Cloudflare Quick Tunnels are excluded from persistent MCP use because they do not support SSE and have no uptime guarantee. The existing DevCoveer-hosted WSS Lab is a fallback and measurement baseline, not the target architecture. The next live discriminating test is Jupyter Proxy after exposing the official CreateKernelSession action through an already-authorized control-plane path; the current ChatGPT account/workspace and Platform tunnel permissions also block attaching Secure Tunnel in this chat.
+| Kaggle Jupyter Proxy → local MCP | No | Zero application CPU/RSS/RX/TX | Preferred; technical proxy fit source-inspected; blocked before interactive session creation |
+| Thin DevCoveer byte-preserving relay → Kaggle WSS | Yes | HTTP/TLS + WSS framing/copying only; bounded chunk memory; no Base64 or JSON-RPC parsing | Fallback design specified; not implemented or benchmarked |
+| Existing Base64 Lab `send_payload` | Yes | Extra Base64 encode/decode, JSON serialization, whole-body buffering | Historical correctness test only; explicitly not an eligible architecture |
 
 ## 4. Measurement protocol for the next runs
 
@@ -325,37 +254,38 @@ Use a short idle baseline and a matching post-run window. Prefer existing DevCov
 
 ### Fair comparison sequence
 
-1. **Direct/provider proxy:** ChatGPT sends the same corpus through Kaggle's own session proxy; DevCoveer handles session setup only, not request payloads.
-2. **Opaque relay:** same client corpus and Kaggle worker, with DevCoveer forwarding frames unchanged.
-3. **Typed relay:** only if needed, same run with the additional DevCoveer parser/dispatcher enabled.
-4. **Base64 bridge:** keep as a reference baseline, not a target design.
+Compare only the direct Kaggle Jupyter Proxy and the transparent DevCoveer relay. Use the same MCP server build, deterministic JSON payload corpus, request/response sizes, concurrency and duration.
 
-For each stage, collect a no-payload idle baseline, then sizes at concurrency 1, 4 and 8. Repeat runs when provider/runtime conditions changed. Keep transport delivery ACK distinct from the durable PostgreSQL commit receipt.
+1. Direct route: ChatGPT → Kaggle session Proxy → local MCP. DevCoveer is used only to prepare/launch the session and collect sanitized receipts.
+2. Fallback route: ChatGPT → DevCoveer HTTP ingress → byte-preserving WSS relay → same local MCP handler. Payload bytes must be unchanged at each hop.
+3. For each route, take an idle baseline, then sizes 1 KiB, 4 KiB, 16 KiB, 64 KiB, 256 KiB and 1 MiB, at concurrency 1, 4 and 8. Use bounded chunks for larger bodies. Run at least 100 request samples for latency percentiles and retain the individual observations; use a declared repeat count for bulk throughput runs.
+4. Record request and response bytes, raw SHA-256 at client and Kaggle, end-to-end RTT, Kaggle handler time, DevCoveer relay time, DevCoveer CPU seconds, peak/incremental RSS, RX/TX bytes, open connections, in-flight high-water mark, queue wait and retries. Do not log payload contents or session secrets.
 
-## 5. Current design direction — provisional, measurement-led
+Never benchmark the old Base64 Lab bridge as a competing solution. It has already demonstrated basic delivery correctness; that is enough to preserve its historical role.
+## 5. Current design direction
 
-1. The preferred outcome remains **DevCoveer absent from the application data plane**. The Jupyter Proxy experiment is the nearest live test of that goal and must be completed before rejecting it.
-2. If Kaggle's provider-managed proxy cannot serve the required MCP interaction, the next candidate is an **opaque persistent relay**, not an automatic move to a business-aware RPC dispatcher.
-3. Ordinary UTF-8/JSON application payloads should not be Base64 encoded. Preserve their bytes and framing end-to-end. Use binary frames or a separate streamed artifact path only for actual binary content.
-4. Keep the relay bounded: small metadata, bounded in-flight buffers, backpressure, connection-generation fencing and explicit unknown delivery. Avoid payload copies, content logging and business-schema parsing.
-5. Durable Memory/Task operations must return a Goal Memory commit/receipt distinct from transport-level receipt. Transport delivery alone must never mean a durable write was accepted.
-6. Do not provision production auth/service accounts or a permanent service solely to make a lab topology appear successful. Prove the same network/protocol route first; add authentication as a layer without silently changing topology.
-
-This direction is provisional until the direct-provider-proxy and opaque-relay candidates have comparable measurements. The lab has **not** yet measured which of these produces the lowest observed DevCoveer CPU/RSS per MiB.
+1. Direct Kaggle Jupyter Proxy is the target architecture. DevCoveer may initiate a private interactive Kaggle session through the existing authenticated control-plane identity, but must not carry application payloads.
+2. If the route fails after a real external MCP POST, use one transparent DevCoveer relay over one persistent Kaggle-initiated WSS connection. Preserve request/response body bytes and stream in bounded chunks.
+3. No Base64 bridge, MCP tool-call wrapping, business-aware dispatcher, data mirror, new tunnel provider, separate queue service or permanent registration service is part of the target.
+4. The fallback relay is not allowed to perform Memory/Task logic, authorization decisions based on caller-supplied actor fields, PostgreSQL operations or BGE work. It only forwards transport bytes and small trusted transport metadata.
+5. The final architecture decision depends on live comparison, but DevCoveer application-data load is structurally zero for the direct route and bounded to HTTP/WSS forwarding for the fallback.
 
 ## 6. Next executable checkpoints
 
 - **Jupyter Proxy:** obtain an interactive Kaggle session through a supported account operation, then test external `/api/status`, a loopback-only health nonce and MCP `initialize` / `tools/list` / `tools/call ping` through the same session-scoped proxy. Current exposed Kaggle CLI cannot create the session; preserve this as a tooling-surface blocker, not a route failure.
-- **Opaque relay:** use the existing Lab WSS worker only after it is live; record the actual Lab/DevCoveer boundary before attributing any resource cost. Add a byte-transparent comparison path as a separate harness only if no existing path can measure it.
-- **Host cost:** take existing DevCoveer CPU/RSS/network observations immediately before and during the same controlled payload matrix. If the current host probes cannot provide a requested metric, record it as unobservable rather than inferring it.
+- **Opaque relay:** use the exi## 6. Next executable checkpoints
 
-No persistent DNS change, service-account work, RKB dependency, production database mutation, or RKB kernel interruption is authorized by this lab note.
+- **Unblock the direct Jupyter Proxy test:** expose the official Kaggle SDK `CreateKernelSession` operation through the existing project-routed DevCoveer Kaggle CLI identity, returning only a private session receipt and keeping the tokenized URL out of output/logs. This is the one missing session-control capability; do not add application-data relay or a second auth store.
+- **Run the direct proof:** create a private minimal notebook version using the existing `kernels push --no-run` operation; create its interactive session with `CreateKernelSession`; obtain the session-scoped Jupyter URL privately; verify `jupyter-server-proxy` is installed/enabled; start a loopback MCP server on `127.0.0.1:8765`; call `/proxy/8765/healthz` and then the actual `/proxy/8765/mcp` route with initialize, tools/list and ping/tool call. Keep server JSON response mode for the first test.
+- **If direct fails:** only then implement the thin byte-preserving relay described in §3.5. Reuse the current persistent Kaggle WSS connection concept but replace the MCP `send_payload` tool path, Base64 processing and full-body buffering. Benchmark before setting the final concurrency, buffer or size limits.
+- Do not change DNS, create a public IP ingress target, use the Kaggle browser, or stop unrelated Kaggle kernels. Preserve the existing dirty workspace and all untracked files.
 
 ## 7. Source and related reports
 
-- [Kaggle direct-ingress / dynamic DNS experiment](./2027-01-02-kaggle-direct-ingress-dynamic-dns.md)
-- [Kaggle Jupyter Proxy → local MCP lab](./2027-01-02-kaggle-jupyter-proxy-mcp-lab.md)
-- [ChatGPT-to-Kaggle WSS transport E2E report](./2027-01-01-chatgpt-kaggle-wss-direct-transport-e2e.md)
-- [RKB WSS transport source audit](../research/rkb-wss-transport.md) — a source-pattern reference only, not an architecture mandate.
+- [Kaggle direct-ingress / dynamic DNS experiment](./2027-01-02-kaggle-direct-ingress-dynamic-dns.md) — rejected public-IP/DNS path; separate from Jupyter Proxy.
+- [Kaggle Jupyter Proxy → local MCP lab](./2027-01-02-kaggle-jupyter-proxy-mcp-lab.md) — session-creation blocker and live-test harness.
+- [ChatGPT-to-Kaggle WSS transport E2E report](./2027-01-01-chatgpt-kaggle-wss-direct-transport-e2e.md) — historical 3-message Base64 correctness receipt; not a target design.
+- [Kaggle official SDK session operation](https://github.com/Kaggle/kaggle-sdk-python/blob/0d773843bd91f26f34d1f61636ce4dec2f5a98c6/kagglesdk/kernels/services/kernels_api_service.py).
+- [Jupyter Server Proxy implementation](https://github.com/jupyterhub/jupyter-server-proxy/tree/b6ebc256e03df70bc426dd06bafac5b893b56e7a).
 
-**Evidence discipline:** every new row must identify the exact candidate, run, sample size, source version and observation time. Use `PASS`, `FAIL`, `BLOCKED_BEFORE_SETUP`, `NOT_TESTED` and `UNKNOWN` precisely. Never turn absence of a test into a negative route result.
+**Evidence discipline:** every new run must name the route, run/session, exact code/build SHA, sample count and observation time. Use `PASS`, `FAIL`, `BLOCKED_BEFORE_SETUP`, `NOT_TESTED` and `UNKNOWN` precisely. An absent test is not a negative route result.
